@@ -1582,7 +1582,12 @@ async function runComfy(payload) {
       });
       const response = await comfyFetch(config.comfyUrl, `/view?${query.toString()}`, {}, 30000);
       const buffer = Buffer.from(await response.arrayBuffer());
-      const name = `flow-${Date.now()}-${images.length + 1}.png`;
+      let name = `flow-${Date.now()}-${images.length + 1}.png`;
+      let dedupe = 1;
+      while (fs.existsSync(path.join(outputDir(), name))) {
+        dedupe += 1;
+        name = `flow-${Date.now()}-${images.length + 1}-${dedupe}.png`;
+      }
       const filePath = path.join(outputDir(), name);
       await fsp.writeFile(filePath, buffer);
       const metadata = {
@@ -1613,98 +1618,6 @@ async function runComfy(payload) {
       });
     }
   }
-  // 单人校验：声明 solo/1girl 时逐张数人，多于 1 人自动重跑（最多 2 次）
-  const soloWanted = /(^|,|\s)(solo|1girl|1boy)(,|\s|$)/i.test(String(built.prompt || payload.prompt || ""));
-  if (soloWanted && images.length && String(payload.engine || config.engine || "local") !== "api") {
-    const boost = "2girls, multiple girls, crowd, group, character sheet, duplicate, extra person, background characters, audience";
-    for (let index = 0; index < images.length; index += 1) {
-      let people = countPeople(config, images[index].path);
-      let attempt = 0;
-      while (people > 1 && attempt < 2) {
-        attempt += 1;
-        send("flow:progress", {
-          stage: `Single-subject check: ${people} people, retrying (${attempt}/2)...`,
-          progress: 0.96,
-        });
-        try {
-          let retryPrompt = String(built.prompt || payload.prompt || "");
-          if (attempt >= 2) {
-            retryPrompt = retryPrompt
-              .replace(/,?\s*(japanese\s+)?anime\s+key\s+visual/gi, "")
-              .replace(/,?\s*key\s+visual/gi, "")
-              .replace(/,?\s*(ensemble|cast|poster|group shot)/gi, "")
-              .trim();
-            if (!/simple background|single character/i.test(retryPrompt)) {
-              retryPrompt += ", single character focus, simple background";
-            }
-          }
-          const retryPayload = {
-            ...payload,
-            prompt: retryPrompt,
-            batch: 1,
-            seed: Math.floor(Math.random() * 2 ** 31),
-            negative: `${boost}, key visual, ensemble cast, ${built.negative || payload.negative || ""}`,
-          };
-          const retryBuilt = buildWorkflow(config, retryPayload, initImageName, characterImageName, textureImageName);
-          const files = await runWorkflowRaw(config, retryBuilt.workflow);
-          if (files.length) {
-            await fsp.writeFile(images[index].path, files[0].buffer);
-            images[index].url = `data:image/png;base64,${files[0].buffer.toString("base64")}`;
-            images[index].seed = retryBuilt.seed;
-            images[index].singleRetry = attempt;
-            await fsp.writeFile(
-              images[index].path.replace(/\.png$/i, ".json"),
-              JSON.stringify({
-                name: images[index].name,
-                prompt: String(retryBuilt.prompt || payload.prompt || ""),
-                negativePrompt: String(retryBuilt.negative || retryPayload.negative || ""),
-                rawPrompt: String(payload.prompt || ""),
-                seed: retryBuilt.seed,
-                steps: retryBuilt.steps,
-                cfg: retryBuilt.cfg,
-                width: retryBuilt.width,
-                height: retryBuilt.height,
-                model: payload.unet || config.unet,
-                singleRetry: attempt,
-                createdAt: new Date().toISOString(),
-              }, null, 2),
-              "utf8",
-            );
-            people = countPeople(config, images[index].path);
-          }
-        } catch (error) {
-          send("flow:progress", {
-            stage: `Single-subject retry failed: ${error?.message || error}`,
-            progress: 0.97,
-          });
-          break;
-        }
-      }
-      if (people > 1) {
-        send("flow:progress", { stage: `仍检测到 ${people} 人，正在裁到主体…`, progress: 0.98 });
-        try {
-          const crop = cropToPrimarySubject(config, images[index].path);
-          if (crop.ok) {
-            const buffer = await fsp.readFile(images[index].path);
-            images[index].url = `data:image/png;base64,${buffer.toString("base64")}`;
-            images[index].croppedToSubject = true;
-            const metaPath = images[index].path.replace(/\.png$/i, ".json");
-            try {
-              const meta = JSON.parse(await fsp.readFile(metaPath, "utf8"));
-              meta.croppedToSubject = true;
-              meta.cropBox = crop.box;
-              await fsp.writeFile(metaPath, JSON.stringify(meta, null, 2), "utf8");
-            } catch {}
-            people = countPeople(config, images[index].path);
-          }
-        } catch {}
-        if (people > 1) {
-          send("flow:progress", { stage: `仍有 ${people} 人（已尽力）`, progress: 0.985 });
-        }
-      }
-    }
-  }
-
   const repairNote = String(payload.repairNote || "").trim();
   if (payload.autoUpscale && images.length) {
     const factor = Math.max(1, Math.min(4, Number(payload.upscaleFactor) || 2));
@@ -1757,25 +1670,6 @@ function enhanceDetail(config, imagePath, strength = 1.0) {
 }
 
 // 仍然检测到多人时，裁到画面主体（只留一个人），保证单人请求不出多余角色
-function cropToPrimarySubject(config, imagePath) {
-  const script = cropSingleScript();
-  if (!fs.existsSync(script)) return { ok: false, reason: "script missing" };
-  const python = resolvePythonForTools(config);
-  if (!python) return { ok: false, reason: "python missing" };
-  const tmp = path.join(writableTempDir(), `crop-${Date.now()}${path.extname(imagePath) || ".png"}`);
-  const result = spawnSync(python, [script, imagePath, tmp], { encoding: "utf8", timeout: 120000, windowsHide: true });
-  if (!fs.existsSync(tmp)) {
-    return { ok: false, reason: String(result?.stderr || result?.stdout || "").slice(-140) };
-  }
-  try {
-    fs.copyFileSync(tmp, imagePath);
-  } finally {
-    try { fs.unlinkSync(tmp); } catch {}
-  }
-  let parsed = {};
-  try { parsed = JSON.parse(String(result.stdout || "").trim().split(/\r?\n/).pop() || "{}"); } catch {}
-  return { ok: Boolean(parsed?.ok), people: parsed?.people || 0, box: parsed?.bbox };
-}
 
 function countPeopleScript() {
   return app.isPackaged
@@ -1984,72 +1878,6 @@ async function detailPartLocal(config, options) {
   const filePath = path.join(outputDir(), `flow-${Date.now()}-detail.png`);
   await fsp.writeFile(filePath, buffer);
   return { name: path.basename(filePath), path: filePath, url: `data:image/png;base64,${buffer.toString("base64")}` };
-}
-
-async function repairFeet(payload) {
-  const imagePath = String(payload?.path || "");
-  if (!imagePath || !fs.existsSync(imagePath)) throw new Error("Image not found");
-  // 精修沿用主图模型：主图若是 Anima Base，精修也用 Base，避免局部风格与整图不一致
-  const baseConfig = readConfig();
-  const config = payload.unet ? { ...baseConfig, unet: String(payload.unet) } : baseConfig;
-  const repairNote = String(payload.repairNote || "").trim();
-  const focus = repairNote || String(payload.prompt || "");
-  const hasFeet = /feet|foot|toes|barefoot|足|脚|丝袜|裸足/i.test(focus);
-  const hasHands = /hand|finger|手|指/i.test(focus);
-  const requestedPart = String(payload.detailPart || "").trim();
-  const part =
-    requestedPart && requestedPart !== "auto"
-      ? requestedPart
-      : hasFeet && hasHands
-        ? "both"
-        : hasFeet
-          ? "feet"
-          : hasHands
-            ? "hands"
-            : "feet";
-  // 部位正向/负向词由 detail-workflow.cjs 按 part 注入，这里只补画面上下文。
-  const prompt = [
-    String(payload.prompt || ""),
-    repairNote ? `correction request: ${repairNote}` : "",
-    /face|eye|脸|眼|表情/i.test(focus) ? "detailed face, symmetrical eyes, natural facial expression" : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
-  const negative = String(payload.negativePrompt || "worst quality, low quality, blurry");
-  const seedValue = Number(payload.seed);
-  const passes = Math.max(1, Math.min(2, Number(payload.detailPasses) || 1));
-  const zoom = Math.max(0.2, Math.min(1, Number(payload.detailZoom) || 1));
-  const requestedRegion = String(payload.detailRegion || "bottom");
-  // auto：先用位姿模型定位脚/手，失败则回退到所选区域
-  let rect = null;
-  if (requestedRegion === "auto") {
-    send("flow:progress", { stage: "Detecting feet/hands...", progress: 0.96 });
-    rect = detectPartRect(config, imagePath, part);
-  }
-  const region = requestedRegion;
-  const baseDenoise = Math.max(0.25, Math.min(0.6, Number(payload.detailDenoise) || 0.45));
-  let source = imagePath;
-  let image = null;
-  for (let pass = 0; pass < passes; pass += 1) {
-    image = await detailPartLocal(config, {
-      path: source,
-      width: Math.max(256, Number(payload.width) || 1024),
-      height: Math.max(256, Number(payload.height) || 1024),
-      prompt,
-      negative,
-      region,
-      part,
-      zoom,
-      rect,
-      seed: Number.isFinite(seedValue) && seedValue >= 0 ? Math.floor(seedValue) : Math.floor(Math.random() * 2 ** 31),
-      steps: Math.max(8, Math.min(40, Number(payload.steps) || 24)),
-      cfg: Math.max(1, Math.min(10, Number(payload.cfg) || 4)),
-      denoise: pass === 0 ? baseDenoise : Math.max(0.25, baseDenoise - 0.15),
-    });
-    if (!image?.path) break;
-    source = image.path;
-  }
-  return { images: [image], seed: seedValue };
 }
 
 async function detailFace(config, imagePath, width, height, prompt) {
@@ -2436,136 +2264,6 @@ function regionEraseScript() {
     : path.join(__dirname, "region-erase.py");
 }
 
-async function repairRegion(payload) {
-  const config = readConfig();
-  const name = path.basename(String(payload?.name || ""));
-  if (!/\.(png|jpe?g|webp)$/i.test(name)) throw new Error("Invalid image name");
-  const sourcePath = path.join(outputDir(), name);
-  if (!fs.existsSync(sourcePath)) throw new Error("找不到要修正的图片");
-
-  const rect = payload?.rect || {};
-  const rw = Math.max(16, Math.round(Number(rect.w) || 0));
-  const rh = Math.max(16, Math.round(Number(rect.h) || 0));
-  const rx = Math.max(0, Math.round(Number(rect.x) || 0));
-  const ry = Math.max(0, Math.round(Number(rect.y) || 0));
-  if (!rw || !rh) throw new Error("请先在图上框选要修正的区域");
-
-  const mode = payload?.mode === "erase" ? "erase" : "repair";
-  const blend = Math.max(0, Math.min(0.9, Number(payload?.blend) || 0));
-
-  await ensureComfyReady(config);
-  const buffer = await fsp.readFile(sourcePath);
-  const size = readImageSize(buffer);
-  if (!size?.width || !size?.height) throw new Error("无法读取图片尺寸");
-
-  let workingPath = sourcePath;
-  let tempFiles = [];
-  if (mode === "erase") {
-    const script = regionEraseScript();
-    if (!fs.existsSync(script)) throw new Error("擦除脚本缺失，请重新安装应用");
-    const python = resolvePythonForTools(config);
-    if (!python) throw new Error("找不到 Python，无法执行擦除");
-    const outPath = path.join(writableTempDir(), `lumen-erase-${Date.now()}.png`);
-    const runErase = (target) => spawnSync(
-      python,
-      [script, sourcePath, target, String(rx), String(ry), String(rw), String(rh), String(payload?.donor || "auto")],
-      { encoding: "utf8", timeout: 120000, windowsHide: true },
-    );
-    let result = runErase(outPath);
-    if (!fs.existsSync(outPath)) {
-      const detail = String(result?.stderr || result?.stdout || "");
-      if (/Permission|Errno 13|no write permission/i.test(detail)) {
-        // 权限兜底：直接写到输出目录根下（与作品同权限）
-        const fallback = path.join(outputDir(), `.lumen-erase-${Date.now()}.png`);
-        result = runErase(fallback);
-        if (fs.existsSync(fallback)) {
-          workingPath = fallback;
-          tempFiles.push(fallback);
-        } else {
-          throw new Error(`擦除失败（无写权限，已尝试 ${path.dirname(outPath)} 与 ${outputDir()}）：${detail.slice(-160)}`);
-        }
-      } else {
-        throw new Error(`擦除失败：${detail.slice(-200)}`);
-      }
-    } else {
-      workingPath = outPath;
-      tempFiles.push(outPath);
-    }
-  }
-
-  const uploadName = await uploadComfyImage(config, workingPath);
-  const prefix = `LumenFix${Date.now()}`;
-  const defaultPrompt = mode === "erase"
-    ? "long hair strands, soft blurred background, natural lighting, no people"
-    : "detailed anatomy, five fingers, five toes, natural shapes, clean lines, same lighting";
-  const built = detailWorkflow.buildDetailWorkflow({
-    config,
-    imageName: uploadName,
-    width: size.width,
-    height: size.height,
-    prompt: String(payload?.prompt || defaultPrompt),
-    negative: String(payload?.negative || "extra fingers, extra toes, fused digits, deformed, blurry, text, watermark"),
-    seed: Number(payload?.seed) || Math.floor(Math.random() * 1e9),
-    steps: Math.max(8, Math.min(60, Number(payload?.steps) || 24)),
-    cfg: Number(payload?.cfg) || 4.5,
-    denoise: mode === "erase" ? Math.min(0.9, blend) : Math.max(0.15, Math.min(0.9, Number(payload?.denoise) || 0.5)),
-    region: "auto",
-    part: "hands",
-    zoom: 1,
-    rect: { x: rx, y: ry, width: rw, height: rh },
-    filenamePrefix: prefix,
-  });
-
-  if (mode === "erase" && blend <= 0.001) {
-    // 不需要融合：直接把克隆填补的结果作为成品
-    const baseName = name.replace(/\.[^.]+$/, "");
-    const outName = path.basename(sourcePath);
-    const outPath = sourcePath;
-    await fsp.copyFile(workingPath, outPath);
-    const meta = {
-      ...(await readOutputMeta(sourcePath)),
-      name: outName,
-      fixed: true,
-      fixMode: "erase",
-      fixRect: { x: rx, y: ry, w: rw, h: rh },
-      width: size.width,
-      height: size.height,
-      createdAt: new Date().toISOString(),
-    };
-    await fsp.writeFile(outPath.replace(/\.[^.]+$/, ".json"), JSON.stringify(meta, null, 2), "utf8");
-    tempFiles.forEach((file) => { try { fs.unlinkSync(file); } catch {} });
-    return { ok: true, item: { name: outName, path: outPath, url: `data:image/png;base64,${(await fsp.readFile(outPath)).toString("base64")}`, ...meta } };
-  }
-
-  const files = await runWorkflowRaw(config, built.workflow);
-  if (!files.length) throw new Error("修正没有输出结果");
-  const baseName = name.replace(/\.[^.]+$/, "");
-  const outName = path.basename(sourcePath);
-  const outPath = sourcePath;
-  await fsp.copyFile(files[0].path, outPath);
-  const meta = {
-    ...(await readOutputMeta(sourcePath)),
-    name: outName,
-    fixed: true,
-    fixMode: mode,
-    fixRect: { x: rx, y: ry, w: rw, h: rh },
-    fixDenoise: mode === "erase" ? blend : Math.max(0.15, Math.min(0.9, Number(payload?.denoise) || 0.5)),
-    width: size.width,
-    height: size.height,
-    createdAt: new Date().toISOString(),
-  };
-  await fsp.writeFile(outPath.replace(/\.[^.]+$/, ".json"), JSON.stringify(meta, null, 2), "utf8");
-  tempFiles.forEach((file) => { try { fs.unlinkSync(file); } catch {} });
-  return {
-    ok: true,
-    item: {
-      name: outName,
-      path: outPath,
-      url: `data:image/png;base64,${(await fsp.readFile(outPath)).toString("base64")}`,
-      ...meta,
-    },
-  };
-}
 
 async function readOutputMeta(imagePath) {
   try {
@@ -2869,7 +2567,6 @@ ipcMain.handle("flow:delete-output", async (_event, payload) => {
 ipcMain.handle("flow:hidden:list", () => ({ hidden: [...readHiddenWorks()] }));
 ipcMain.handle("flow:hidden:set", (_event, payload) => setHiddenWorks(payload));
 ipcMain.handle("flow:upscale", async (_event, payload) => upscaleImage(readConfig(), payload));
-ipcMain.handle("flow:repair-region", async (_event, payload) => repairRegion(payload));
 ipcMain.handle("flow:upscale:info", () => ({ models: listUpscaleModels(readConfig()) }));
 ipcMain.handle("flow:upscale:install", () => installUpscaleModels());
 ipcMain.handle("flow:upscale:open-dir", async () => {
@@ -2878,7 +2575,6 @@ ipcMain.handle("flow:upscale:open-dir", async () => {
   await shell.openPath(dir);
   return { dir };
 });
-ipcMain.handle("flow:repair-feet", async (_event, payload) => repairFeet(payload));
 
 ipcMain.handle("flow:reveal", async (_event, target) => {
   if (typeof target === "string" && fs.existsSync(target)) shell.showItemInFolder(target);
