@@ -3,7 +3,7 @@
   const $ = (selector) => document.querySelector(selector);
   const state = {
     view: "create",
-    aspect: "1:1",
+    aspect: "3:4",
     style: "anime-cel",
     animaMode: true,
     forcedCharacter: null,
@@ -50,10 +50,14 @@
   };
 
   const ASPECTS = {
-    "1:1": { width: 1024, height: 1024, label: "1024 × 1024" },
-    "3:4": { width: 896, height: 1152, label: "896 × 1152" },
-    "2:3": { width: 832, height: 1216, label: "832 × 1216" },
-    "16:9": { width: 1344, height: 768, label: "1344 × 768" },
+    "1:1": { width: 1280, height: 1280, label: "1280 × 1280" },
+    "3:4": { width: 1152, height: 1536, label: "1152 × 1536" },
+    "2:3": { width: 1024, height: 1536, label: "1024 × 1536" },
+    "9:16": { width: 896, height: 1600, label: "896 × 1600" },
+    "4:3": { width: 1536, height: 1152, label: "1536 × 1152" },
+    "3:2": { width: 1536, height: 1024, label: "1536 × 1024" },
+    "16:9": { width: 1600, height: 896, label: "1600 × 896" },
+    "21:9": { width: 1792, height: 768, label: "1792 × 768" },
   };
 
   const STYLE_MODELS = {
@@ -769,6 +773,7 @@
   function applyUiScale(value) {
     const scale = Math.max(0.8, Math.min(1.4, Number(value) || 1));
     document.body.style.zoom = String(scale);
+    document.documentElement.style.setProperty("--ui-zoom", String(scale));
     $("#fontScaleValue").textContent = `${Math.round(scale * 100)}%`;
   }
 
@@ -3479,8 +3484,8 @@ async function characterFactsByTag(tag) {
     };
     $("#presetGear")?.addEventListener("change", () => applyGearPreset($("#presetGear").value));
     const COMPOSITION_PRESETS = {
-      closeup: { aspect: "3:4", denoise: "0.88", note: "特写：3:4（896×1152）· 重绘 88%。低于 0.8 会残留原图发色。" },
-      half: { aspect: "2:3", denoise: "0.82", note: "半身：2:3（832×1216）· 重绘 82%。实测 0.75–0.85 构图稳定，0.90 开始漂。" },
+      closeup: { aspect: "3:4", denoise: "0.88", note: "特写：3:4（1152×1536）· 重绘 88%。低于 0.8 会残留原图发色。" },
+      half: { aspect: "2:3", denoise: "0.82", note: "半身：2:3（1024×1536）· 重绘 82%。实测 0.75–0.85 构图稳定，0.90 开始漂。" },
       full: { aspect: "16:9", denoise: "0.75", note: "全身/全景：16:9（1216×688）· 重绘 75%。实测 0.85 以上会缩小人物、偏色。" },
     };
     const applyCompositionPreset = (mode) => {
@@ -4090,7 +4095,7 @@ async function characterFactsByTag(tag) {
 
   document.addEventListener("DOMContentLoaded", () => {
     void loadStyleLoras();
-    applyAspect("1:1");
+    applyAspect(state.aspect || "3:4");
     setupCollapsiblePanels();
     void initUpscaleEngines();
     (async () => {
