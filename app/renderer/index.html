@@ -254,6 +254,25 @@
                     <button class="mini-button" id="aiPromptButton">AI 一起写</button>
                     <small>中英文关键词都能识别，生成后可继续改</small>
                   </div>
+                <div class="luck-block" id="luckBlock">
+                  <div class="luck-head">
+                    <button class="chip luck-draw" id="luckDraw">🎲 随机灵感</button>
+                    <div class="luck-modes">
+                      <button class="luck-mode active" data-luck-mode="sfw">普通</button>
+                      <button class="luck-mode" data-luck-mode="nsfw">NSFW</button>
+                    </div>
+                    <span class="hint" id="luckHint">按规则抽：角色 · 动作 · 场景 · 表情 · 服装 · 画风</span>
+                  </div>
+                  <div class="luck-result hidden" id="luckResult">
+                    <div class="luck-chips" id="luckChips"></div>
+                    <p class="luck-sentence" id="luckSentence"></p>
+                    <div class="luck-actions">
+                      <button class="text-button" id="luckFill">填入提示词</button>
+                      <button class="text-button" id="luckToAi">交给 AI 写词</button>
+                      <button class="text-button" id="luckAgain">再抽一次</button>
+                    </div>
+                  </div>
+                </div>
                   <div class="character-choices hidden" id="characterChoices"></div>
                 </div>
                 <div id="animaFields" class="anima-fields">
