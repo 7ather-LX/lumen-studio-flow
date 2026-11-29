@@ -82,7 +82,8 @@ if (variant === "lite") {
 
   // Lite 用 1.0.0 作为新产品线版本
   backup(pkgPath);
-  const litePkg = { ...pkg, version: "1.0.0", lumenVariant: "lite", productName: "Lumen Studio Flow Lite" };
+  const liteVersion = process.env.LITE_VERSION || "1.0.1";
+  const litePkg = { ...pkg, version: liteVersion, lumenVariant: "lite", productName: "Lumen Studio Flow Lite" };
   fs.writeFileSync(pkgPath, JSON.stringify(litePkg, null, 2), "utf8");
 
   cli.push("-c.productName=Lumen Studio Flow Lite");
@@ -96,7 +97,7 @@ if (variant === "lite") {
 
 const rawBin = path.join(ROOT, "..", "node_modules", ".bin", "electron-builder.cmd");
 const bin = rawBin;
-console.log(`[build-variant] ${variant} v${variant === "lite" ? "1.0.0" : version}`);
+console.log(`[build-variant] ${variant} v${variant === "lite" ? (process.env.LITE_VERSION || "1.0.1") : version}`);
 const quote = (v) => (/[\s()&]/.test(String(v)) ? `"${String(v)}"` : String(v));
 const cmdLine = [bin, ...cli].map(quote).join(" ");
 const result = spawnSync(cmdLine, {
