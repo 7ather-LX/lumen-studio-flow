@@ -192,6 +192,28 @@
         color: rgba(150, 162, 176, 0.55);
         animation: rise 1s ease 0.5s both;
       }
+      .first-note {
+        position: absolute;
+        left: 54px;
+        top: 54px;
+        max-width: 470px;
+        padding: 12px 16px;
+        border: 1px solid rgba(214, 255, 121, 0.28);
+        border-left: 2px solid var(--lime);
+        background: rgba(6, 9, 7, 0.72);
+        backdrop-filter: blur(6px);
+        border-radius: 0 10px 10px 0;
+        font-size: 12px;
+        line-height: 1.75;
+        color: #d7e6d7;
+        display: none;
+        animation: rise 0.9s ease 0.6s both;
+      }
+      .first-note b {
+        color: var(--lime);
+        font-weight: 600;
+      }
+      body.first .first-note { display: block; }
       body.done .stage { animation: fade 0.32s ease forwards; }
       @keyframes fade {
         to { opacity: 0; transform: scale(1.015); }
@@ -211,6 +233,11 @@
           <strong>Lumen Studio Flow</strong>
           <small>LOCAL AI STUDIO</small>
         </div>
+      </div>
+
+      <div class="first-note" id="firstNote">
+        <b>首次启动</b>　正在部署运行引擎与模型，这一步会下载几 GB 文件，
+        视网络情况需要几分钟。窗口关闭后进度会中断，请耐心等待完成。
       </div>
 
       <div class="version" id="version">v0.0.0</div>
@@ -246,9 +273,32 @@
       }, 620);
 
       const barTimer = setInterval(() => {
-        progress = Math.min(94, progress + (progress < 55 ? 7 : 3));
+        barTick += 1;
+        if (firstRun) {
+          progress = Math.min(90, progress + (progress < 60 ? 2 : 1));
+          if (barTick % 9 === 0 && i < tips.length - 1) {
+            i += 1;
+            tipEl.textContent = tips[i];
+          }
+        } else {
+          progress = Math.min(94, progress + (progress < 55 ? 7 : 3));
+        }
         bar.style.width = `${progress}%`;
       }, 130);
+
+      let firstRun = false;
+      let barTick = 0;
+
+      window.setFirst = (flag) => {
+        firstRun = Boolean(flag);
+        document.body.classList.toggle("first", firstRun);
+        if (firstRun) {
+          tipEl.textContent = "首次启动 · 正在部署引擎";
+          tips.length = 0;
+          tips.push("检查运行环境", "准备 ComfyUI 引擎", "下载画图模型", "配置工作目录", "即将就绪");
+          i = 0;
+        }
+      };
 
       window.setVersion = (v) => {
         document.getElementById("version").textContent = `v${v} · local first`;
@@ -258,7 +308,7 @@
         clearInterval(barTimer);
         clearInterval(tipTimer);
         bar.style.width = "100%";
-        tipEl.textContent = "准备完成";
+        tipEl.textContent = firstRun ? "首次部署完成" : "准备完成";
         setTimeout(() => document.body.classList.add("done"), 180);
       };
     </script>

@@ -2010,8 +2010,27 @@ async function runApi(payload) {
 }
 
 let splashWindow = null;
+let firstLaunchSession = false;
 
-function createSplash() {
+function firstLaunchMarker() {
+  return path.join(dataRoot(), ".first-launch-done");
+}
+
+function isFirstLaunch() {
+  try {
+    return !fs.existsSync(firstLaunchMarker());
+  } catch {
+    return false;
+  }
+}
+
+function markLaunched() {
+  try {
+    fs.writeFileSync(firstLaunchMarker(), new Date().toISOString(), "utf8");
+  } catch {}
+}
+
+function createSplash(first = false) {
   splashWindow = new BrowserWindow({
     width: 960,
     height: 540,
@@ -2026,9 +2045,15 @@ function createSplash() {
     icon: path.join(__dirname, "renderer", "icon.png"),
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false },
   });
-  splashWindow.loadFile(path.join(__dirname, "splash.html"));
+  splashWindow.loadFile(path.join(__dirname, "splash.html"), {
+    query: { first: first ? "1" : "0" },
+  });
   splashWindow.webContents.on("did-finish-load", () => {
-    try { splashWindow.webContents.executeJavaScript(`window.setVersion(${JSON.stringify(app.getVersion())})`); } catch {}
+    try {
+      splashWindow.webContents.executeJavaScript(
+        `window.setVersion(${JSON.stringify(app.getVersion())}); window.setFirst(${first ? "true" : "false"});`,
+      );
+    } catch {}
   });
   splashWindow.on("closed", () => {
     splashWindow = null;
@@ -2070,7 +2095,8 @@ function createWindow() {
   const splashStartedAt = Date.now();
   mainWindow.once("ready-to-show", () => {
     const elapsed = Date.now() - splashStartedAt;
-    const wait = Math.max(0, 1500 - elapsed);
+    const minVisible = firstLaunchSession ? 3200 : 1000;
+    const wait = Math.max(0, minVisible - elapsed);
     setTimeout(() => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       mainWindow.show();
@@ -2085,7 +2111,9 @@ function createWindow() {
 
 app.whenReady().then(() => {
   ensureDirs();
-  createSplash();
+  firstLaunchSession = isFirstLaunch();
+  createSplash(firstLaunchSession);
+  if (firstLaunchSession) markLaunched();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
