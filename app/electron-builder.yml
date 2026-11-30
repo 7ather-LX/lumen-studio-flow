@@ -6,11 +6,9 @@ directories:
   output: ../release
   buildResources: .
 files:
-  - main.cjs
-  - preload.cjs
-  - detail-workflow.cjs
-  - package.json
-  - renderer/**/*
+  - "**/*"
+  - "!electron-builder.yml"
+  - "!*.map"
 win:
   icon: icon.ico
   target:

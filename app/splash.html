@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lumen Studio Flow</title>
+    <style>
+      :root {
+        --lime: #d6ff79;
+        --lime-dim: #9fbf58;
+        --text: #eef4ec;
+        --muted: #8b978d;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #06080a;
+        font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+        color: var(--text);
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      .stage {
+        position: relative;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+      }
+      .art {
+        position: absolute;
+        inset: -2%;
+        background: url("./splash-art.png") center / cover no-repeat;
+        transform: scale(1.02);
+        animation: drift 6s ease-out forwards;
+        will-change: transform;
+      }
+      @keyframes drift {
+        from { transform: scale(1.02) translate3d(0, 0, 0); }
+        to { transform: scale(1.08) translate3d(-1.2%, -0.8%, 0); }
+      }
+      /* 全息扫描光带 */
+      .scan {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          100deg,
+          transparent 38%,
+          rgba(150, 255, 140, 0.05) 46%,
+          rgba(190, 255, 200, 0.22) 50%,
+          rgba(150, 255, 140, 0.05) 54%,
+          transparent 62%
+        );
+        transform: translateX(-60%);
+        animation: sweep 3.4s cubic-bezier(0.4, 0, 0.2, 1) 0.2s infinite;
+        mix-blend-mode: screen;
+        pointer-events: none;
+      }
+      @keyframes sweep {
+        0% { transform: translateX(-70%); opacity: 0; }
+        12% { opacity: 1; }
+        70% { opacity: 0.6; }
+        100% { transform: translateX(70%); opacity: 0; }
+      }
+      /* 底部压暗，保证文字可读 */
+      .veil {
+        position: absolute;
+        inset: 0;
+        background:
+          linear-gradient(180deg, rgba(4, 6, 8, 0.5) 0%, transparent 32%, transparent 52%, rgba(4, 6, 8, 0.9) 100%),
+          radial-gradient(1200px 500px at 18% 90%, rgba(4, 6, 8, 0.75), transparent 70%);
+        pointer-events: none;
+      }
+      /* 漂浮粒子 */
+      .dust { position: absolute; inset: 0; pointer-events: none; }
+      .dust i {
+        position: absolute;
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: rgba(190, 255, 190, 0.9);
+        box-shadow: 0 0 10px rgba(150, 255, 140, 0.8);
+        animation: float 7s linear infinite;
+        opacity: 0;
+      }
+      @keyframes float {
+        0% { transform: translate3d(0, 20px, 0); opacity: 0; }
+        15% { opacity: 0.9; }
+        80% { opacity: 0.5; }
+        100% { transform: translate3d(14px, -110px, 0); opacity: 0; }
+      }
+
+      .brand {
+        position: absolute;
+        left: 54px;
+        bottom: 92px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        animation: rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
+      }
+      @keyframes rise {
+        from { opacity: 0; transform: translateY(14px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .mark {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        background: var(--lime);
+        display: grid;
+        place-items: center;
+        box-shadow: 0 0 34px rgba(214, 255, 121, 0.45);
+        position: relative;
+      }
+      .mark::after {
+        content: "";
+        width: 3px;
+        height: 16px;
+        border-radius: 2px;
+        background: #0a0d0a;
+        transform: rotate(16deg);
+        box-shadow: 9px 0 0 #0a0d0a;
+      }
+      .names strong {
+        display: block;
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        line-height: 1.1;
+      }
+      .names small {
+        display: block;
+        margin-top: 5px;
+        font-family: "Cascadia Code", Consolas, monospace;
+        font-size: 10px;
+        letter-spacing: 0.32em;
+        color: var(--lime-dim);
+      }
+
+      .status {
+        position: absolute;
+        left: 54px;
+        right: 54px;
+        bottom: 56px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        animation: rise 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) 0.35s both;
+      }
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--lime);
+        box-shadow: 0 0 12px rgba(214, 255, 121, 0.9);
+        animation: pulse 1.4s ease-in-out infinite;
+      }
+      @keyframes pulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.35; transform: scale(0.7); }
+      }
+      .tip {
+        font-size: 12px;
+        color: var(--muted);
+        letter-spacing: 0.03em;
+        min-width: 190px;
+      }
+      .track {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 3px;
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .bar {
+        height: 100%;
+        width: 4%;
+        background: linear-gradient(90deg, rgba(214, 255, 121, 0.35), var(--lime));
+        box-shadow: 0 0 18px rgba(214, 255, 121, 0.8);
+        transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      .version {
+        position: absolute;
+        right: 54px;
+        bottom: 96px;
+        font-family: "Cascadia Code", Consolas, monospace;
+        font-size: 10px;
+        letter-spacing: 0.18em;
+        color: rgba(150, 162, 176, 0.55);
+        animation: rise 1s ease 0.5s both;
+      }
+      body.done .stage { animation: fade 0.32s ease forwards; }
+      @keyframes fade {
+        to { opacity: 0; transform: scale(1.015); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="stage">
+      <div class="art"></div>
+      <div class="scan"></div>
+      <div class="dust" id="dust"></div>
+      <div class="veil"></div>
+
+      <div class="brand">
+        <div class="mark"></div>
+        <div class="names">
+          <strong>Lumen Studio Flow</strong>
+          <small>LOCAL AI STUDIO</small>
+        </div>
+      </div>
+
+      <div class="version" id="version">v0.0.0</div>
+
+      <div class="status">
+        <span class="dot"></span>
+        <span class="tip" id="tip">检查本地引擎</span>
+      </div>
+      <div class="track"><div class="bar" id="bar"></div></div>
+    </div>
+
+    <script>
+      const tips = ["检查本地引擎", "载入模型清单", "准备工作目录", "读取角色库", "即将就绪"];
+      const tipEl = document.getElementById("tip");
+      const bar = document.getElementById("bar");
+      let i = 0;
+      let progress = 0;
+
+      const dust = document.getElementById("dust");
+      for (let n = 0; n < 18; n += 1) {
+        const p = document.createElement("i");
+        p.style.left = `${8 + Math.random() * 84}%`;
+        p.style.top = `${35 + Math.random() * 55}%`;
+        p.style.animationDelay = `${(Math.random() * 6).toFixed(2)}s`;
+        p.style.animationDuration = `${(5 + Math.random() * 4).toFixed(2)}s`;
+        p.style.opacity = "0";
+        dust.appendChild(p);
+      }
+
+      const tipTimer = setInterval(() => {
+        i = (i + 1) % tips.length;
+        tipEl.textContent = tips[i];
+      }, 620);
+
+      const barTimer = setInterval(() => {
+        progress = Math.min(94, progress + (progress < 55 ? 7 : 3));
+        bar.style.width = `${progress}%`;
+      }, 130);
+
+      window.setVersion = (v) => {
+        document.getElementById("version").textContent = `v${v} · local first`;
+      };
+
+      window.finish = () => {
+        clearInterval(barTimer);
+        clearInterval(tipTimer);
+        bar.style.width = "100%";
+        tipEl.textContent = "准备完成";
+        setTimeout(() => document.body.classList.add("done"), 180);
+      };
+    </script>
+  </body>
+</html>

@@ -2009,6 +2009,45 @@ async function runApi(payload) {
   }
 }
 
+let splashWindow = null;
+
+function createSplash() {
+  splashWindow = new BrowserWindow({
+    width: 960,
+    height: 540,
+    frame: false,
+    resizable: false,
+    movable: true,
+    show: true,
+    center: true,
+    skipTaskbar: true,
+    backgroundColor: "#06080a",
+    title: "Lumen Studio Flow",
+    icon: path.join(__dirname, "renderer", "icon.png"),
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: false },
+  });
+  splashWindow.loadFile(path.join(__dirname, "splash.html"));
+  splashWindow.webContents.on("did-finish-load", () => {
+    try { splashWindow.webContents.executeJavaScript(`window.setVersion(${JSON.stringify(app.getVersion())})`); } catch {}
+  });
+  splashWindow.on("closed", () => {
+    splashWindow = null;
+  });
+  return splashWindow;
+}
+
+function closeSplash() {
+  if (!splashWindow) return;
+  const target = splashWindow;
+  splashWindow = null;
+  try {
+    target.webContents.executeJavaScript("window.finish()");
+  } catch {}
+  setTimeout(() => {
+    try { if (!target.isDestroyed()) target.destroy(); } catch {}
+  }, 520);
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1380,
@@ -2017,6 +2056,7 @@ function createWindow() {
     minHeight: 700,
     backgroundColor: "#090b0a",
     title: "Lumen Studio Flow",
+    show: false,
     autoHideMenuBar: true,
     icon: path.join(__dirname, "renderer", "icon.png"),
     webPreferences: {
@@ -2027,6 +2067,17 @@ function createWindow() {
     },
   });
   mainWindow.loadFile(path.join(__dirname, "renderer", "index.html"));
+  const splashStartedAt = Date.now();
+  mainWindow.once("ready-to-show", () => {
+    const elapsed = Date.now() - splashStartedAt;
+    const wait = Math.max(0, 1500 - elapsed);
+    setTimeout(() => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      mainWindow.show();
+      mainWindow.focus();
+      closeSplash();
+    }, wait);
+  });
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
@@ -2034,6 +2085,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   ensureDirs();
+  createSplash();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
