@@ -2196,3 +2196,40 @@ body {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+
+/* ---------- 0.3.19：露米在进度条旁 ---------- */
+.lumi-say {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(220, 255, 225, 0.1);
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity 260ms ease, transform 260ms ease;
+  pointer-events: none;
+}
+
+.lumi-say.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.lumi-face {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(214, 255, 121, 0.45);
+  box-shadow: 0 0 12px rgba(214, 255, 121, 0.25);
+  flex: 0 0 auto;
+}
+
+.lumi-text {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--lime-dim);
+  letter-spacing: 0.01em;
+}

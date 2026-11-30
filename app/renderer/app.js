@@ -741,11 +741,118 @@
     }
   }
 
+  const LUMI_LINES = {
+    start: [
+      "开始画了，先摆好构图。",
+      "提示词读完了，正在铺底稿。",
+      "别急着走开，第一张要出来了。",
+      "这次的角色设定我已经记住了。",
+    ],
+    mid: [
+      "采样到一半，细节还在长。",
+      "这里最容易出问题的是手，我盯着呢。",
+      "耐心点，急着看会让你失望的。",
+      "背景和人物在对齐，别眨眼。",
+      "如果觉得慢，可以点「取消生成」重来。",
+    ],
+    slow: [
+      "还在跑，泡杯水回来正好。",
+      "这一步没法跳，耐心点。",
+      "快了，别关窗口。",
+    ],
+    upscale: [
+      "接下来做高清化，原图我不会动。",
+      "放大阶段，会另存一份 -hd 副本。",
+    ],
+    done: [
+      "成了，看看合不合胃口。",
+      "不满意就改提示词重来，我不会覆盖旧图。",
+      "出图了，喜欢的话记得存。",
+    ],
+  };
+
+  const lumiState = { at: -1, second: false, timer: 0 };
+
+  function lumiHide() {
+    const box = $("#lumiSay");
+    if (!box) return;
+    box.classList.remove("show");
+  }
+
+  function lumiSay(text, holdMs = 5200) {
+    const box = $("#lumiSay");
+    const label = $("#lumiText");
+    if (!box || !label || !text) return;
+    label.textContent = text;
+    box.classList.add("show");
+    clearTimeout(lumiState.timer);
+    lumiState.timer = setTimeout(() => lumiHide(), holdMs);
+  }
+
+  function lumiPick(list) {
+    return list[Math.floor(Math.random() * list.length)];
+  }
+
+  function lumiOnProgress(percent, stage) {
+    const text = String(stage || "");
+    // 高清化阶段单独提示
+    if (/Upscal/i.test(text)) {
+      if (!lumiState.upscaled) {
+        lumiState.upscaled = true;
+        if (Math.random() < 0.7) lumiSay(lumiPick(LUMI_LINES.upscale), 4500);
+      }
+      return;
+    }
+    if (percent <= 2) {
+      lumiState.at = -1;
+      lumiState.second = false;
+      lumiState.upscaled = false;
+      lumiState.spokeMid = false;
+      lumiState.startedAt = Date.now();
+      clearTimeout(lumiState.nudge1);
+      clearTimeout(lumiState.nudge2);
+      if (Math.random() < 0.4) {
+        setTimeout(() => lumiSay(lumiPick(LUMI_LINES.start)), 900);
+      }
+      // 进度事件可能很稀疏，用时间兜底
+      lumiState.nudge1 = setTimeout(() => {
+        if (lumiState.spokeMid) return;
+        lumiState.spokeMid = true;
+        lumiSay(lumiPick(LUMI_LINES.mid));
+      }, 20000);
+      lumiState.nudge2 = setTimeout(() => {
+        lumiSay(lumiPick(LUMI_LINES.slow));
+      }, 72000);
+      return;
+    }
+    if (lumiState.at < 0 && percent >= 25 + Math.random() * 30) {
+      lumiState.at = percent;
+      lumiState.spokeMid = true;
+      lumiSay(lumiPick(LUMI_LINES.mid));
+      return;
+    }
+    const slow = lumiState.startedAt && Date.now() - lumiState.startedAt > 75000;
+    if (!lumiState.second && slow && percent >= 75) {
+      lumiState.second = true;
+      lumiSay(lumiPick(LUMI_LINES.slow));
+    }
+  }
+
   function updateProgress({ stage, progress }) {
     const percent = Math.round(Math.max(0, Math.min(1, Number(progress) || 0)) * 100);
     $("#progressBar").style.width = `${percent}%`;
     $("#progressPercent").textContent = `${percent}%`;
     $("#progressStage").textContent = stage || "生成中";
+    try {
+      lumiOnProgress(percent, stage);
+      if (percent >= 100) {
+        clearTimeout(lumiState.nudge1);
+        clearTimeout(lumiState.nudge2);
+      }
+      if (percent >= 100 && Math.random() < 0.5) {
+        setTimeout(() => lumiSay(lumiPick(LUMI_LINES.done), 6000), 700);
+      }
+    } catch {}
   }
 
   function setupCollapsiblePanels() {
