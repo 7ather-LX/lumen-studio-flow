@@ -2234,6 +2234,8 @@ async function characterFactsByTag(tag) {
       if (zhFull.length >= 2 && haystack.includes(zhFull)) hit = Math.max(hit, zhFull.length * 4);
       for (const part of zhParts) if (haystack.includes(part)) hit = Math.max(hit, part.length * 3);
       for (const name of names) {
+        // 单字母 / 两字母的名字（d、w、ya）几乎全是噪声，必须整段精确才算
+        if (name.length < 3 && name !== exact) continue;
         if (containsName(haystack, name)) hit = Math.max(hit, Math.min(name.length, 24) * 3);
       }
       // 作品命中加权：明确说了「碧蓝航线」时，优先碧蓝航线版本而不是舰C同名角色
@@ -3109,7 +3111,7 @@ async function characterFactsByTag(tag) {
       ].slice(-14);
       let res = await bridge.llmChat({ messages: buildMessages(null) });
       let finalText = res?.content || state.aiDraft || "没有返回内容。";
-      finalText = await enforceCharacterFacts(finalText, characterFacts, text);
+      finalText = clampCharacterFields(await enforceCharacterFacts(finalText, characterFacts, text), characterFacts, text);
       if (isDegenerateAnswer(finalText)) {
         $("#aiChatStatus").textContent = "输出为空字段，重试一次…";
         res = await bridge.llmChat({
@@ -3132,6 +3134,50 @@ async function characterFactsByTag(tag) {
     } finally {
       state.aiBusy = false;
       state.aiStreaming = false;
+    }
+  }
+
+  function clampCharacterFields(text, facts, userText) {
+    if (!facts) return text;
+    try {
+      const raw = String(text || "").trim().replace(/^```(?:json)?/i, "").replace(/```$/i, "").trim();
+      const start = raw.indexOf("{");
+      const end = raw.lastIndexOf("}");
+      if (start < 0 || end <= start) return text;
+      const data = JSON.parse(raw.slice(start, end + 1));
+
+      const catalog = state.characterCatalog || [];
+      const lowerText = String(userText || "").toLowerCase();
+      const allowed = [];
+      const works = new Set();
+      for (const row of catalog) {
+        const tag = String(row.tag || row.canonical || "").trim();
+        if (!tag) continue;
+        const names = [row.tag, row.zh, row.name, ...(row.aliases || [])]
+          .filter(Boolean)
+          .map((n) => String(n).toLowerCase());
+        if (!names.some((n) => n.length >= 2 && lowerText.includes(n))) continue;
+        allowed.push(tag);
+        const work = String(row.work || row.work_zh || "").trim();
+        if (work) works.add(work);
+      }
+
+      if (typeof data.character === "string") {
+        const kept = data.character
+          .split(",")
+          .map((item) => item.trim())
+          .filter((item) => item && allowed.some((tag) => tag.toLowerCase() === item.toLowerCase()
+            || tag.toLowerCase().startsWith(item.toLowerCase() + " (")));
+        data.character = Array.from(new Set(kept)).join(", ");
+      }
+      if (typeof data.work === "string") {
+        const workLower = data.work.toLowerCase().trim();
+        const ok = !workLower || Array.from(works).some((w) => w.toLowerCase() === workLower);
+        if (!ok) data.work = works.size ? Array.from(works)[0] : "";
+      }
+      return JSON.stringify(data, null, 2);
+    } catch {
+      return text;
     }
   }
 
