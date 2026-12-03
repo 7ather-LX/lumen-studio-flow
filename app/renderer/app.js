@@ -2905,30 +2905,45 @@ async function characterFactsByTag(tag) {
     const status = $("#aiVisionStatus");
     if (status) {
       status.classList.remove("busy");
-      const count = tags.split(",").filter(Boolean).length;
-      status.textContent = `识别完成 · 描述 ${caption.length} 字 · 标签 ${count} 个`;
+      status.textContent = "识别完成，正在生成中英两版描述…";
     }
-    const people = (tags.match(/\b([2-9]|10)girls\b/) || tags.match(/\b([2-9]|10)boys\b/) || [null, "1"])[1];
+
+    let zhCaption = "";
+    let zhSummary = "";
+    try {
+      const zh = await bridge.llmTranslateVision({ caption, tags });
+      zhCaption = zh?.zhCaption || "";
+      zhSummary = zh?.zhSummary || "";
+    } catch {
+      zhCaption = "";
+      zhSummary = "";
+    }
+
+    const tagCount = tags.split(",").filter(Boolean).length;
+    if (status) {
+      status.textContent = `识别完成 · 标签 ${tagCount} 个 · 已填入编辑框，确认后发送`;
+    }
+
     const lines = [
-      "这是图片识别结果，请据此写出可直接使用的 Anima 提示词。",
-      caption ? `【画面描述】${caption}` : "",
-      tags ? `【画面关键词】${tags}` : "",
-      hint ? `【我的补充要求】${hint}` : "",
-      "【硬性规则】",
-      `1. 人数必须按识别结果：${people} 人，不要改成单人，也不要写成多组人数。`,
-      "2. 角色只允许使用【我的补充要求】里点名的那一个；其他人物只用外观与服装描述，绝对不要编造其他角色名。",
-      "3. 发色、瞳色、服装、场景、构图以【画面关键词】为准，不要加入关键词里没有的特征。",
-      "4. 输出英文标签：质量词, 人数, 角色, 动作, 服装, 场景, 光线, 画风；不要编造图中没有的内容。",
-      "5. character 字段只填【我的补充要求】指定的角色 tag；没有指定就留空。",
+      "【中文描述】" + (zhCaption || "（本地 AI 未启动，中文描述略）"),
+      zhSummary ? "【中文要素】" + zhSummary : "",
+      "【English caption】" + caption,
+      "【Tags】" + tags,
+      "【我的要求】" + (hint || "（无）"),
+      "",
+      "请根据以上信息写出可直接使用的 Anima 提示词：质量词、人数、角色、动作、服装、场景、光线、画风。",
+      "角色只用【我的要求】里点名的那一个，其他人物只用外观描述，不要编造角色名。",
     ].filter(Boolean);
+
     const input = $("#aiChatInput");
     if (input) {
       input.value = lines.join("\n");
       input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.focus();
+      input.selectionStart = input.value.length;
     }
-    state.visionContext = { caption, tags, hint };
-    await sendAiChat();
-    toast("识图完成，已交给本地 AI 写词");
+    state.visionContext = { caption, tags, hint, zhCaption };
+    toast("已填入编辑框，确认后再点发送");
   }
 
   async function visionHandleFile(file) {

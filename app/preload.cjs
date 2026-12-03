@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld("flow", {
   appearanceSet: (payload) => ipcRenderer.invoke("flow:character:appearance:set", payload),
   appearanceRemove: (payload) => ipcRenderer.invoke("flow:character:appearance:remove", payload),
   llmResolveTag: (payload) => ipcRenderer.invoke("flow:llm:resolve-tag", payload),
+  llmTranslateVision: (payload) => ipcRenderer.invoke("flow:llm:translate-vision", payload),
   generate: (payload) => ipcRenderer.invoke("flow:generate", payload),
   chooseDir: () => ipcRenderer.invoke("flow:choose-dir"),
   listOutputs: (payload) => ipcRenderer.invoke("flow:list-outputs", payload),

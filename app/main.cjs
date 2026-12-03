@@ -2361,7 +2361,53 @@ ipcMain.handle("flow:llm:setup", () => setupLocalLlm());
 ipcMain.handle("flow:llm:status", () => llmStatus());
 ipcMain.handle("flow:llm:start", () => startLlm());
 ipcMain.handle("flow:llm:stop", () => stopLlm());
+async function llmTranslateVision(payload) {
+  const caption = String(payload?.caption || "").trim();
+  const tags = String(payload?.tags || "").trim();
+  if (!caption && !tags) return { zhCaption: "", zhSummary: "" };
+  const config = readConfig();
+  await startLlm();
+  const system = [
+    "你是画面描述翻译器，只做翻译与归纳，不添加原描述没有的信息。",
+    '输出严格 JSON：{"zh_caption":"整段画面描述的中文翻译","zh_summary":"用中文概括：人数、角色外观、服装、动作、场景、光线，一句到两句"}',
+    "不要输出 Markdown，不要解释。",
+  ].join("");
+  const user = `画面描述（英文）：${caption}\n画面标签：${tags.slice(0, 1200)}`;
+  const response = await fetch(`http://127.0.0.1:${LLM_PORT}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: "lumen-local",
+      messages: withNoThink([
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ], resolveLlmModelPath(config)),
+      temperature: 0.2,
+      max_tokens: 700,
+      stream: false,
+      chat_template_kwargs: { enable_thinking: false },
+    }),
+    signal: AbortSignal.timeout(120000),
+  });
+  if (!response.ok) throw new Error(`本地 AI 翻译失败 (${response.status})`);
+  const data = await response.json();
+  const raw = String(data?.choices?.[0]?.message?.content || "").trim();
+  let parsed = {};
+  try {
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    parsed = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    parsed = { zh_caption: raw, zh_summary: "" };
+  }
+  return {
+    zhCaption: String(parsed.zh_caption || "").trim(),
+    zhSummary: String(parsed.zh_summary || "").trim(),
+  };
+}
+
 ipcMain.handle("flow:llm:chat", (_event, payload) => chatLlm(payload));
+ipcMain.handle("flow:llm:translate-vision", (_event, payload) => llmTranslateVision(payload));
 ipcMain.handle("flow:llm:resolve-tag", (_event, payload) => resolveCharacterTag(payload?.text));
 ipcMain.handle("flow:cancel", async () => {
   activeJob.aborted = true;
