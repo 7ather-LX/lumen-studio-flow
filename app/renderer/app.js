@@ -2901,40 +2901,41 @@ async function characterFactsByTag(tag) {
 
   async function applyVisionResult(result, hint) {
     const caption = String(result?.caption || "").trim();
-    const tags = String(result?.tags || "").trim();
+    const raw = String(result?.tags || "")
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter((tag) => tag && tag.length <= 40);
+    const key = /^(\d+girls?|\d+boys?|multiple girls|multiple boys|solo|no humans|couch|bed|lying|on back|sitting|standing|full body|upper body|cowboy shot|looking at viewer|from side|from above|from below)$/i;
+    const seen = new Set();
+    const structural = [];
+    const rest = [];
+    for (const tag of raw) {
+      if (seen.has(tag)) continue;
+      seen.add(tag);
+      (key.test(tag) ? structural : rest).push(tag);
+    }
+    const tags = [...structural, ...rest].slice(0, 48).join(", ");
     const status = $("#aiVisionStatus");
     if (status) {
       status.classList.remove("busy");
-      status.textContent = "识别完成，正在生成中英两版描述…";
+      status.textContent = `识别完成 · 标签 ${raw.length} 个 · 已填入编辑框，确认后发送`;
     }
 
-    let zhCaption = "";
-    let zhSummary = "";
-    try {
-      const zh = await bridge.llmTranslateVision({ caption, tags });
-      zhCaption = zh?.zhCaption || "";
-      zhSummary = zh?.zhSummary || "";
-    } catch {
-      zhCaption = "";
-      zhSummary = "";
-    }
-
-    const tagCount = tags.split(",").filter(Boolean).length;
-    if (status) {
-      status.textContent = `识别完成 · 标签 ${tagCount} 个 · 已填入编辑框，确认后发送`;
-    }
-
+    const people = tags.match(/\b([2-9]|10)girls\b/)?.[1] || tags.match(/\b([2-9]|10)boys\b/)?.[1] || "1";
     const lines = [
-      "【中文描述】" + (zhCaption || "（本地 AI 未启动，中文描述略）"),
-      zhSummary ? "【中文要素】" + zhSummary : "",
-      "【English caption】" + caption,
-      "【Tags】" + tags,
-      "【我的要求】" + (hint || "（无）"),
+      "根据图片识别结果写一条 Anima 提示词。",
       "",
-      "请根据以上信息写出可直接使用的 Anima 提示词：质量词、人数、角色、动作、服装、场景、光线、画风。",
-      "角色只用【我的要求】里点名的那一个，其他人物只用外观描述，不要编造角色名。",
-    ].filter(Boolean);
-
+      "【画面描述】" + caption,
+      "【画面标签】" + tags,
+      "【我的要求】" + (hint || "（无，角色留空）"),
+      "",
+      "【规则】",
+      `1. 人数必须写 ${people}，如果标签里有 multiple girls 也要保留。`,
+      "2. character 只填【我的要求】点名的角色；没点名就留空，不能添加其他角色。",
+      "3. 被点名角色只写她自己的外观；画面里其他人的服装、发饰、鞋袜不得写到她身上，拿不准就不写。",
+      "4. prompt 用具体 danbooru 标签，最多 60 个；不要抄整段标签，不要写长句。",
+      "5. 顺序：质量词、人数、角色、动作、服装、场景、光线、画风。",
+    ];
     const input = $("#aiChatInput");
     if (input) {
       input.value = lines.join("\n");
@@ -2942,7 +2943,7 @@ async function characterFactsByTag(tag) {
       input.focus();
       input.selectionStart = input.value.length;
     }
-    state.visionContext = { caption, tags, hint, zhCaption };
+    state.visionContext = { caption, tags, hint, people };
     toast("已填入编辑框，确认后再点发送");
   }
 
