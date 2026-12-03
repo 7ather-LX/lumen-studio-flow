@@ -1,9 +1,18 @@
 "use strict";
 
-const { contextBridge, ipcRenderer } = require("electron");
+const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 contextBridge.exposeInMainWorld("flow", {
   version: () => ipcRenderer.invoke("flow:version"),
+  visionPick: () => ipcRenderer.invoke("flow:vision:pick"),
+  visionDescribe: (payload) => ipcRenderer.invoke("flow:vision:describe", payload),
+  visionPathForFile: (file) => {
+    try {
+      return webUtils.getPathForFile(file) || "";
+    } catch {
+      return "";
+    }
+  },
   getConfig: () => ipcRenderer.invoke("flow:config:get"),
   setConfig: (patch) => ipcRenderer.invoke("flow:config:set", patch),
   health: () => ipcRenderer.invoke("flow:health"),

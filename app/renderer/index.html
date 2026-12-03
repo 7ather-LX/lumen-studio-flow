@@ -1028,13 +1028,25 @@
           </div>
           <button class="icon-button" id="closeAiPrompt">×</button>
         </div>
+        <div class="ai-drop-hint" id="aiDropHint">
+          <strong>松手，露米开始读图</strong>
+          <span>支持 PNG / JPG / WEBP，读完自动写词</span>
+        </div>
         <div class="ai-chat-messages" id="aiChatMessages">
           <div class="ai-message assistant">告诉我你想画什么。没有明确要求的角色、作品、画风、画师会留空，不猜不随机。</div>
         </div>
         <div class="ai-chat-compose">
-          <textarea id="aiChatInput" rows="3" placeholder="例如：画一个待在卧室里的动漫女孩，紫色灯光，半身像"></textarea>
-          <button class="mini-button primary-mini" id="aiChatSend">发送</button>
-        </div>
+  <div class="ai-chat-input-wrap">
+    <textarea id="aiChatInput" rows="3" placeholder="例如：画一个待在卧室里的动漫女孩，紫色灯光，半身像"></textarea>
+    <div class="ai-vision-inline">
+      <button class="icon-button ai-vision-pick" id="aiVisionPick" title="读图写词：选中一张图，露米识别后自动写词">📷</button>
+      <img class="ai-vision-thumb hidden" id="aiVisionThumb" alt="参考图" />
+      <span class="ai-vision-status" id="aiVisionStatus">可以贴一张参考图给我，我读完直接写词</span>
+      <button class="text-button hidden" id="aiVisionClear">移除</button>
+    </div>
+  </div>
+  <button class="mini-button primary-mini" id="aiChatSend">发送</button>
+</div>
         <div class="ai-chat-footer">
           <button class="text-button" id="aiChatClear">清空对话</button>
           <button class="text-button" id="aiChatStop">释放本地 AI</button>

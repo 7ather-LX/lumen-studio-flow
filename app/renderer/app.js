@@ -2842,6 +2842,193 @@ async function characterFactsByTag(tag) {
     return JSON.stringify(data, null, 2);
   }
 
+  async function runVisionDescribe() {
+    const status = $("#aiVisionStatus");
+    const thumb = $("#aiVisionThumb");
+    const clear = $("#aiVisionClear");
+    if (state.aiBusy || state.busy) {
+      toast("等当前任务完成再读图。");
+      return;
+    }
+    let picked = null;
+    try {
+      picked = await bridge.visionPick();
+    } catch (error) {
+      toast(error?.message || "无法打开图片");
+      return;
+    }
+    if (!picked) return;
+
+    state.visionImage = picked;
+    if (thumb) {
+      thumb.src = picked.dataUrl;
+      thumb.classList.remove("hidden");
+    }
+    if (clear) clear.classList.remove("hidden");
+    if (status) {
+      status.classList.add("busy");
+      status.textContent = "识别中…首次使用需要下载约 1.5GB 识图模型";
+    }
+
+    try {
+      const hint = String($("#aiChatInput")?.value || "").trim();
+      const result = await bridge.visionDescribe({ path: picked.path, hint });
+      const caption = (result?.caption || "").trim();
+      const tags = (result?.tags || "").trim();
+      if (status) {
+        status.classList.remove("busy");
+        status.textContent = `识别完成 · 描述 ${caption.length} 字 · 标签 ${tags.split(",").filter(Boolean).length} 个`;
+      }
+      await applyVisionResult({ caption, tags }, hint);
+      toast("识图完成，已交给本地 AI 写词");
+    } catch (error) {
+      if (status) {
+        status.classList.remove("busy");
+        status.textContent = "识图失败，看下方提示";
+      }
+      toast(error?.message || "识图失败");
+    }
+  }
+
+  function visionFileToDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("读不出这张图片"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function applyVisionResult(result, hint) {
+    const caption = String(result?.caption || "").trim();
+    const tags = String(result?.tags || "").trim();
+    const status = $("#aiVisionStatus");
+    if (status) {
+      status.classList.remove("busy");
+      const count = tags.split(",").filter(Boolean).length;
+      status.textContent = `识别完成 · 描述 ${caption.length} 字 · 标签 ${count} 个`;
+    }
+    const people = (tags.match(/\b([2-9]|10)girls\b/) || tags.match(/\b([2-9]|10)boys\b/) || [null, "1"])[1];
+    const lines = [
+      "这是图片识别结果，请据此写出可直接使用的 Anima 提示词。",
+      caption ? `【画面描述】${caption}` : "",
+      tags ? `【画面关键词】${tags}` : "",
+      hint ? `【我的补充要求】${hint}` : "",
+      "【硬性规则】",
+      `1. 人数必须按识别结果：${people} 人，不要改成单人，也不要写成多组人数。`,
+      "2. 角色只允许使用【我的补充要求】里点名的那一个；其他人物只用外观与服装描述，绝对不要编造其他角色名。",
+      "3. 发色、瞳色、服装、场景、构图以【画面关键词】为准，不要加入关键词里没有的特征。",
+      "4. 输出英文标签：质量词, 人数, 角色, 动作, 服装, 场景, 光线, 画风；不要编造图中没有的内容。",
+      "5. character 字段只填【我的补充要求】指定的角色 tag；没有指定就留空。",
+    ].filter(Boolean);
+    const input = $("#aiChatInput");
+    if (input) {
+      input.value = lines.join("\n");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    state.visionContext = { caption, tags, hint };
+    await sendAiChat();
+    toast("识图完成，已交给本地 AI 写词");
+  }
+
+  async function visionHandleFile(file) {
+    if (!file || !/^image\//.test(file.type || "")) {
+      toast("只支持图片文件");
+      return;
+    }
+    const status = $("#aiVisionStatus");
+    const thumb = $("#aiVisionThumb");
+    const clear = $("#aiVisionClear");
+    const modal = $("#aiPromptModal");
+    if (modal?.classList.contains("hidden")) await openAiPrompt();
+    if (state.aiBusy || state.busy) {
+      toast("等当前任务完成再读图。");
+      return;
+    }
+
+    let path = "";
+    try {
+      path = bridge.visionPathForFile?.(file) || "";
+    } catch {}
+    let dataUrl = "";
+    if (!path) {
+      try {
+        dataUrl = await visionFileToDataUrl(file);
+      } catch (error) {
+        toast(error?.message || "读不出这张图片");
+        return;
+      }
+    }
+    if (thumb) {
+      thumb.src = dataUrl || URL.createObjectURL(file);
+      thumb.classList.remove("hidden");
+    }
+    if (clear) clear.classList.remove("hidden");
+    if (status) {
+      status.classList.add("busy");
+      status.textContent = "识别中…首次使用需要下载约 1.5GB 识图模型";
+    }
+    state.visionImage = { path, name: file.name };
+    try {
+      const hint = String($("#aiChatInput")?.value || "").trim();
+      const result = await bridge.visionDescribe({ path, dataUrl, name: file.name, hint });
+      await applyVisionResult(result, hint);
+    } catch (error) {
+      if (status) {
+        status.classList.remove("busy");
+        status.textContent = "识图失败，看下方提示";
+      }
+      toast(error?.message || "识图失败");
+    }
+  }
+
+  function visionBindDrop() {
+    const modal = $("#aiPromptModal");
+    const panel = modal?.querySelector(".ai-chat-modal");
+    if (!panel) return;
+    let depth = 0;
+    const show = () => panel.classList.add("drag-ready");
+    const hide = () => panel.classList.remove("drag-ready");
+    panel.addEventListener("dragenter", (event) => {
+      if (!event.dataTransfer?.types?.includes("Files")) return;
+      event.preventDefault();
+      depth += 1;
+      show();
+    });
+    panel.addEventListener("dragover", (event) => {
+      if (!event.dataTransfer?.types?.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    });
+    panel.addEventListener("dragleave", () => {
+      depth = Math.max(0, depth - 1);
+      if (!depth) hide();
+    });
+    panel.addEventListener("drop", (event) => {
+      event.preventDefault();
+      depth = 0;
+      hide();
+      const file = event.dataTransfer?.files?.[0];
+      if (file) void visionHandleFile(file);
+    });
+  }
+
+  function clearVisionImage() {
+    state.visionImage = null;
+    const thumb = $("#aiVisionThumb");
+    const clear = $("#aiVisionClear");
+    const status = $("#aiVisionStatus");
+    if (thumb) {
+      thumb.src = "";
+      thumb.classList.add("hidden");
+    }
+    if (clear) clear.classList.add("hidden");
+    if (status) {
+      status.classList.remove("busy");
+      status.textContent = "选一张图，露米读完会自动写词";
+    }
+  }
+
   async function sendAiChat() {
     const input = $("#aiChatInput");
     const text = input.value.trim();
@@ -2856,13 +3043,15 @@ async function characterFactsByTag(tag) {
     $("#aiChatStatus").textContent = "正在生成…";
     try {
       const referenceContext = await referenceContextFor(text);
-      let characterFacts = await characterFactsFor(text);
+      const factSource = state.visionContext?.hint ? state.visionContext.hint : text;
+      let characterFacts = await characterFactsFor(factSource);
       state.lastCharacterFacts = characterFacts || "";
       if (/MISSING_ATTRIBUTES/.test(characterFacts)) {
         toast("注意：该角色的外观未收录在本地库，生成结果可能与其官方设定有偏差；建议上传角色参考图。");
       }
       // 多角色场景：库里没覆盖到的名字，用本地模型解析成 canonical tag 再回库校验
       try {
+        if (state.visionContext) throw new Error("vision-mode: skip character guessing");
         const segments = splitCharacterMentions(text);
         const covered = (segment) => String(characterFacts || "").toLowerCase().includes(segment.toLowerCase());
         const extras = [];
@@ -2876,14 +3065,21 @@ async function characterFactsByTag(tag) {
         }
         if (extras.length) characterFacts = [characterFacts, ...extras].filter(Boolean).join("\n");
       } catch {}
-      if (!characterFacts) {
+      if (!characterFacts && !state.visionContext) {
         // 库里没匹配到：让模型给出候选 canonical tag，再回库验证（存在才采信）
         try {
           const guess = await bridge.llmResolveTag({ text });
           if (guess) characterFacts = await characterFactsByTag(guess);
         } catch {}
       }
+      if (state.visionContext) {
+        const wanted = (characterFacts || "").match(/[a-z0-9 _().:-]+\([^)]+\)/i);
+        state.visionContext.characterTag = wanted ? wanted[0].trim() : "";
+      }
       const systemContent = [
+        state.visionContext
+          ? `VISION_MODE: 图片已识别。硬性约束：character 字段只允许填「${state.visionContext.characterTag || "空"}」，禁止添加任何其他角色名；未指定角色时必须留空。prompt 中的角色外观必须与该角色官方设定一致，不要套用画面里其他人物或识别标签里其他人的特征。`
+          : "",
         AI_SYSTEM_PROMPT,
         characterFacts ? `CHARACTER_FACTS (authoritative — copy hair/eyes/costume tags verbatim):\n${characterFacts}` : "",
         referenceContext ? `REFERENCE_LIBRARY (use these exact tags when relevant):\n${referenceContext}` : "",
@@ -3641,6 +3837,9 @@ async function characterFactsByTag(tag) {
       toast("本地 AI 已释放。");
     });
     $("#aiChatFill").addEventListener("click", fillAiPrompt);
+  $("#aiVisionPick")?.addEventListener("click", () => void runVisionDescribe());
+  $("#aiVisionClear")?.addEventListener("click", clearVisionImage);
+  visionBindDrop();
     $("#prompt").addEventListener("input", () => { maybeAutoStyle(); updateAnimaPreview(); });
     $("#prompt").addEventListener("keydown", (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
