@@ -1489,17 +1489,40 @@ async function chatLlm(payload) {
 // 当前生成任务（用于取消）
 const activeJob = { promptId: "", aborted: false };
 
+async function comfyFreeMemory(config, unloadModels = false) {
+  try {
+    await comfyFetch(
+      config.comfyUrl,
+      "/free",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unload_models: unloadModels, free_memory: true }) },
+      8000,
+    );
+  } catch {}
+}
+
+function comfyLogTail(lines = 12) {
+  try {
+    const logPath = path.join(dataRoot(), "comfyui.log");
+    if (!fs.existsSync(logPath)) return "";
+    const text = fs.readFileSync(logPath, "utf8");
+    return text.split(/\r?\n/).filter((line) => line.trim()).slice(-lines).join("\n");
+  } catch {
+    return "";
+  }
+}
+
 async function runComfy(payload) {
   // CPU LLM still holds several GB of RAM; release it while sampling.
   await stopLlm();
   const config = readConfig();
+  await comfyFreeMemory(config, false);
   let status = await health(config);
   if (!status.ok) {
     send("flow:progress", { stage: "Working...", progress: 0 });
     await startComfy();
     status = await health(config);
   }
-  if (!status.ok) throw new Error("ComfyUI request failed");
+  if (!status.ok) throw new Error(`ComfyUI 未就绪：${status?.error || "无法连接"}${comfyLogTail(6) ? "\n" + comfyLogTail(6) : ""}`);
 
   let initImageName = "";
   if (payload.initImage) {
@@ -1551,7 +1574,7 @@ async function runComfy(payload) {
   ).then((response) => response.json());
   if (submit?.error) throw new Error(JSON.stringify(submit.error));
   const promptId = submit.prompt_id;
-  if (!promptId) throw new Error("ComfyUI request failed");
+  if (!promptId) throw new Error(`ComfyUI 拒绝了任务：${JSON.stringify(submit).slice(0, 600)}`);
   activeJob.promptId = promptId;
   activeJob.aborted = false;
 
@@ -1564,18 +1587,20 @@ async function runComfy(payload) {
     entry = history?.[promptId];
     if (entry) {
       if (entry.status?.status_str === "error") {
+      const detail = JSON.stringify(entry.status?.messages || entry.status).slice(0, 800);
+      throw new Error(`ComfyUI 执行报错：${detail}`);
         throw new Error("ComfyUI request failed");
       }
       break;
     }
     if (activeJob.aborted) throw new Error("已取消生成");
-    if (Date.now() - started > 15 * 60 * 1000) throw new Error("ComfyUI request failed");
+    if (Date.now() - started > 15 * 60 * 1000) throw new Error("生成超时（15 分钟），可能是显存不足导致极慢或卡死");
     send("flow:progress", {
       stage: "Working...",
       progress: Math.min(0.95, 0.06 + (index / 600) * 0.9),
     });
   }
-  if (!entry) throw new Error("ComfyUI request failed");
+  if (!entry) throw new Error(`ComfyUI 没有返回结果${comfyLogTail(8) ? "\n" + comfyLogTail(8) : ""}`);
 
   const images = [];
   for (const output of Object.values(entry.outputs || {})) {
@@ -2281,6 +2306,14 @@ async function visionDescribe(payload) {
       break;
     }
   }
+  try {
+    await comfyFetch(
+      config.comfyUrl,
+      "/free",
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ unload_models: true, free_memory: true }) },
+      15000,
+    );
+  } catch {}
   caption = String(caption || "").trim();
   tags = String(tags || "").trim();
   if (!caption && !tags) throw new Error("识图没有返回结果，检查 ComfyUI 控制台");
