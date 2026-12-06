@@ -183,3 +183,8 @@ GitHub 上只保留最新一个 Release，旧版不需要留。
 
 - 问题 / 建议：[Issues](https://github.com/7ather-LX/lumen-studio-flow/issues)
 - 角色外观缺失或写错：在软件「设置 → 角色外观库」改，或提 Issue 附角色名
+
+## 给其他 AI 的调用手册
+
+如果要用脚本/其他 AI 调用本软件出图，先读 [docs/AI_USAGE.md](docs/AI_USAGE.md)：
+里面有 HTTP 工作流模板、安全边界、清理清单，以及可运行的 `docs/ai-generate-example.ps1`。
