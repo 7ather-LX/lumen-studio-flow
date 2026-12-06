@@ -152,3 +152,35 @@ lumen-flow\outputs    （用户作品）
 启动软件窗口 / 打开浏览器 / 点生成按钮 / 写进 lumen-flow\outputs /
 不删废案 / 生成几十张不筛选 / 修改 references\library
 ```
+
+## 9. 构建环境（2026-12 更新）
+
+系统里的 Node 目录会被清理，打包前先确认下面三件事，否则 electron-builder 会以奇怪的错误失败：
+
+```text
+1. Node 必须带 npm
+   当前可用：F:\DSH WORKSPACE\tools\node22\node-v22.14.0-win-x64
+   （DSH 自带的 node 运行时没有 npm，不能直接打包）
+
+2. TEMP / TMP 必须指向有写权限的目录
+   系统 Temp 会报 EPERM mkdtemp，构建前设置：
+     $env:TEMP = "F:\DSH WORKSPACE\tools\temp"
+     $env:TMP  = "F:\DSH WORKSPACE\tools\temp"
+
+3. PATH 顺序：node22 目录 → lumen-flow\bin → 工作区 node_modules\.bin
+     $env:PATH = "$node22;$L\bin;F:\DSH WORKSPACE\node_modules\.bin;" + $env:PATH
+```
+
+完整命令：
+
+```powershell
+$L = "F:\DSH WORKSPACE\lumen-flow"
+$node22 = "F:\DSH WORKSPACE\tools\node22\node-v22.14.0-win-x64"
+$env:TEMP = "F:\DSH WORKSPACE\tools\temp"; $env:TMP = $env:TEMP
+$env:PATH = "$node22;$L\bin;F:\DSH WORKSPACE\node_modules\.bin;" + $env:PATH
+Set-Location "F:\DSH WORKSPACE"
+& ".\node_modules\.bin\electron-builder.cmd" --projectDir "$L\app" --config "$L\app\electron-builder.yml" --win nsis portable --publish never
+```
+
+Lite / Pro 变体仍走 `node scripts/build-variant.cjs lite`，但同样需要以上环境。
+
