@@ -1841,25 +1841,78 @@ async function runComfy(payload) {
 
   let entry = null;
   const started = Date.now();
-  for (let index = 0; index < 600; index += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    const response = await comfyFetch(config.comfyUrl, `/history/${promptId}`, {}, 8000);
-    const history = await response.json();
-    entry = history?.[promptId];
-    if (entry) {
-      if (entry.status?.status_str === "error") {
-      const detail = JSON.stringify(entry.status?.messages || entry.status).slice(0, 800);
-      throw new Error(`ComfyUI 执行报错：${detail}`);
-        throw new Error("ComfyUI request failed");
+  const cpuMode = !hasNvidiaGpu();
+  const hardLimitMs = (cpuMode ? 120 : 30) * 60 * 1000;
+  const idleLimitMs = (cpuMode ? 15 : 6) * 60 * 1000;
+  let lastActivity = Date.now();
+  let lastProgress = 0.06;
+  let samplePhase = 0;
+  let lastSampleValue = 0;
+  let progressSocket = null;
+  try {
+    const wsUrl = String(config.comfyUrl).replace(/^http/, "ws") + `/ws?clientId=${encodeURIComponent(clientId)}`;
+    progressSocket = new WebSocket(wsUrl);
+    progressSocket.addEventListener("message", (event) => {
+      let message = null;
+      try { message = JSON.parse(String(event.data)); } catch { return; }
+      const data = message?.data || {};
+      if (message.type === "progress" && data.prompt_id === promptId) {
+        lastActivity = Date.now();
+        const max = Number(data.max) || 0;
+        const value = Number(data.value) || 0;
+        const ratio = max ? value / max : 0;
+        if (value < lastSampleValue) samplePhase += 1;
+        lastSampleValue = value;
+        const base = samplePhase === 0 ? 0.08 : 0.85;
+        const span = samplePhase === 0 ? 0.75 : 0.12;
+        lastProgress = Math.max(lastProgress, base + ratio * span);
+        const phaseLabel = samplePhase === 0 ? "" : "（高清）";
+        send("flow:progress", {
+          stage: `采样 ${value}/${max}${phaseLabel}${cpuMode ? "（CPU 模式，较慢）" : ""}`,
+          progress: lastProgress,
+        });
+      } else if (message.type === "executing" && data.prompt_id === promptId) {
+        lastActivity = Date.now();
+      } else if (message.type === "execution_error" && data.prompt_id === promptId) {
+        send("flow:progress", {
+          stage: `ComfyUI 执行出错：${String(data.exception_message || "").slice(0, 120)}`,
+          progress: lastProgress,
+        });
       }
-      break;
-    }
-    if (activeJob.aborted) throw new Error("已取消生成");
-    if (Date.now() - started > 15 * 60 * 1000) throw new Error("生成超时（15 分钟），可能是显存不足导致极慢或卡死");
-    send("flow:progress", {
-      stage: "Working...",
-      progress: Math.min(0.95, 0.06 + (index / 600) * 0.9),
     });
+    progressSocket.addEventListener("error", () => {});
+  } catch {}
+  try {
+    for (let index = 0; index < 100000; index += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      const response = await comfyFetch(config.comfyUrl, `/history/${promptId}`, {}, 8000);
+      const history = await response.json();
+      entry = history?.[promptId];
+      if (entry) {
+        if (entry.status?.status_str === "error") {
+          const detail = JSON.stringify(entry.status?.messages || entry.status).slice(0, 800);
+          throw new Error(`ComfyUI 执行报错：${detail}`);
+        }
+        break;
+      }
+      if (activeJob.aborted) throw new Error("已取消生成");
+      const elapsed = Date.now() - started;
+      if (elapsed > hardLimitMs) {
+        throw new Error(`生成超时（${Math.round(hardLimitMs / 60000)} 分钟）。CPU 模式请降低尺寸和步数：768×1024 / 12 步。`);
+      }
+      if (Date.now() - lastActivity > idleLimitMs) {
+        throw new Error(`ComfyUI ${Math.round(idleLimitMs / 60000)} 分钟没有任何进度，可能已卡死。请降低尺寸/步数后重试。`);
+      }
+      if (index % 4 === 0) {
+        const minutes = Math.floor(elapsed / 60000);
+        send("flow:progress", {
+          stage: `生成中… ${minutes} 分钟${cpuMode ? "（CPU 模式）" : ""}`,
+          progress: lastProgress,
+        });
+      }
+    }
+  } finally {
+    try { progressSocket?.close(); } catch {}
   }
   if (!entry) throw new Error(`ComfyUI 没有返回结果${comfyLogTail(8) ? "\n" + comfyLogTail(8) : ""}`);
 
