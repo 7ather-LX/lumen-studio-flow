@@ -1,4 +1,4 @@
-param(
+﻿param(
   [string]$Root = "F:\LumenFlow",
   [string]$Plugins = ""
 )
@@ -6,30 +6,52 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
 Write-Output "== Lumen runtime bootstrap =="
+try {
+  $drive = (Split-Path -Qualifier $Root) -replace ":",""
+  $freeGB = [math]::Round((Get-PSDrive $drive).Free / 1GB, 1)
+  Write-Output "Free space on $($drive): $freeGB GB"
+  if ($freeGB -lt 12) { throw "磁盘空间不足：$Root 所在盘仅剩 $freeGB GB，部署约需 12 GB（ComfyUI 2.5G + 模型 7G + 余量）" }
+} catch [System.Management.Automation.RuntimeException] {
+  throw
+} catch {
+  Write-Output "Free space check skipped: $($_.Exception.Message)"
+}
 Write-Output "Target: $Root"
 
 New-Item -ItemType Directory -Force $Root | Out-Null
 
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+function Format-Size($bytes) { return "{0:N1} MB" -f ($bytes / 1MB) }
+
 function Download($Urls, $Dest) {
   if (Test-Path $Dest) {
     $size = (Get-Item $Dest).Length
-    if ($size -gt 0) { Write-Output "Already exists: $Dest ($([math]::Round($size/1MB,1)) MB)"; return }
+    if ($size -gt 1000) { Write-Output "Already exists: $Dest ($(Format-Size $size))"; return }
   }
   New-Item -ItemType Directory -Force (Split-Path $Dest) | Out-Null
+  $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
   foreach ($url in $Urls) {
     try {
-      Write-Output "Downloading $url"
-      Invoke-WebRequest -Uri $url -OutFile $Dest -UseBasicParsing
-      if ((Test-Path $Dest) -and (Get-Item $Dest).Length -gt 0) {
-        Write-Output "Done: $([math]::Round((Get-Item $Dest).Length/1MB,1)) MB"
+      if (Test-Path $Dest) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
+      Write-Output "Downloading $url (可能需要几分钟，请耐心等待)"
+      if ($curl) {
+        & curl.exe -L -sS --fail --retry 3 --retry-delay 5 --connect-timeout 30 -o $Dest $url 2>&1 |
+          ForEach-Object { if ($_ -and $_.ToString().Trim()) { Write-Output $_.ToString().Trim() } }
+      } else {
+        Invoke-WebRequest -Uri $url -OutFile $Dest -UseBasicParsing
+      }
+      if ((Test-Path $Dest) -and (Get-Item $Dest).Length -gt 1000) {
+        Write-Output "Done: $(Format-Size (Get-Item $Dest).Length)"
         return
       }
+      Write-Output "Empty file, trying next mirror..."
     } catch {
       Write-Output "Failed: $($_.Exception.Message)"
       Remove-Item $Dest -Force -ErrorAction SilentlyContinue
     }
   }
-  throw "Download failed: $Dest"
+  throw "Download failed after all mirrors: $Dest"
 }
 
 $sevenZip = Join-Path $Root "7zr.exe"
@@ -57,9 +79,18 @@ if (-not (Test-Path (Join-Path $comfy "main.py"))) {
 }
 
 $modelRoot = Join-Path $comfy "models"
-Download @("https://hf-mirror.com/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-base-v1.0.safetensors") (Join-Path $modelRoot "diffusion_models\anima-base-v1.0.safetensors")
-Download @("https://hf-mirror.com/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors") (Join-Path $modelRoot "text_encoders\qwen_3_06b_base.safetensors")
-Download @("https://hf-mirror.com/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors") (Join-Path $modelRoot "vae\qwen_image_vae.safetensors")
+Download @(
+  "https://hf-mirror.com/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-base-v1.0.safetensors",
+  "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/diffusion_models/anima-base-v1.0.safetensors"
+) (Join-Path $modelRoot "diffusion_models\anima-base-v1.0.safetensors")
+Download @(
+  "https://hf-mirror.com/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors",
+  "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/text_encoders/qwen_3_06b_base.safetensors"
+) (Join-Path $modelRoot "text_encoders\qwen_3_06b_base.safetensors")
+Download @(
+  "https://hf-mirror.com/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors",
+  "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors"
+) (Join-Path $modelRoot "vae\qwen_image_vae.safetensors")
 
 # 显卡检测：没有 NVIDIA 时换成 CPU 版 torch
 $nvidia = $false

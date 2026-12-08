@@ -3631,6 +3631,19 @@ async function characterFactsByTag(tag) {
     try {
       const result = await bridge.installRuntime({ root });
       state.config = await bridge.getConfig();
+
+      // 运行环境就绪后继续准备本地 AI（失败不阻断，可在设置里重试）
+      if (hintNode) hintNode.textContent = "运行环境就绪，正在准备本地 AI（首次约 1–2 GB）…";
+      try {
+        await bridge.setupLocalAi();
+      } catch (llmError) {
+        const msg = String(llmError?.message || llmError).replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, "");
+        if (logNode) {
+          logNode.classList.remove("hidden");
+          logNode.textContent += `\n本地 AI 部署失败：${msg}\n可在设置页点「部署本地 AI」重试。`;
+        }
+      }
+
       const statusNode = $("#runtimeSetupStatus");
       if (statusNode) statusNode.textContent = `运行环境已就绪 · ${result.comfyDir}`;
       $("#runtimeSetupModal")?.classList.add("hidden");

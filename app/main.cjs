@@ -294,21 +294,58 @@ function defaultRuntimeDir() {
   return path.join(dataRoot(), "runtime");
 }
 
-function resolveComfyDir(config) {
-  const configured = normalizeComfyDir(config?.comfyDir);
-  if (configured) return configured;
-  const candidates = [
-    path.join(defaultRuntimeDir(), "ComfyUI_windows_portable"),
-    path.join(defaultRuntimeDir(), "ComfyUI"),
-    defaultRuntimeDir(),
-  ];
-  for (const candidate of candidates) {
+function comfyDirHasComfyUi(dir) {
+  try {
+    return Boolean(dir)
+      && (fs.existsSync(path.join(dir, "ComfyUI", "main.py")) || fs.existsSync(path.join(dir, "main.py")));
+  } catch {
+    return false;
+  }
+}
+
+function comfyDirFromRuntimeJson(root) {
+  try {
+    const metaPath = path.join(root, "runtime.json");
+    if (!fs.existsSync(metaPath)) return "";
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+    const dir = String(meta.comfyDir || "").trim();
+    return comfyDirHasComfyUi(dir) ? dir : "";
+  } catch {
+    return "";
+  }
+}
+
+function fixedDrives() {
+  const out = [];
+  for (const letter of ["C", "D", "E", "F", "G", "H"]) {
     try {
-      if (fs.existsSync(path.join(candidate, "ComfyUI", "main.py"))) return candidate;
-      if (fs.existsSync(path.join(candidate, "main.py"))) return candidate;
+      if (fs.existsSync(`${letter}:\\`)) out.push(`${letter}:\\`);
     } catch {}
   }
-  return defaultRuntimeDir();
+  return out;
+}
+
+function resolveComfyDir(config) {
+  const configured = normalizeComfyDir(config?.comfyDir);
+  if (comfyDirHasComfyUi(configured)) return configured;
+  const roots = [
+    configured,
+    defaultRuntimeDir(),
+    path.join(defaultRuntimeDir(), "ComfyUI_windows_portable"),
+    path.join(defaultRuntimeDir(), "ComfyUI"),
+  ].filter(Boolean);
+  for (const drive of fixedDrives()) {
+    for (const name of ["lumen", "LumenFlow", "Lumen", "lumen-flow", "ComfyUI_windows_portable"]) {
+      roots.push(path.join(drive, name));
+      roots.push(path.join(drive, name, "ComfyUI_windows_portable"));
+    }
+  }
+  for (const root of roots) {
+    if (comfyDirHasComfyUi(root)) return root;
+    const found = comfyDirFromRuntimeJson(root);
+    if (found) return found;
+  }
+  return configured || defaultRuntimeDir();
 }
 
 function normalizeComfyDir(value) {
@@ -388,7 +425,7 @@ function previewWorkflow(payload) {
 }
 
 async function startComfy() {
-  const config = readConfig();
+  let config = readConfig();
   const root = resolveComfyDir(config);
   const pythonCandidates = [
     config.pythonExe,
@@ -405,6 +442,9 @@ async function startComfy() {
   const script = fs.existsSync(portableScript) ? portableScript : sourceScript;
   if (!fs.existsSync(python) || !fs.existsSync(script)) {
     throw new Error(`Cannot find ComfyUI: ${root}\nSelect the folder containing ComfyUI.`);
+  }
+  if (String(config.comfyDir || "") !== root) {
+    try { config = writeConfig({ comfyDir: root, pythonExe: python }); } catch {}
   }
   if (comfyProcess && !comfyProcess.killed) {
     return { ok: true, running: true, reused: true };
@@ -1130,10 +1170,17 @@ async function startLlm() {
   if ((config.llmMode || "local") === "external") return llmStatus();
   if (await llmHealthy()) return llmStatus();
   if (llmStartPromise) return llmStartPromise;
-  const bin = resolveLlmBin(config) || LLM_BIN;
-  const model = resolveLlmModelPath(config);
-  if (!fs.existsSync(bin)) throw new Error("本地 AI 运行时不存在，请在设置中配置 llama-server 路径");
-  if (!fs.existsSync(model)) throw new Error("本地 AI 模型不存在，请在设置中配置 GGUF 路径");
+  let bin = resolveLlmBin(config) || LLM_BIN;
+  let model = resolveLlmModelPath(config);
+  if (!fs.existsSync(bin) || !fs.existsSync(model)) {
+    sendLlmLog("未检测到本地 AI，开始自动下载（首次约 1–2 GB）…");
+    await setupLocalLlm();
+    const next = readConfig();
+    bin = resolveLlmBin(next) || LLM_BIN;
+    model = resolveLlmModelPath(next);
+  }
+  if (!fs.existsSync(bin)) throw new Error("本地 AI 运行时不存在，自动安装失败，请在设置中手动指定 llama-server");
+  if (!fs.existsSync(model)) throw new Error("本地 AI 模型不存在，自动安装失败，请在设置中手动指定 GGUF");
   llmStartPromise = (async () => {
     await stopLlm();
     const useGpu = (config.llmDevice || "gpu") === "gpu";
@@ -1266,36 +1313,87 @@ async function installRuntime(payload, sender) {
   return { ok: true, comfyDir, pythonExe, meta, runtime: runtimeCheck() };
 }
 
-async function setupLocalLlm() {
+function sendLlmLog(line) {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("flow:runtime:log", { line: String(line).slice(0, 300) });
+  } catch {}
+}
+
+async function setupLocalLlm(onLog = sendLlmLog) {
   const { execFile } = require("node:child_process");
   const { promisify } = require("node:util");
   const run = promisify(execFile);
   const dir = path.join(dataRoot(), "llm");
-  const model = path.join(dir, "qwen2.5-0.5b-instruct-q4_k_m.gguf");
-  const runtimeDir = path.join(dir, "llama-cpu");
   fs.mkdirSync(dir, { recursive: true });
-  const ps = (command) => run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command], { windowsHide: true, timeout: 30 * 60 * 1000, maxBuffer: 1024 * 1024 * 8 });
-  if (!fs.existsSync(model) || fs.statSync(model).size < 100_000_000) {
-    const url = "https://hf-mirror.com/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf";
-    await ps(`$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri '${url}' -OutFile '${model.replace(/'/g, "''")}' -UseBasicParsing`);
+
+  const downloadFile = async (urls, dest) => {
+    if (fs.existsSync(dest) && fs.statSync(dest).size > 1024 * 1024) return true;
+    for (const url of urls) {
+      onLog(`下载 ${url.split("/").pop()} …`);
+      try {
+        await run("curl.exe", ["-L", "-sS", "--fail", "--retry", "3", "--retry-delay", "3", "-o", dest, url], {
+          windowsHide: true, timeout: 40 * 60 * 1000, maxBuffer: 1024 * 1024,
+        });
+      } catch {
+        try {
+          await run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            `$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri '${url}' -OutFile '${dest.replace(/'/g, "''")}' -UseBasicParsing`],
+            { windowsHide: true, timeout: 40 * 60 * 1000 });
+        } catch {}
+      }
+      if (fs.existsSync(dest) && fs.statSync(dest).size > 1024 * 1024) return true;
+    }
+    return false;
+  };
+
+  // 模型：优先已有 gguf，否则下载 1.5B（比 0.5B 更能稳定产出 JSON）
+  let model = "";
+  const existing = fs.readdirSync(dir).filter((name) => /\.gguf$/i.test(name));
+  if (existing.length) model = path.join(dir, existing[0]);
+  if (!model) {
+    const dest = path.join(dir, "qwen2.5-1.5b-instruct-q4_k_m.gguf");
+    const ok = await downloadFile([
+      "https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+    ], dest);
+    if (!ok) throw new Error("本地 AI 模型下载失败，请检查网络后重试");
+    model = dest;
   }
-  let server = path.join(runtimeDir, "llama-server.exe");
-  if (!fs.existsSync(server)) {
-    const zip = path.join(dir, "llama-cpu.zip");
-    const url = "https://github.com/ggml-org/llama.cpp/releases/download/b12600/llama-b12600-bin-win-cpu-x64.zip";
-    await ps(`$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri '${url}' -OutFile '${zip.replace(/'/g, "''")}' -UseBasicParsing; Expand-Archive -LiteralPath '${zip.replace(/'/g, "''")}' -DestinationPath '${runtimeDir.replace(/'/g, "''")}' -Force`);
+
+  // llama-server：优先已有，否则下载 CPU 版
+  let server = "";
+  const walkFind = (folder) => {
     const found = [];
-    const walk = (folder) => {
-      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
-        const full = path.join(folder, entry.name);
+    const walk = (current) => {
+      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+        const full = path.join(current, entry.name);
         if (entry.isDirectory()) walk(full);
         else if (entry.name.toLowerCase() === "llama-server.exe") found.push(full);
       }
     };
-    walk(runtimeDir);
-    if (!found.length) throw new Error("本地 AI 运行时解压失败");
-    server = found[0];
+    try { walk(folder); } catch {}
+    return found;
+  };
+  const found = walkFind(dir);
+  if (found.length) server = found[0];
+  if (!server) {
+    const zip = path.join(dir, "llama-cpu.zip");
+    const ok = await downloadFile([
+      "https://github.com/ggml-org/llama.cpp/releases/download/b12600/llama-b12600-bin-win-cpu-x64.zip",
+      "https://ghproxy.net/https://github.com/ggml-org/llama.cpp/releases/download/b12600/llama-b12600-bin-win-cpu-x64.zip",
+    ], zip);
+    if (!ok) throw new Error("本地 AI 运行时下载失败，请检查网络后重试");
+    onLog("解压本地 AI 运行时 …");
+    await run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+      `Expand-Archive -LiteralPath '${zip.replace(/'/g, "''")}' -DestinationPath '${dir.replace(/'/g, "''")}' -Force`],
+      { windowsHide: true, timeout: 10 * 60 * 1000 });
+    try { fs.unlinkSync(zip); } catch {}
+    const found2 = walkFind(dir);
+    if (!found2.length) throw new Error("本地 AI 运行时报解压失败");
+    server = found2[0];
   }
+
+  onLog("本地 AI 准备完成");
   const next = writeConfig({ llmMode: "local", llmModel: model, llmBin: server });
   return { ...llmStatus(), config: next };
 }
