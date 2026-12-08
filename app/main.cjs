@@ -2832,6 +2832,8 @@ async function ensureThumb(filePath, name) {
 ipcMain.handle("flow:list-outputs", async (_event, payload) => {
   ensureDirs();
   const mode = payload?.mode === "hidden" ? "hidden" : "visible";
+  const offset = Math.max(0, Number(payload?.offset) || 0);
+  const limit = Math.min(120, Math.max(12, Number(payload?.limit) || 60));
   const hiddenSet = readHiddenWorks();
   // 按修改时间倒序（新建/高清化/修正的作品才会出现在最上方）
   const allNames = (await fsp.readdir(outputDir(), { withFileTypes: true }))
@@ -2845,10 +2847,9 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
     try { mtime = (await fsp.stat(path.join(outputDir(), name))).mtimeMs; } catch {}
     withTime.push({ name, mtime });
   }
-  const names = withTime
-    .sort((a, b) => b.mtime - a.mtime || b.name.localeCompare(a.name))
-    .slice(0, 60)
-    .map((item) => item.name);
+  const sorted = withTime.sort((a, b) => b.mtime - a.mtime || b.name.localeCompare(a.name));
+  const total = sorted.length;
+  const names = sorted.slice(offset, offset + limit).map((item) => item.name);
   const items = [];
   for (const name of names) {
     const filePath = path.join(outputDir(), name);
@@ -2872,7 +2873,7 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
       ...metadata,
     });
   }
-  return items;
+  return { items, total, offset, limit };
 });
 
 ipcMain.handle("flow:delete-output", async (_event, payload) => {

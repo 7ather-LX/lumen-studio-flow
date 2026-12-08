@@ -39,6 +39,9 @@
     editingPromptId: null,
     favorites: new Set(JSON.parse(localStorage.getItem("lumen-favorites") || "[]")),
     hiddenMode: "visible",
+    galleryOffset: 0,
+    galleryTotal: 0,
+    galleryLimit: 60,
     upscaleSource: null,
     upscaleResult: null,
     repairTarget: null,
@@ -1123,7 +1126,8 @@ let upscaleEngineFilled = false;
       fillUpscaleEngines(info);
       const hint = $("#upscaleModelHint");
       if (hint) hint.style.display = info?.models?.length ? "none" : "block";
-      const images = await bridge.listOutputs({ mode: "visible" });
+      const listResult = await bridge.listOutputs({ mode: "visible", limit: 60 });
+      const images = Array.isArray(listResult) ? listResult : (listResult?.items || []);
       const grid = $("#upscaleSources");
       if (!grid) return;
       if (!images.length) {
@@ -1383,20 +1387,33 @@ function setupUpscaleImport() {
     }
   }
 
-  async function loadGallery() {
+  async function loadGallery(options = {}) {
     if (!bridge) return;
+    const append = options.append === true;
+    if (!append) state.galleryOffset = 0;
     try {
-      const images = await bridge.listOutputs({ mode: state.hiddenMode });
-      state.images = images;
+      const result = await bridge.listOutputs({ mode: state.hiddenMode, offset: state.galleryOffset, limit: state.galleryLimit });
+      const images = Array.isArray(result) ? result : (result?.items || []);
+      state.galleryTotal = Array.isArray(result) ? images.length : (result?.total || images.length);
+      state.galleryOffset += images.length;
+      state.images = append ? [...(state.images || []), ...images] : images;
       const grid = $("#galleryGrid");
-      if (!images.length) {
+      const countNode = $("#galleryCount");
+      const moreBtn = $("#galleryLoadMore");
+      if (countNode) {
+        countNode.textContent = state.galleryTotal
+          ? `共 ${state.galleryTotal} 张 · 已显示 ${Math.min(state.galleryOffset, state.galleryTotal)} 张`
+          : "";
+      }
+      if (moreBtn) moreBtn.classList.toggle("hidden", state.galleryOffset >= state.galleryTotal);
+      if (!images.length && !append) {
         grid.innerHTML = state.hiddenMode === "hidden"
           ? '<div class="gallery-empty">没有隐藏的作品。</div>'
           : '<div class="gallery-empty">还没有作品。</div>';
         updateGallerySelection();
         return;
       }
-      grid.innerHTML = images
+      const html = images
         .map(
           (image) => `
             <div class="gallery-item" data-path="${escapeHtml(image.path)}">
@@ -1407,6 +1424,8 @@ function setupUpscaleImport() {
             </div>`,
         )
         .join("");
+      if (append) grid.insertAdjacentHTML("beforeend", html);
+      else grid.innerHTML = html;
       grid.querySelectorAll(".gallery-check").forEach((node) => {
         node.addEventListener("click", (event) => {
           event.stopPropagation();
@@ -3934,6 +3953,7 @@ async function characterFactsByTag(tag) {
     void generate();
   });
     $("#refreshGallery").addEventListener("click", () => void loadGallery());
+  $("#galleryLoadMore")?.addEventListener("click", () => void loadGallery({ append: true }));
     $("#galleryModeVisible")?.addEventListener("click", () => applyGalleryMode("visible"));
     $("#galleryModeHidden")?.addEventListener("click", () => applyGalleryMode("hidden"));
     $("#galleryBatchUpscale")?.addEventListener("click", async () => {
