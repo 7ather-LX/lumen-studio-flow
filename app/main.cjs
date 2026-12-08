@@ -2832,6 +2832,18 @@ async function ensureThumb(filePath, name) {
 ipcMain.handle("flow:list-outputs", async (_event, payload) => {
   ensureDirs();
   const mode = payload?.mode === "hidden" ? "hidden" : "visible";
+  // 自愈：清掉指向已不存在文件的隐藏记录，避免“隐藏作品”里出现幽灵条目
+  try {
+    const hidden = readHiddenWorks();
+    let changed = false;
+    for (const name of [...hidden]) {
+      if (!fs.existsSync(path.join(outputDir(), name))) {
+        hidden.delete(name);
+        changed = true;
+      }
+    }
+    if (changed) await writeHiddenWorks(hidden);
+  } catch {}
   const offset = Math.max(0, Number(payload?.offset) || 0);
   const limit = Math.min(120, Math.max(12, Number(payload?.limit) || 60));
   const hiddenSet = readHiddenWorks();
