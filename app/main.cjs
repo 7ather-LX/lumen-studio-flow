@@ -392,6 +392,97 @@ async function health(config) {
   }
 }
 
+let nvidiaDetected = null;
+
+function hasNvidiaGpu() {
+  if (nvidiaDetected !== null) return nvidiaDetected;
+  if (process.env.LUMEN_FORCE_CPU === "1") return (nvidiaDetected = false);
+  try {
+    const result = spawnSync("powershell.exe", [
+      "-NoProfile", "-Command",
+      "(Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA' } | Measure-Object).Count",
+    ], { windowsHide: true, timeout: 15000, encoding: "utf8" });
+    nvidiaDetected = Number(String(result.stdout || "").trim()) > 0;
+  } catch {
+    nvidiaDetected = false;
+  }
+  return nvidiaDetected;
+}
+
+async function waitForComfy(config, options = {}) {
+  const timeoutMs = Number(options.timeoutMs) || 180000;
+  const started = Date.now();
+  let attempt = 0;
+  while (Date.now() - started < timeoutMs) {
+    const status = await health(config);
+    if (status.ok) return status;
+    attempt += 1;
+    try { options.onTick?.(attempt, Date.now() - started); } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  const tail = comfyLogTail(12);
+  throw new Error(`ComfyUI 启动超时（${Math.round(timeoutMs / 1000)} 秒）${tail ? "\n" + tail : ""}`);
+}
+
+let comfyCapsCache = { at: 0, value: null };
+
+async function comfyCapabilities(config) {
+  if (comfyCapsCache.value && Date.now() - comfyCapsCache.at < 60000) return comfyCapsCache.value;
+  const info = await comfyFetch(config.comfyUrl, "/object_info", {}, 30000).then((response) => response.json());
+  const requiredNodes = ["UNETLoader", "CLIPLoader", "VAELoader", "EmptyLatentImage", "KSampler", "VAEDecode", "SaveImage"];
+  const missingNodes = requiredNodes.filter((node) => !info?.[node]);
+  const samplers = info?.KSampler?.input?.required?.sampler_name?.[0] || [];
+  const clipTypes = info?.CLIPLoader?.input?.required?.type?.[0] || [];
+  const unets = info?.UNETLoader?.input?.required?.unet_name?.[0] || [];
+  const clips = info?.CLIPLoader?.input?.required?.clip_name?.[0] || [];
+  const vaes = info?.VAELoader?.input?.required?.vae_name?.[0] || [];
+  const loras = info?.LoraLoaderModelOnly?.input?.required?.lora_name?.[0] || [];
+  const wanted = String(config.unet || "");
+  const wantedClip = String(config.clip || "");
+  const wantedVae = String(config.vae || "");
+  const result = {
+    ok: true,
+    sampler: samplers.includes(config.sampler) ? config.sampler : (samplers.includes("euler") ? "euler" : samplers[0] || "euler"),
+    clipType: clipTypes.includes(config.clipType || "stable_diffusion")
+      ? (config.clipType || "stable_diffusion")
+      : (clipTypes.includes("qwen_image") ? "qwen_image" : clipTypes[0] || "stable_diffusion"),
+    warnings: [],
+    missingNodes,
+    hasUnet: !wanted || unets.includes(wanted),
+    hasClip: !wantedClip || clips.includes(wantedClip),
+    hasVae: !wantedVae || vaes.includes(wantedVae),
+    unet: unets.includes(wanted) ? wanted : (unets.length === 1 ? unets[0] : ""),
+    clip: clips.includes(wantedClip) ? wantedClip : (clips.length === 1 ? clips[0] : ""),
+    vae: vaes.includes(wantedVae) ? wantedVae : (vaes.includes("qwen_image_vae.safetensors") ? "qwen_image_vae.safetensors" : ""),
+    lora: config.lora && !loras.includes(config.lora) ? "" : (config.lora || ""),
+    samplers,
+    unets,
+    loras,
+  };
+  if (missingNodes.length) {
+    result.ok = false;
+    result.error = `当前 ComfyUI 缺少节点：${missingNodes.join(", ")}（版本不匹配，请重新部署）`;
+  } else if (!result.hasUnet && !result.unet) {
+    result.ok = false;
+    result.error = `模型目录缺少 ${wanted}。当前可用：${unets.slice(0, 6).join(", ") || "（空）"}。请确认部署已完成。`;
+  } else if (!result.hasClip && !result.clip) {
+    result.ok = false;
+    result.error = `文本编码器缺失 ${wantedClip}。当前可用：${clips.slice(0, 6).join(", ") || "（空）"}。`;
+  } else if (!result.hasVae && !result.vae) {
+    result.ok = false;
+    result.error = `VAE 缺失 ${wantedVae}。当前可用：${vaes.slice(0, 6).join(", ") || "（空）"}。`;
+  }
+  if (result.ok) {
+    if (!result.hasUnet && result.unet) result.warnings.push(`模型 ${wanted} 不存在，已改用 ${result.unet}`);
+    if (!result.hasClip && result.clip) result.warnings.push(`文本编码器 ${wantedClip} 不存在，已改用 ${result.clip}`);
+    if (!result.hasVae && result.vae) result.warnings.push(`VAE ${wantedVae} 不存在，已改用 ${result.vae}`);
+  }
+  if (result.ok && result.sampler !== config.sampler) result.warnings.push(`采样器 ${config.sampler} 不可用，已改用 ${result.sampler}`);
+  if (result.ok && config.lora && !result.lora && loras.length >= 0) result.warnings.push(`LoRA ${config.lora} 不存在，已忽略`);
+  comfyCapsCache = { at: Date.now(), value: result };
+  return result;
+}
+
 async function listModels() {
   const config = readConfig();
   const info = await comfyFetch(config.comfyUrl, "/object_info", {}, 20000).then((response) => response.json());
@@ -446,7 +537,7 @@ async function startComfy() {
   if (String(config.comfyDir || "") !== root) {
     try { config = writeConfig({ comfyDir: root, pythonExe: python }); } catch {}
   }
-  if (comfyProcess && !comfyProcess.killed) {
+  if (comfyProcess && comfyProcess.exitCode === null) {
     return { ok: true, running: true, reused: true };
   }
   const logPath = path.join(dataRoot(), "comfyui.log");
@@ -461,6 +552,7 @@ async function startComfy() {
     "--preview-method",
     "none",
   ];
+  if (!hasNvidiaGpu()) args.push("--cpu");
   if (config.lowVram) args.push("--lowvram", "--reserve-vram", String(config.reserveVram || 1));
   const extra = path.join(root, "extra_model_paths.yaml");
   if (fs.existsSync(extra)) args.push("--extra-model-paths-config", extra);
@@ -922,7 +1014,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     };
     workflow[2] = {
       class_type: "CLIPLoader",
-      inputs: { clip_name: config.clip, type: "stable_diffusion", device: "default" },
+      inputs: { clip_name: config.clip, type: config.clipType || "stable_diffusion", device: "default" },
     };
     workflow[3] = {
       class_type: "VAELoader",
@@ -1309,6 +1401,9 @@ async function installRuntime(payload, sender) {
     unet: meta.unet || "anima-base-v1.0.safetensors",
     clip: meta.clip || "qwen_3_06b_base.safetensors",
     vae: meta.vae || "qwen_image_vae.safetensors",
+    // 新环境不带 LoRA / checkpoint，清掉旧机器留下的路径，避免首次生成立即失败
+    lora: "",
+    checkpoint: "",
   });
   return { ok: true, comfyDir, pythonExe, meta, runtime: runtimeCheck() };
 }
@@ -1646,15 +1741,49 @@ function comfyLogTail(lines = 12) {
 async function runComfy(payload) {
   // CPU LLM still holds several GB of RAM; release it while sampling.
   await stopLlm();
-  const config = readConfig();
+  let config = readConfig();
   await comfyFreeMemory(config, false);
   let status = await health(config);
   if (!status.ok) {
-    send("flow:progress", { stage: "Working...", progress: 0 });
+    const cpuMode = !hasNvidiaGpu();
+    send("flow:progress", {
+      stage: cpuMode ? "启动本地引擎（CPU 模式，首次加载较慢）…" : "启动本地引擎…",
+      progress: 0,
+    });
     await startComfy();
-    status = await health(config);
+    status = await waitForComfy(config, {
+      timeoutMs: cpuMode ? 300000 : 180000,
+      onTick: (attempt, elapsed) => send("flow:progress", {
+        stage: `等待 ComfyUI 就绪… ${Math.round(elapsed / 1000)}s${cpuMode ? "（CPU 模式）" : ""}`,
+        progress: 0,
+      }),
+    }).catch((error) => ({ ok: false, error: error?.message || String(error) }));
   }
   if (!status.ok) throw new Error(`ComfyUI 未就绪：${status?.error || "无法连接"}${comfyLogTail(6) ? "\n" + comfyLogTail(6) : ""}`);
+
+  // 兼容性预检：节点、模型文件、采样器
+  const caps = await comfyCapabilities(config).catch(() => null);
+  if (caps && !caps.ok) throw new Error(caps.error);
+  if (caps) {
+    if (payload.unet && caps.unets && !caps.unets.includes(payload.unet) && caps.unet) {
+      send("flow:progress", { stage: `模型 ${payload.unet} 不存在，改用 ${caps.unet}`, progress: 0.005 });
+      payload = { ...payload, unet: caps.unet };
+    }
+    if (payload.lora && caps.loras && !caps.loras.includes(payload.lora)) {
+      send("flow:progress", { stage: `LoRA ${payload.lora} 不存在，已忽略`, progress: 0.006 });
+      payload = { ...payload, lora: "" };
+    }
+    if (caps.warnings?.length) send("flow:progress", { stage: caps.warnings[0], progress: 0.005 });
+    config = {
+      ...config,
+      sampler: caps.sampler,
+      clipType: caps.clipType,
+      unet: caps.unet || config.unet,
+      clip: caps.clip || config.clip,
+      vae: caps.vae || config.vae,
+      lora: caps.lora ?? config.lora,
+    };
+  }
 
   let initImageName = "";
   if (payload.initImage) {
@@ -2277,6 +2406,21 @@ app.whenReady().then(() => {
   createSplash(firstLaunchSession);
   if (firstLaunchSession) markLaunched();
   createWindow();
+  // 后台预热：已部署运行环境时提前拉起 ComfyUI，避免首次生成时等启动
+  setTimeout(() => {
+    try {
+      const cfg = readConfig();
+      const runtime = runtimeCheck();
+      if (!runtime.ready) return;
+      if (cfg.lowVram) return; // 低显存模式由用户手动启动，避免开机就占显存
+      void (async () => {
+        const status = await health(cfg);
+        if (status.ok) return;
+        await startComfy();
+        await waitForComfy(cfg, { timeoutMs: 180000 });
+      })().catch(() => {});
+    } catch {}
+  }, 4000);
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

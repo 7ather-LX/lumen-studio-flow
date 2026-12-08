@@ -1685,7 +1685,9 @@ function setupUpscaleImport() {
       }
     } catch (error) {
       $("#resultMeta").textContent = "失败";
-      toast(error?.message || String(error));
+      const message = String(error?.message || error);
+      updateProgress({ stage: `生成失败：${message.split("\n")[0].slice(0, 120)}`, progress: 0 });
+      toast(message);
     } finally {
       setBusy(false);
     }

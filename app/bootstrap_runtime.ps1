@@ -99,12 +99,22 @@ try {
 } catch { $nvidia = $false }
 $device = if ($nvidia) { "cuda" } else { "cpu" }
 if (-not $nvidia) {
-  Write-Output "No NVIDIA GPU detected - installing CPU build of PyTorch (slow but works)"
-  try {
-    & $python -m pip install --force-reinstall --no-cache-dir --disable-pip-version-check `
-      torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu 2>&1 | Select-Object -Last 5 | ForEach-Object { Write-Output $_ }
-  } catch {
-    Write-Output "CPU torch install failed: $($_.Exception.Message)"
+  Write-Output "No NVIDIA GPU detected - installing CPU build of PyTorch (takes a few minutes)"
+  $torchOk = $false
+  foreach ($index in @("https://download.pytorch.org/whl/cpu", "https://pypi.tuna.tsinghua.edu.cn/simple")) {
+    if ($torchOk) { break }
+    try {
+      Write-Output "pip install torch from $index"
+      & $python -m pip install --force-reinstall --no-cache-dir --disable-pip-version-check `
+        torch torchvision torchaudio --index-url $index 2>&1 | Select-Object -Last 6 | ForEach-Object { Write-Output $_ }
+      & $python -c "import torch; print('torch', torch.__version__, 'cuda', torch.cuda.is_available())" 2>&1 | ForEach-Object { Write-Output $_ }
+      if ($LASTEXITCODE -eq 0) { $torchOk = $true }
+    } catch {
+      Write-Output "CPU torch install failed from ${index}: $($_.Exception.Message)"
+    }
+  }
+  if (-not $torchOk) {
+    Write-Output "CPU torch install failed - ComfyUI will still start with --cpu and bundled torch"
   }
 }
 
