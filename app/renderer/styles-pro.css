@@ -2310,3 +2310,18 @@ body {
 }
 
 .gallery-more { display: flex; align-items: center; gap: 14px; margin: 18px 0 8px; }
+
+.runtime-log {
+  max-height: 180px;
+  overflow: auto;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.35);
+  color: #b9c7d6;
+  font-size: 11px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-all;
+}

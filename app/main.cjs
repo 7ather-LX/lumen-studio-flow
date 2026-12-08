@@ -1206,17 +1206,51 @@ function runtimeCheck() {
   return { ready: Boolean(python && script), comfyDir: root, pythonExe: python, script };
 }
 
-async function installRuntime(payload) {
-  const { execFile } = require("node:child_process");
-  const { promisify } = require("node:util");
-  const run = promisify(execFile);
+async function installRuntime(payload, sender) {
   const paths = runtimePaths();
   if (!fs.existsSync(paths.script)) throw new Error("安装脚本缺失，请重新安装应用");
-  const root = String(payload?.root || (fs.existsSync("F:\\") ? "F:\\LumenFlow" : path.join(dataRoot(), "runtime")));
-  await run("powershell.exe", [
-    "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", paths.script,
-    "-Root", root, "-Plugins", paths.plugins,
-  ], { windowsHide: true, timeout: 2 * 60 * 60 * 1000, maxBuffer: 1024 * 1024 * 8 });
+  const root = String(payload?.root || (fs.existsSync("F:\\") ? "F:\\LumenFlow" : path.join(dataRoot(), "runtime"))).trim();
+  if (!root) throw new Error("请填写安装目录");
+
+  // 目录可写性检查：提前给出明确错误，而不是让 powershell 静默失败
+  try {
+    await fsp.mkdir(root, { recursive: true });
+    const probe = path.join(root, `.lumen-write-${Date.now()}`);
+    await fsp.writeFile(probe, "ok");
+    await fsp.unlink(probe);
+  } catch (error) {
+    throw new Error(`安装目录不可写：${root}\n${error?.message || error}`);
+  }
+
+  const sendLine = (line) => {
+    try { sender?.send("flow:runtime:log", { line: String(line).slice(0, 400) }); } catch {}
+  };
+
+  await new Promise((resolve, reject) => {
+    sendLine(`开始部署到 ${root}`);
+    const child = spawn("powershell.exe", [
+      "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", paths.script,
+      "-Root", root, "-Plugins", paths.plugins,
+    ], { windowsHide: true });
+    const tail = [];
+    const onData = (buffer) => {
+      String(buffer).split(/\r?\n/).forEach((raw) => {
+        const line = raw.trim();
+        if (!line) return;
+        tail.push(line);
+        if (tail.length > 30) tail.shift();
+        sendLine(line);
+      });
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    child.on("error", (error) => reject(new Error(`无法启动部署脚本：${error?.message || error}`)));
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`部署脚本退出码 ${code}\n${tail.slice(-6).join("\n")}`));
+    });
+  });
+
   const metaPath = path.join(root, "runtime.json");
   let meta = {};
   try { meta = JSON.parse(fs.readFileSync(metaPath, "utf8")); } catch {}
@@ -2388,7 +2422,16 @@ ipcMain.handle("flow:choose-dir", async () => {
   return result.canceled ? null : result.filePaths[0];
 });
 
-ipcMain.handle("flow:runtime:install", (_event, payload) => installRuntime(payload));
+ipcMain.handle("flow:runtime:install", (event, payload) => installRuntime(payload, event.sender));
+ipcMain.handle("flow:dialog:pick-folder", async (event, payload) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showOpenDialog(win, {
+    title: "选择安装目录",
+    properties: ["openDirectory", "createDirectory"],
+    defaultPath: String(payload?.defaultPath || "") || undefined,
+  });
+  return result.canceled ? "" : result.filePaths[0];
+});
 ipcMain.handle("flow:runtime:check", () => runtimeCheck());
 ipcMain.handle("flow:llm:setup", () => setupLocalLlm());
 ipcMain.handle("flow:llm:status", () => llmStatus());

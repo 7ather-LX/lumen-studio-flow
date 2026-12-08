@@ -1070,8 +1070,15 @@
         </div>
         <div class="modal-body">
           <p class="modal-note">还没有检测到可用的 ComfyUI / Python。Lumen Flow 只会安装一个应用包，运行环境在首次启动时用一次点击下载。</p>
-          <label class="field"><span>安装目录</span><input id="runtimeRoot" type="text" value="F:\LumenFlow" /></label>
-          <div class="dir-row"><button class="mini-button primary-mini" id="startRuntimeInstall">开始部署</button><span class="modal-note">约 8GB，需要网络</span></div>
+          <label class="field"><span>安装目录</span>
+            <div class="dir-row">
+              <input id="runtimeRoot" type="text" value="F:\LumenFlow" style="flex:1" />
+              <button class="mini-button" id="pickRuntimeRoot">浏览…</button>
+            </div>
+          </label>
+          <div class="dir-row"><button class="mini-button primary-mini" id="startRuntimeInstall">开始部署</button><span class="modal-note">约 8GB，需要网络；下载过程会显示进度</span></div>
+          <pre id="runtimeSetupLog" class="runtime-log hidden"></pre>
+          <p class="modal-note" id="runtimeSetupHint">首次部署需要下载 ComfyUI 便携包和三个模型文件，视网络情况约 5–30 分钟。</p>
           <p class="modal-note">完成后会写入 ComfyUI、Python 和模型路径；不会覆盖原有 ComfyUI。</p>
         </div>
       </div>

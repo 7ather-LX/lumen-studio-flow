@@ -3593,22 +3593,61 @@ async function characterFactsByTag(tag) {
   async function installRuntimeFlow() {
     const button = $("#startRuntimeInstall");
     const settingsButton = $("#installRuntimeButton");
-    const root = String($("#runtimeRoot")?.value || "F:\\LumenFlow").trim();
+    const logNode = $("#runtimeSetupLog");
+    const hintNode = $("#runtimeSetupHint");
+    const rootInput = $("#runtimeRoot");
+    const root = String(rootInput?.value || "").trim() || "F:\\LumenFlow";
+    if (rootInput) rootInput.value = root;
+
+    let unsubscribe = null;
+    try {
+      if (bridge?.onRuntimeLog) {
+        const lines = [];
+        unsubscribe = bridge.onRuntimeLog((data) => {
+          if (!data?.line) return;
+          lines.push(data.line);
+          if (lines.length > 60) lines.shift();
+          if (logNode) {
+            logNode.classList.remove("hidden");
+            logNode.textContent = lines.join("\n");
+            logNode.scrollTop = logNode.scrollHeight;
+          }
+        });
+      }
+    } catch {}
+
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (hintNode) hintNode.textContent = `正在部署… 已用 ${Math.round((Date.now() - started) / 1000)} 秒，请勿关闭窗口。`;
+    }, 1000);
+
     for (const node of [button, settingsButton]) {
       if (!node) continue;
       node.disabled = true;
       node.textContent = "部署中…";
     }
+    if (hintNode) hintNode.textContent = "正在准备下载，请稍候…";
+
     try {
       const result = await bridge.installRuntime({ root });
       state.config = await bridge.getConfig();
-      $("#runtimeSetupStatus").textContent = `运行环境已就绪 · ${result.comfyDir}`;
-      $("#runtimeSetupModal").classList.add("hidden");
+      const statusNode = $("#runtimeSetupStatus");
+      if (statusNode) statusNode.textContent = `运行环境已就绪 · ${result.comfyDir}`;
+      $("#runtimeSetupModal")?.classList.add("hidden");
       toast("完整运行环境部署完成。");
       await checkHealth();
     } catch (error) {
-      toast(`部署失败：${error?.message || error}`);
+      const raw = String(error?.message || error);
+      const message = raw
+        .replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, "")
+        .split("\n")[0]
+        .trim() || raw;
+      toast(`部署失败：${message}`);
+      if (hintNode) hintNode.textContent = `部署失败：${message}`;
+      if (logNode) logNode.classList.remove("hidden");
     } finally {
+      clearInterval(timer);
+      try { unsubscribe?.(); } catch {}
       if (button) { button.disabled = false; button.textContent = "开始部署"; }
       if (settingsButton) { settingsButton.disabled = false; settingsButton.textContent = "一键部署完整环境"; }
     }
@@ -3952,7 +3991,18 @@ async function characterFactsByTag(tag) {
     }
     void generate();
   });
-    $("#refreshGallery").addEventListener("click", () => void loadGallery());
+    $("#startRuntimeInstall")?.addEventListener("click", () => void installRuntimeFlow());
+  $("#installRuntimeButton")?.addEventListener("click", () => void installRuntimeFlow());
+  $("#closeRuntimeSetup")?.addEventListener("click", () => $("#runtimeSetupModal")?.classList.add("hidden"));
+  $("#pickRuntimeRoot")?.addEventListener("click", async () => {
+    try {
+      const picked = await bridge.pickFolder({ defaultPath: $("#runtimeRoot")?.value || "" });
+      if (picked) $("#runtimeRoot").value = picked;
+    } catch (error) {
+      toast(error?.message || String(error));
+    }
+  });
+  $("#refreshGallery").addEventListener("click", () => void loadGallery());
   $("#galleryLoadMore")?.addEventListener("click", () => void loadGallery({ append: true }));
     $("#galleryModeVisible")?.addEventListener("click", () => applyGalleryMode("visible"));
     $("#galleryModeHidden")?.addEventListener("click", () => applyGalleryMode("hidden"));
