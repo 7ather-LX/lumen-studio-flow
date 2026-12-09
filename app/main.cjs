@@ -28,6 +28,8 @@ const LLM_PORT = Number(process.env.LUMEN_LLM_PORT || 8091);
 const LLM_BIN = process.env.LUMEN_LLM_BIN || "";
 const LLM_MODEL = process.env.LUMEN_LLM_MODEL || "F:\\novel\\DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q4_K_M.gguf";
 let llmProcess = null;
+let runtimeProcess = null;
+let runtimeCancelled = false;
 let llmStartPromise = null;
 
 const LLM_RESPONSE_FORMAT = {
@@ -1365,6 +1367,7 @@ async function installRuntime(payload, sender) {
     try { sender?.send("flow:runtime:log", { line: String(line).slice(0, 400) }); } catch {}
   };
 
+  runtimeCancelled = false;
   await new Promise((resolve, reject) => {
     sendLine(`开始部署到 ${root}`);
     const child = spawn("powershell.exe", [
@@ -1383,9 +1386,12 @@ async function installRuntime(payload, sender) {
     };
     child.stdout.on("data", onData);
     child.stderr.on("data", onData);
-    child.on("error", (error) => reject(new Error(`无法启动部署脚本：${error?.message || error}`)));
+    runtimeProcess = child;
+    child.on("error", (error) => { runtimeProcess = null; reject(new Error(`无法启动部署脚本：${error?.message || error}`)); });
     child.on("close", (code) => {
-      if (code === 0) resolve();
+      runtimeProcess = null;
+      if (runtimeCancelled) reject(new Error("已取消部署"));
+      else if (code === 0) resolve();
       else reject(new Error(`部署脚本退出码 ${code}\n${tail.slice(-6).join("\n")}`));
     });
   });
@@ -2484,6 +2490,7 @@ app.on("window-all-closed", () => {
 });
 
 app.on("before-quit", () => {
+  try { if (runtimeProcess?.pid) spawnSync("taskkill", ["/PID", String(runtimeProcess.pid), "/T", "/F"], { windowsHide: true }); } catch {}
   try { if (llmProcess?.pid) spawnSync("taskkill", ["/PID", String(llmProcess.pid), "/T", "/F"], { windowsHide: true }); } catch {}
   if (comfyProcess && comfyProcess.pid) {
     try {
@@ -2718,6 +2725,13 @@ ipcMain.handle("flow:choose-dir", async () => {
 });
 
 ipcMain.handle("flow:runtime:install", (event, payload) => installRuntime(payload, event.sender));
+ipcMain.handle("flow:runtime:cancel", () => {
+  runtimeCancelled = true;
+  if (runtimeProcess?.pid) {
+    try { spawnSync("taskkill", ["/PID", String(runtimeProcess.pid), "/T", "/F"], { windowsHide: true }); } catch {}
+  }
+  return { ok: true };
+});
 ipcMain.handle("flow:dialog:pick-folder", async (event, payload) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const result = await dialog.showOpenDialog(win, {

@@ -3623,6 +3623,12 @@ async function characterFactsByTag(tag) {
       if (hintNode) hintNode.textContent = `正在部署… 已用 ${Math.round((Date.now() - started) / 1000)} 秒，请勿关闭窗口。`;
     }, 1000);
 
+    const cancelButton = $("#cancelRuntimeInstall");
+    if (cancelButton) {
+      cancelButton.classList.remove("hidden");
+      cancelButton.disabled = false;
+      cancelButton.textContent = "取消部署";
+    }
     for (const node of [button, settingsButton]) {
       if (!node) continue;
       node.disabled = true;
@@ -3657,12 +3663,15 @@ async function characterFactsByTag(tag) {
         .replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, "")
         .split("\n")[0]
         .trim() || raw;
-      toast(`部署失败：${message}`);
-      if (hintNode) hintNode.textContent = `部署失败：${message}`;
+      const cancelled = /已取消部署/.test(message);
+      const text = cancelled ? "已取消部署" : `部署失败：${message}`;
+      toast(text);
+      if (hintNode) hintNode.textContent = text;
       if (logNode) logNode.classList.remove("hidden");
     } finally {
       clearInterval(timer);
       try { unsubscribe?.(); } catch {}
+      if (cancelButton) cancelButton.classList.add("hidden");
       if (button) { button.disabled = false; button.textContent = "开始部署"; }
       if (settingsButton) { settingsButton.disabled = false; settingsButton.textContent = "一键部署完整环境"; }
     }
@@ -4009,6 +4018,15 @@ async function characterFactsByTag(tag) {
     $("#startRuntimeInstall")?.addEventListener("click", () => void installRuntimeFlow());
   $("#installRuntimeButton")?.addEventListener("click", () => void installRuntimeFlow());
   $("#closeRuntimeSetup")?.addEventListener("click", () => $("#runtimeSetupModal")?.classList.add("hidden"));
+  $("#cancelRuntimeInstall")?.addEventListener("click", async () => {
+    try {
+      await bridge.cancelRuntime();
+      const hint = $("#runtimeSetupHint");
+      if (hint) hint.textContent = "正在取消部署…";
+    } catch (error) {
+      toast(error?.message || String(error));
+    }
+  });
   $("#pickRuntimeRoot")?.addEventListener("click", async () => {
     try {
       const picked = await bridge.pickFolder({ defaultPath: $("#runtimeRoot")?.value || "" });

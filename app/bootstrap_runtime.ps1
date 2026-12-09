@@ -4,51 +4,105 @@
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 Write-Output "== Lumen runtime bootstrap =="
+Write-Output "Target: $Root"
+
+# 磁盘空间检查（ComfyUI 2.5G + 模型 7G + 余量）
 try {
-  $drive = (Split-Path -Qualifier $Root) -replace ":",""
+  $drive = (Split-Path -Qualifier $Root) -replace ":", ""
   $freeGB = [math]::Round((Get-PSDrive $drive).Free / 1GB, 1)
-  Write-Output "Free space on $($drive): $freeGB GB"
-  if ($freeGB -lt 12) { throw "磁盘空间不足：$Root 所在盘仅剩 $freeGB GB，部署约需 12 GB（ComfyUI 2.5G + 模型 7G + 余量）" }
+  Write-Output "Free space on ${drive}: $freeGB GB"
+  if ($freeGB -lt 12) { throw "磁盘空间不足：$Root 所在盘仅剩 $freeGB GB，部署约需 12 GB" }
 } catch [System.Management.Automation.RuntimeException] {
   throw
 } catch {
   Write-Output "Free space check skipped: $($_.Exception.Message)"
 }
-Write-Output "Target: $Root"
 
 New-Item -ItemType Directory -Force $Root | Out-Null
 
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+function Format-Size($bytes) { return "{0:N0} MB" -f ($bytes / 1MB) }
 
-function Format-Size($bytes) { return "{0:N1} MB" -f ($bytes / 1MB) }
+function Get-RemoteSize($Url) {
+  try {
+    $lines = & curl.exe -sIL --max-time 30 $Url 2>$null
+    $lengths = @($lines | Select-String -Pattern '^content-length:\s*(\d+)' | ForEach-Object { [int64]$_.Matches[0].Groups[1].Value })
+    if ($lengths.Count) { return $lengths[-1] }
+  } catch {}
+  return 0
+}
 
-function Download($Urls, $Dest) {
+function Test-Archive($Path, $Seven) {
+  if (-not (Test-Path $Seven)) { return $true }
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "SilentlyContinue"
+  try {
+    & $Seven l $Path *> $null
+    return ($LASTEXITCODE -eq 0)
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+}
+
+function Download($Urls, $Dest, [switch]$Archive, $Seven) {
   if (Test-Path $Dest) {
     $size = (Get-Item $Dest).Length
-    if ($size -gt 1000) { Write-Output "Already exists: $Dest ($(Format-Size $size))"; return }
+    if ($size -gt 1024) {
+      if ($Archive) {
+        if (Test-Archive $Dest $Seven) { Write-Output "Already exists: $Dest ($(Format-Size $size))"; return }
+        Write-Output "Existing file is not a valid archive, removing: $Dest"
+        Remove-Item $Dest -Force -ErrorAction SilentlyContinue
+      } else {
+        $expected = Get-RemoteSize $Urls[0]
+        if (-not $expected -or $size -ge ($expected - 1024)) {
+          Write-Output "Already exists: $Dest ($(Format-Size $size))"
+          return
+        }
+        Write-Output "Partial file found ($(Format-Size $size) / $(Format-Size $expected)), resuming..."
+      }
+    }
   }
   New-Item -ItemType Directory -Force (Split-Path $Dest) | Out-Null
-  $curl = Get-Command curl.exe -ErrorAction SilentlyContinue
+
   foreach ($url in $Urls) {
-    try {
-      if (Test-Path $Dest) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
-      Write-Output "Downloading $url (可能需要几分钟，请耐心等待)"
-      if ($curl) {
-        & curl.exe -L -sS --fail --retry 3 --retry-delay 5 --connect-timeout 30 -o $Dest $url 2>&1 |
-          ForEach-Object { if ($_ -and $_.ToString().Trim()) { Write-Output $_.ToString().Trim() } }
-      } else {
-        Invoke-WebRequest -Uri $url -OutFile $Dest -UseBasicParsing
+    Write-Output "Downloading $url"
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+      $args = @("-L", "-sS", "--fail", "--retry", "2", "--retry-delay", "3",
+        "--connect-timeout", "30", "--speed-limit", "51200", "--speed-time", "90",
+        "-o", $Dest)
+      if ((Test-Path $Dest) -and ((Get-Item $Dest).Length -gt 1048576)) { $args += @("-C", "-") }
+      $args += $url
+      $quoted = $args | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
+      $psi = New-Object System.Diagnostics.ProcessStartInfo
+      $psi.FileName = "curl.exe"
+      $psi.Arguments = ($quoted -join ' ')
+      $psi.UseShellExecute = $false
+      $psi.CreateNoWindow = $true
+      $proc = [System.Diagnostics.Process]::Start($psi)
+      while (-not $proc.HasExited) {
+        Start-Sleep -Seconds 6
+        if (Test-Path $Dest) { Write-Output ("  ... {0}" -f (Format-Size (Get-Item $Dest).Length)) }
       }
-      if ((Test-Path $Dest) -and (Get-Item $Dest).Length -gt 1000) {
+      $proc.WaitForExit()
+      $code = $proc.ExitCode
+      if ($code -eq 0 -and (Test-Path $Dest) -and ((Get-Item $Dest).Length -gt 1024)) {
+        if ($Archive -and -not (Test-Archive $Dest $Seven)) {
+          Write-Output "Downloaded file is not a valid archive, retrying..."
+          Remove-Item $Dest -Force -ErrorAction SilentlyContinue
+          break
+        }
         Write-Output "Done: $(Format-Size (Get-Item $Dest).Length)"
         return
       }
-      Write-Output "Empty file, trying next mirror..."
-    } catch {
-      Write-Output "Failed: $($_.Exception.Message)"
-      Remove-Item $Dest -Force -ErrorAction SilentlyContinue
+      Write-Output "curl exit $code (attempt $attempt)"
+      if ($code -eq 22 -or $code -eq 23) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
+      Start-Sleep -Seconds 2
+    }
+    if (Test-Path $Dest) {
+      $size = (Get-Item $Dest).Length
+      if ($Archive -and -not (Test-Archive $Dest $Seven)) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
     }
   }
   throw "Download failed after all mirrors: $Dest"
@@ -66,12 +120,16 @@ $python = Join-Path $portable "python_embeded\python.exe"
 if (-not (Test-Path (Join-Path $comfy "main.py"))) {
   $archive = Join-Path $Root "ComfyUI_windows_portable_nvidia.7z"
   Download @(
-    "https://github.com/comfyanonymous/ComfyUI/releases/download/v0.46.0/ComfyUI_windows_portable_nvidia.7z",
     "https://ghproxy.net/https://github.com/comfyanonymous/ComfyUI/releases/download/v0.46.0/ComfyUI_windows_portable_nvidia.7z",
-    "https://gh-proxy.com/https://github.com/comfyanonymous/ComfyUI/releases/download/v0.46.0/ComfyUI_windows_portable_nvidia.7z"
-  ) $archive
+    "https://gh-proxy.com/https://github.com/comfyanonymous/ComfyUI/releases/download/v0.46.0/ComfyUI_windows_portable_nvidia.7z",
+    "https://github.com/comfyanonymous/ComfyUI/releases/download/v0.46.0/ComfyUI_windows_portable_nvidia.7z"
+  ) $archive -Archive -Seven $sevenZip
+
   Write-Output "Extracting ComfyUI portable (this takes a few minutes)..."
-  & $sevenZip x $archive "-o$Root" -y | Out-Null
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  & $sevenZip x $archive "-o$Root" -y 2>&1 | ForEach-Object { if ($_ -match '\d+%') { Write-Output $_ } }
+  $ErrorActionPreference = $previous
   if (-not (Test-Path (Join-Path $comfy "main.py"))) {
     throw "ComfyUI portable extraction failed"
   }
@@ -92,7 +150,7 @@ Download @(
   "https://huggingface.co/circlestone-labs/Anima/resolve/main/split_files/vae/qwen_image_vae.safetensors"
 ) (Join-Path $modelRoot "vae\qwen_image_vae.safetensors")
 
-# 显卡检测：没有 NVIDIA 时换成 CPU 版 torch
+# 没有 NVIDIA 时换 CPU torch
 $nvidia = $false
 try {
   $nvidia = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Where-Object { $_.Name -match "NVIDIA" }).Count -gt 0
@@ -113,16 +171,12 @@ if (-not $nvidia) {
       Write-Output "CPU torch install failed from ${index}: $($_.Exception.Message)"
     }
   }
-  if (-not $torchOk) {
-    Write-Output "CPU torch install failed - ComfyUI will still start with --cpu and bundled torch"
-  }
+  if (-not $torchOk) { Write-Output "CPU torch install failed - ComfyUI will still start with --cpu" }
 }
 
 Write-Output "Installing onnxruntime (auto part detection)..."
-try {
-  & $python -m pip install --disable-pip-version-check --quiet onnxruntime 2>$null
-} catch {
-  Write-Output "onnxruntime install skipped (auto part detection will fall back to presets)"
+try { & $python -m pip install --disable-pip-version-check --quiet onnxruntime 2>$null } catch {
+  Write-Output "onnxruntime install skipped"
 }
 
 if ($Plugins -and (Test-Path $Plugins)) {

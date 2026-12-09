@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld("flow", {
   setupLocalAi: () => ipcRenderer.invoke("flow:llm:setup"),
   checkRuntime: () => ipcRenderer.invoke("flow:runtime:check"),
   installRuntime: (payload) => ipcRenderer.invoke("flow:runtime:install", payload),
+  cancelRuntime: () => ipcRenderer.invoke("flow:runtime:cancel"),
   pickFolder: (payload) => ipcRenderer.invoke("flow:dialog:pick-folder", payload),
   onRuntimeLog: (callback) => {
     const listener = (_event, data) => callback(data);
