@@ -117,7 +117,12 @@ Download @(
 $portable = Join-Path $Root "ComfyUI_windows_portable"
 $comfy = Join-Path $portable "ComfyUI"
 $python = Join-Path $portable "python_embeded\python.exe"
-if (-not (Test-Path (Join-Path $comfy "main.py"))) {
+$installOk = (Test-Path (Join-Path $comfy "main.py")) -and (Test-Path $python)
+if (-not $installOk -and (Test-Path $portable)) {
+  Write-Output "Partial ComfyUI install found, cleaning: $portable"
+  Remove-Item $portable -Recurse -Force -ErrorAction SilentlyContinue
+}
+if (-not $installOk) {
   $archive = Join-Path $Root "ComfyUI_windows_portable_nvidia.7z"
   Download @(
     "https://ghproxy.net/https://github.com/comfyanonymous/ComfyUI/releases/download/v0.46.0/ComfyUI_windows_portable_nvidia.7z",
@@ -130,7 +135,8 @@ if (-not (Test-Path (Join-Path $comfy "main.py"))) {
   $ErrorActionPreference = "Continue"
   & $sevenZip x $archive "-o$Root" -y 2>&1 | ForEach-Object { if ($_ -match '\d+%') { Write-Output $_ } }
   $ErrorActionPreference = $previous
-  if (-not (Test-Path (Join-Path $comfy "main.py"))) {
+  if (-not ((Test-Path (Join-Path $comfy "main.py")) -and (Test-Path $python))) {
+    Remove-Item $archive -Force -ErrorAction SilentlyContinue
     throw "ComfyUI portable extraction failed"
   }
   Remove-Item $archive -Force -ErrorAction SilentlyContinue

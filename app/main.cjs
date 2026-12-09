@@ -1397,8 +1397,19 @@ async function installRuntime(payload, sender) {
   });
 
   const metaPath = path.join(root, "runtime.json");
+  if (!fs.existsSync(metaPath)) throw new Error("部署脚本结束但没有生成 runtime.json，请重试部署");
   let meta = {};
   try { meta = JSON.parse(fs.readFileSync(metaPath, "utf8")); } catch {}
+  const checkComfy = path.join(meta.comfyDir || path.join(root, "ComfyUI_windows_portable"), "ComfyUI");
+  const requiredModels = [
+    path.join(checkComfy, "models", "diffusion_models", meta.unet || "anima-base-v1.0.safetensors"),
+    path.join(checkComfy, "models", "text_encoders", meta.clip || "qwen_3_06b_base.safetensors"),
+    path.join(checkComfy, "models", "vae", meta.vae || "qwen_image_vae.safetensors"),
+  ];
+  const missingModels = requiredModels.filter((file) => !fs.existsSync(file));
+  if (missingModels.length) {
+    throw new Error(`部署完成但模型缺失：\n${missingModels.map((file) => path.basename(file)).join("\n")}\n请重新部署或检查网络。`);
+  }
   const comfyDir = meta.comfyDir || path.join(root, "ComfyUI_windows_portable");
   const pythonExe = meta.pythonExe || path.join(comfyDir, "python_embeded", "python.exe");
   writeConfig({
