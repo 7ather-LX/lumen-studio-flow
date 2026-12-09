@@ -2816,18 +2816,38 @@ function hiddenWorksPath() {
 }
 
 function readHiddenWorks() {
+  const file = hiddenWorksPath();
   try {
-    const raw = JSON.parse(fs.readFileSync(hiddenWorksPath(), "utf8"));
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
     return new Set(Array.isArray(raw) ? raw.filter((name) => typeof name === "string") : []);
-  } catch {
+  } catch (error) {
+    // JSON 损坏时尽量抢救：提取所有带图片后缀的字符串，并把损坏文件留档
+    try {
+      const text = fs.readFileSync(file, "utf8");
+      const names = [...text.matchAll(/"([^"\\]+?\.(?:png|jpe?g|webp))"/gi)].map((match) => match[1]);
+      if (names.length) {
+        try { fs.copyFileSync(file, `${file}.corrupt-${Date.now()}`); } catch {}
+        const recovered = [...new Set(names)].sort();
+        try { fs.writeFileSync(file, JSON.stringify(recovered, null, 2), "utf8"); } catch {}
+        return new Set(recovered);
+      }
+    } catch {}
     return new Set();
   }
 }
 
+let hiddenWriteChain = Promise.resolve();
+
 async function writeHiddenWorks(set) {
-  await fsp.mkdir(dataRoot(), { recursive: true });
   const list = [...set].sort();
-  await fsp.writeFile(hiddenWorksPath(), JSON.stringify(list, null, 2), "utf8");
+  hiddenWriteChain = hiddenWriteChain.then(async () => {
+    await fsp.mkdir(dataRoot(), { recursive: true });
+    const target = hiddenWorksPath();
+    const temp = `${target}.tmp`;
+    await fsp.writeFile(temp, JSON.stringify(list, null, 2), "utf8");
+    await fsp.rename(temp, target);
+  }).catch(() => {});
+  await hiddenWriteChain;
   return list;
 }
 
@@ -2835,13 +2855,23 @@ async function setHiddenWorks(payload) {
   const names = (Array.isArray(payload?.names) ? payload.names : [payload?.name])
     .map((name) => path.basename(String(name || "")))
     .filter((name) => /\.(png|jpe?g|webp)$/i.test(name));
-  const hidden = readHiddenWorks();
   const makeHidden = payload?.hidden !== false;
-  for (const name of names) {
-    if (makeHidden) hidden.add(name); else hidden.delete(name);
-  }
-  await writeHiddenWorks(hidden);
-  return { hidden: [...hidden] };
+  const result = { hidden: [] };
+  hiddenWriteChain = hiddenWriteChain.then(async () => {
+    const hidden = readHiddenWorks();
+    for (const name of names) {
+      if (makeHidden) hidden.add(name); else hidden.delete(name);
+    }
+    const list = [...hidden].sort();
+    const target = hiddenWorksPath();
+    const temp = `${target}.tmp`;
+    await fsp.mkdir(dataRoot(), { recursive: true });
+    await fsp.writeFile(temp, JSON.stringify(list, null, 2), "utf8");
+    await fsp.rename(temp, target);
+    result.hidden = list;
+  });
+  await hiddenWriteChain.catch(() => {});
+  return result;
 }
 
 // ---------- 放大模型安装（其他设备首次使用时补齐） ----------
@@ -3173,14 +3203,8 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
   // 自愈：清掉指向已不存在文件的隐藏记录，避免“隐藏作品”里出现幽灵条目
   try {
     const hidden = readHiddenWorks();
-    let changed = false;
-    for (const name of [...hidden]) {
-      if (!fs.existsSync(path.join(outputDir(), name))) {
-        hidden.delete(name);
-        changed = true;
-      }
-    }
-    if (changed) await writeHiddenWorks(hidden);
+    const stale = [...hidden].filter((name) => !fs.existsSync(path.join(outputDir(), name)));
+    if (stale.length) await setHiddenWorks({ names: stale, hidden: false });
   } catch {}
   const offset = Math.max(0, Number(payload?.offset) || 0);
   const limit = Math.min(120, Math.max(12, Number(payload?.limit) || 60));
@@ -3237,8 +3261,7 @@ ipcMain.handle("flow:delete-output", async (_event, payload) => {
   // 缩略图缓存与隐藏标记一并清理，避免残留占空间
   try { await fsp.unlink(path.join(thumbDir(), name.replace(/\.[^.]+$/, ".jpg"))); } catch {}
   try {
-    const hidden = readHiddenWorks();
-    if (hidden.delete(name)) setHiddenWorks({ hidden: [...hidden], add: [], remove: [] });
+    await setHiddenWorks({ names: [name], hidden: false });
   } catch {}
   return { ok: true };
 });
