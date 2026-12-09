@@ -1,6 +1,7 @@
 ﻿param(
   [string]$Root = "F:\LumenFlow",
-  [string]$Plugins = ""
+  [string]$Plugins = "",
+  [string]$ArchivePath = ""
 )
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
@@ -65,14 +66,18 @@ function Download($Urls, $Dest, [switch]$Archive, $Seven) {
     }
   }
   New-Item -ItemType Directory -Force (Split-Path $Dest) | Out-Null
+  $total = Get-RemoteSize $Urls[0]
+  if ($total -gt 0) { Write-Output ("Total size: {0}" -f (Format-Size $total)) }
 
+  $transient = @(7, 18, 28, 35, 52, 53, 55, 56, 92)
   foreach ($url in $Urls) {
-    Write-Output "Downloading $url"
-    for ($attempt = 1; $attempt -le 3; $attempt++) {
-      $args = @("-L", "-sS", "--fail", "--retry", "2", "--retry-delay", "3",
-        "--connect-timeout", "30", "--speed-limit", "51200", "--speed-time", "90",
-        "-o", $Dest)
-      if ((Test-Path $Dest) -and ((Get-Item $Dest).Length -gt 1048576)) { $args += @("-C", "-") }
+    Write-Output "Source: $url"
+    $noProgress = 0
+    $lastSize = if (Test-Path $Dest) { (Get-Item $Dest).Length } else { 0 }
+    for ($attempt = 1; $attempt -le 30; $attempt++) {
+      $args = @("-L", "-sS", "--fail", "--retry", "5", "--retry-delay", "5",
+        "--connect-timeout", "60", "--max-time", "0", "-o", $Dest)
+      if ((Test-Path $Dest) -and ((Get-Item $Dest).Length -gt 0)) { $args += @("-C", "-") }
       $args += $url
       $quoted = $args | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }
       $psi = New-Object System.Diagnostics.ProcessStartInfo
@@ -81,9 +86,20 @@ function Download($Urls, $Dest, [switch]$Archive, $Seven) {
       $psi.UseShellExecute = $false
       $psi.CreateNoWindow = $true
       $proc = [System.Diagnostics.Process]::Start($psi)
+      $tick = 0
       while (-not $proc.HasExited) {
-        Start-Sleep -Seconds 6
-        if (Test-Path $Dest) { Write-Output ("  ... {0}" -f (Format-Size (Get-Item $Dest).Length)) }
+        Start-Sleep -Seconds 5
+        $tick += 1
+        if (Test-Path $Dest) {
+          $now = (Get-Item $Dest).Length
+          $rate = [math]::Round(($now - $lastSize) / 5 / 1KB, 0)
+          $pct = if ($total -gt 0) { [math]::Round($now * 100 / $total, 1) } else { 0 }
+          Write-Output ("  {0} / {1}  ({2}%)  {3} KB/s" -f (Format-Size $now), (Format-Size $total), $pct, $rate)
+          if ($tick % 3 -eq 0) {
+            if ($now -le $lastSize) { $noProgress += 1 } else { $noProgress = 0 }
+            $lastSize = $now
+          }
+        }
       }
       $proc.WaitForExit()
       $code = $proc.ExitCode
@@ -97,12 +113,15 @@ function Download($Urls, $Dest, [switch]$Archive, $Seven) {
         return
       }
       Write-Output "curl exit $code (attempt $attempt)"
-      if ($code -eq 22 -or $code -eq 23) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
-      Start-Sleep -Seconds 2
-    }
-    if (Test-Path $Dest) {
-      $size = (Get-Item $Dest).Length
-      if ($Archive -and -not (Test-Archive $Dest $Seven)) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
+      if ($code -eq 22 -or $code -eq 23 -or $code -eq 33 -or $code -eq 36) {
+        # 服务器端错误或续传不兼容：删掉重来
+        if (Test-Path $Dest) { Remove-Item $Dest -Force -ErrorAction SilentlyContinue }
+      }
+      if ($noProgress -ge 2) {
+        Write-Output "No progress on this source, switching mirror..."
+        break
+      }
+      Start-Sleep -Seconds 5
     }
   }
   throw "Download failed after all mirrors: $Dest"
@@ -124,6 +143,12 @@ if (-not $installOk -and (Test-Path $portable)) {
 }
 if (-not $installOk) {
   $archive = Join-Path $Root "ComfyUI_windows_portable_nvidia.7z"
+  if ($ArchivePath -and (Test-Path $ArchivePath)) {
+    Write-Output "Using local archive: $ArchivePath"
+    if ((Resolve-Path $ArchivePath).Path -ne (Join-Path (Resolve-Path $Root).Path "ComfyUI_windows_portable_nvidia.7z")) {
+      Copy-Item $ArchivePath $archive -Force
+    }
+  }
   Download @(
     "https://ghproxy.net/https://github.com/comfyanonymous/ComfyUI/releases/download/v0.46.0/ComfyUI_windows_portable_nvidia.7z",
     "https://gh-proxy.com/https://github.com/comfyanonymous/ComfyUI/releases/download/v0.46.0/ComfyUI_windows_portable_nvidia.7z",

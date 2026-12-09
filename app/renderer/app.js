@@ -3592,6 +3592,8 @@ async function characterFactsByTag(tag) {
     }
   }
 
+  let pendingArchivePath = "";
+
   async function installRuntimeFlow() {
     const button = $("#startRuntimeInstall");
     const settingsButton = $("#installRuntimeButton");
@@ -3637,7 +3639,7 @@ async function characterFactsByTag(tag) {
     if (hintNode) hintNode.textContent = "正在准备下载，请稍候…";
 
     try {
-      const result = await bridge.installRuntime({ root });
+      const result = await bridge.installRuntime({ root, archivePath: pendingArchivePath || undefined });
       state.config = await bridge.getConfig();
 
       // 运行环境就绪后继续准备本地 AI（失败不阻断，可在设置里重试）
@@ -4018,6 +4020,39 @@ async function characterFactsByTag(tag) {
     $("#startRuntimeInstall")?.addEventListener("click", () => void installRuntimeFlow());
   $("#installRuntimeButton")?.addEventListener("click", () => void installRuntimeFlow());
   $("#closeRuntimeSetup")?.addEventListener("click", () => $("#runtimeSetupModal")?.classList.add("hidden"));
+  $("#importRuntimeArchive")?.addEventListener("click", async () => {
+    try {
+      const picked = await bridge.pickArchive();
+      if (!picked) return;
+      pendingArchivePath = picked;
+      const hint = $("#runtimeSetupHint");
+      if (hint) hint.textContent = `已选择压缩包：${picked}\n点「开始部署」会跳过下载直接校验并解压。`;
+    } catch (error) {
+      toast(error?.message || String(error));
+    }
+  });
+  $("#useExistingComfy")?.addEventListener("click", async () => {
+    try {
+      const picked = await bridge.pickFolder({ defaultPath: $("#runtimeRoot")?.value || "" });
+      if (!picked) return;
+      const result = await bridge.useExistingComfy({ comfyDir: picked });
+      state.config = await bridge.getConfig();
+      const statusNode = $("#runtimeSetupStatus");
+      const hint = $("#runtimeSetupHint");
+      if (result.missingModels?.length) {
+        const text = `已接管环境：${result.comfyDir}\n但缺少模型：${result.missingModels.join("、")}\n可继续完整部署补齐模型。`;
+        if (hint) hint.textContent = text;
+        toast("环境已接管，但缺少模型");
+      } else {
+        if (statusNode) statusNode.textContent = `运行环境已就绪 · ${result.comfyDir}`;
+        $("#runtimeSetupModal")?.classList.add("hidden");
+        toast("已使用现有 ComfyUI 环境");
+        await checkHealth();
+      }
+    } catch (error) {
+      toast(error?.message || String(error));
+    }
+  });
   $("#cancelRuntimeInstall")?.addEventListener("click", async () => {
     try {
       await bridge.cancelRuntime();

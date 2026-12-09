@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld("flow", {
   checkRuntime: () => ipcRenderer.invoke("flow:runtime:check"),
   installRuntime: (payload) => ipcRenderer.invoke("flow:runtime:install", payload),
   cancelRuntime: () => ipcRenderer.invoke("flow:runtime:cancel"),
+  pickArchive: () => ipcRenderer.invoke("flow:dialog:pick-archive"),
+  useExistingComfy: (payload) => ipcRenderer.invoke("flow:runtime:use-existing", payload),
   pickFolder: (payload) => ipcRenderer.invoke("flow:dialog:pick-folder", payload),
   onRuntimeLog: (callback) => {
     const listener = (_event, data) => callback(data);

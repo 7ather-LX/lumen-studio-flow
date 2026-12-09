@@ -1368,12 +1368,15 @@ async function installRuntime(payload, sender) {
   };
 
   runtimeCancelled = false;
+  const archivePath = String(payload?.archivePath || "").trim();
   await new Promise((resolve, reject) => {
     sendLine(`开始部署到 ${root}`);
-    const child = spawn("powershell.exe", [
+    const args = [
       "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", paths.script,
       "-Root", root, "-Plugins", paths.plugins,
-    ], { windowsHide: true });
+    ];
+    if (archivePath) args.push("-ArchivePath", archivePath);
+    const child = spawn("powershell.exe", args, { windowsHide: true });
     const tail = [];
     const onData = (buffer) => {
       String(buffer).split(/\r?\n/).forEach((raw) => {
@@ -2736,6 +2739,47 @@ ipcMain.handle("flow:choose-dir", async () => {
 });
 
 ipcMain.handle("flow:runtime:install", (event, payload) => installRuntime(payload, event.sender));
+ipcMain.handle("flow:dialog:pick-archive", async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showOpenDialog(win, {
+    title: "选择已下载的 ComfyUI 压缩包",
+    properties: ["openFile"],
+    filters: [{ name: "ComfyUI portable", extensions: ["7z"] }],
+  });
+  return result.canceled ? "" : result.filePaths[0];
+});
+
+ipcMain.handle("flow:runtime:use-existing", async (_event, payload) => {
+  const dir = String(payload?.comfyDir || "").trim();
+  if (!dir) throw new Error("请选择 ComfyUI 所在目录");
+  const candidates = [dir, path.join(dir, "ComfyUI_windows_portable")];
+  let comfyDir = "";
+  let pythonExe = "";
+  for (const root of candidates) {
+    const script = [path.join(root, "ComfyUI", "main.py"), path.join(root, "main.py")].find((file) => fs.existsSync(file));
+    const python = [
+      path.join(root, "python_embeded", "python.exe"),
+      path.join(root, ".venv", "Scripts", "python.exe"),
+      path.join(root, "venv", "Scripts", "python.exe"),
+    ].find((file) => fs.existsSync(file));
+    if (script && python) { comfyDir = root; pythonExe = python; break; }
+  }
+  if (!comfyDir) throw new Error("这个目录里没找到 ComfyUI（需要 ComfyUI\\main.py 和 python_embeded\\python.exe）");
+  const models = {
+    unet: "anima-base-v1.0.safetensors",
+    clip: "qwen_3_06b_base.safetensors",
+    vae: "qwen_image_vae.safetensors",
+  };
+  const base = path.join(comfyDir, "ComfyUI", "models");
+  const missing = [
+    path.join(base, "diffusion_models", models.unet),
+    path.join(base, "text_encoders", models.clip),
+    path.join(base, "vae", models.vae),
+  ].filter((file) => !fs.existsSync(file));
+  writeConfig({ comfyDir, pythonExe, unet: models.unet, clip: models.clip, vae: models.vae, lora: "", checkpoint: "" });
+  return { ok: true, comfyDir, pythonExe, missingModels: missing.map((file) => path.basename(file)), runtime: runtimeCheck() };
+});
+
 ipcMain.handle("flow:runtime:cancel", () => {
   runtimeCancelled = true;
   if (runtimeProcess?.pid) {

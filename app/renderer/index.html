@@ -1077,6 +1077,10 @@
             </div>
           </label>
           <div class="dir-row"><button class="mini-button primary-mini" id="startRuntimeInstall">开始部署</button><button class="mini-button hidden" id="cancelRuntimeInstall">取消部署</button><span class="modal-note">约 8GB，需要网络；下载过程会显示进度</span></div>
+          <div class="dir-row">
+            <button class="mini-button" id="importRuntimeArchive">导入已下载的压缩包…</button>
+            <button class="mini-button" id="useExistingComfy">使用已有 ComfyUI…</button>
+          </div>
           <pre id="runtimeSetupLog" class="runtime-log hidden"></pre>
           <p class="modal-note" id="runtimeSetupHint">首次部署需要下载 ComfyUI 便携包和三个模型文件，视网络情况约 5–30 分钟。</p>
           <p class="modal-note">完成后会写入 ComfyUI、Python 和模型路径；不会覆盖原有 ComfyUI。</p>
