@@ -988,7 +988,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   {
     const DEFAULT_STYLE = [
       "film still", "detailed background", "anamorphic", "anime cel shading",
-      "flat colors", "bold clean lineart", "crisp lineart", "sharp outlines",
+      "flat colors", "clean lineart",
       "2D animation key visual",
       "professional illustration", "dynamic composition", "depth of field",
       "detailed eyes",
@@ -998,6 +998,24 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     if (missing.length) prompt = `${prompt}, ${missing.join(", ")}`;
   }
 
+  // 去重：同一标签只保留第一次出现，避免 “2D animation key visual” 之类堆叠导致描边重影
+  {
+    const seen = new Set();
+    prompt = prompt
+      .split(",")
+      .map((tag) => tag.trim())
+      .filter((tag) => {
+        if (!tag) return false;
+        const key = tag.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .join(", ");
+  }
+
+  // 反向词：压掉白边/重影/贴纸描边
+  negative = `${negative}, white outline, sticker outline, double outline, halo, keyline, duplicate lines, 3d render`;
   if (!prompt) throw new Error("Prompt is empty");
 
   const workflow = {};
