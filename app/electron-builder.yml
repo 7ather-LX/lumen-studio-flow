@@ -51,6 +51,8 @@ extraResources:
     to: count-people.py
   - from: enhance-detail.py
     to: enhance-detail.py
+  - from: preserve-texture.py
+    to: preserve-texture.py
   - from: ../docs/tutorial
     to: tutorial
   - from: parsing

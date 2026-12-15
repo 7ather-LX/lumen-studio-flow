@@ -74,6 +74,7 @@ const DEFAULT_CONFIG = {
   sampler: "er_sde",
   scheduler: "simple",
   hires: false,
+  upscaleTexture: 1,
   hiresScale: 1.25,
   hiresSteps: 10,
   faceDetail: false,
@@ -2011,7 +2012,7 @@ async function runComfy(payload) {
           progress: 0.985,
         });
         const original = images[index];
-        const upgraded = await upscaleImage(config, { name: original.name, factor, model });
+        const upgraded = await upscaleImage(config, { name: original.name, factor, model, texture: Number(config.upscaleTexture ?? 1) });
         images[index] = upgraded;
       } catch (error) {
         send("flow:progress", {
@@ -2033,6 +2034,31 @@ function enhanceDetailScript() {
 }
 
 // 高清化后做一次线条/细节强化，避免放大后糊成一坨
+function preserveTextureScript() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "preserve-texture.py")
+    : path.join(__dirname, "preserve-texture.py");
+}
+
+// copy original fine texture (fishnet / screentone / hair strands) back onto AI result
+function preserveTexture(config, aiPath, sourcePath, strength = 1.0) {
+  const script = preserveTextureScript();
+  if (!fs.existsSync(script)) return { ok: false, reason: "script missing" };
+  const python = resolvePythonForTools(config);
+  if (!python) return { ok: false, reason: "python missing" };
+  const tmp = path.join(writableTempDir(), `texture-${Date.now()}${path.extname(aiPath) || ".png"}`);
+  const result = spawnSync(python, [script, aiPath, sourcePath, tmp, String(strength)], { encoding: "utf8", timeout: 180000, windowsHide: true });
+  if (!fs.existsSync(tmp)) {
+    return { ok: false, reason: String(result?.stderr || result?.stdout || "").slice(-140) };
+  }
+  try {
+    fs.copyFileSync(tmp, aiPath);
+  } finally {
+    try { fs.unlinkSync(tmp); } catch {}
+  }
+  return { ok: true };
+}
+
 function enhanceDetail(config, imagePath, strength = 1.0) {
   const script = enhanceDetailScript();
   if (!fs.existsSync(script)) return { ok: false, reason: "script missing" };
@@ -3197,6 +3223,7 @@ async function upscaleImage(config, options) {
   await fsp.writeFile(tmpIn, buffer);
   const imageName = await uploadComfyImage(config, tmpIn);
   const prefix = `LumenHD${Date.now()}`;
+  const texture = Math.max(0, Math.min(2, Number(options?.texture ?? config.upscaleTexture ?? 1)));
   const built = buildUpscaleWorkflow({ imageName, width: size.width, height: size.height, factor, model, filenamePrefix: prefix });
   const files = await runWorkflowRaw(config, built.workflow);
   if (!files.length) throw new Error("高清化没有输出结果");
@@ -3207,6 +3234,10 @@ async function upscaleImage(config, options) {
   const outPath = path.join(outputDir(), outName);
   await fsp.copyFile(files[0].path, outPath);
   // 放大后强化线条与细节（可由 options.sharpen = false 关闭）
+  let textureOk = false;
+  if (texture > 0) {
+    try { textureOk = Boolean(preserveTexture(config, outPath, sourcePath, texture)?.ok); } catch {}
+  }
   let sharpened = false;
   if (options?.sharpen !== false) {
     try {
@@ -3235,6 +3266,7 @@ async function upscaleImage(config, options) {
     lora: sourceMeta.lora ?? "",
     upscaled: true,
     sharpened,
+    texture: textureOk ? texture : 0,
     source: path.basename(sourcePath),
     factor,
     engine: model ? `model:${model}` : "lanczos",

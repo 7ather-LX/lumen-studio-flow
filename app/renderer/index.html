@@ -569,6 +569,14 @@
                 <option value="lanczos">Lanczos 重采样（纯像素放大）</option>
               </select>
             </label>
+            <label class="control">
+              <span>保纹理</span>
+              <select id="upscaleTexture" class="setting-select compact">
+                <option value="0">关闭（纯 AI）</option>
+                <option value="1" selected>标准（推荐）</option>
+                <option value="1.5">强（纹理更明显）</option>
+              </select>
+            </label>
             <button class="text-button" id="pickUpscaleFile">导入本机图片</button>
             <input type="file" id="upscaleFileInput" accept="image/png,image/jpeg,image/webp" class="hidden" />
             <button class="primary-button" id="runUpscale">开始高清化</button>

@@ -1157,12 +1157,13 @@ let upscaleEngineFilled = false;
 function upscaleSettings() {
     const factor = Number($("#upscaleFactor")?.value || 2);
     const engine = String($("#upscaleEngine")?.value || "lanczos");
-    return { factor, model: engine === "lanczos" ? "" : engine };
+    const texture = Number($("#upscaleTexture")?.value ?? 1);
+    return { factor, model: engine === "lanczos" ? "" : engine, texture };
   }
 
   async function upscaleWorks(names, options = {}) {
     if (!bridge || !names.length) return [];
-    const { factor, model } = options.factor ? options : upscaleSettings();
+    const { factor, model, texture } = options.factor ? options : upscaleSettings();
     const results = [];
     const total = names.length;
     for (let index = 0; index < total; index += 1) {
@@ -1171,7 +1172,7 @@ function upscaleSettings() {
         state.upscaleStatus = `高清化 ${index + 1}/${total}：${name}`;
         const node = $("#upscaleStatus");
         if (node) node.textContent = state.upscaleStatus;
-        const result = await bridge.upscale({ name, factor, model });
+        const result = await bridge.upscale({ name, factor, model, texture });
         // 从「隐藏作品」页发起时，新生成的高清副本也保持隐藏
         if (state.hiddenMode === "hidden" && result?.name) {
           try { await bridge.hiddenSet({ names: [result.name], hidden: true }); } catch {}
@@ -1238,12 +1239,13 @@ function setupUpscaleImport() {
     const factor = Number($("#upscaleFactor")?.value || 2);
     const engine = String($("#upscaleEngine")?.value || "lanczos");
     const model = engine === "lanczos" ? "" : engine;
+    const texture = Number($("#upscaleTexture")?.value ?? 1);
     if (button) button.disabled = true;
     if (status) status.textContent = `高清化中（${factor}x）…`;
     try {
       const result = source.dataUrl
-      ? await bridge.upscale({ dataUrl: source.dataUrl, sourceName: source.name, factor, model })
-      : await bridge.upscale({ name: source.name, factor, model });
+      ? await bridge.upscale({ dataUrl: source.dataUrl, sourceName: source.name, factor, model, texture })
+      : await bridge.upscale({ name: source.name, factor, model, texture });
       state.upscaleResult = result;
       const img = $("#upscaleResultImage");
       const info = $("#upscaleResultInfo");
