@@ -35,12 +35,13 @@ def main():
 
     # 原图按 AI 结果尺寸做 Lanczos 放大
     lz = src.resize(ai.size, Image.LANCZOS)
-    radius = max(0.8, min(2.2, ai.width / 1600))
+    radius = max(1.0, min(2.0, ai.width / 1800))
     blur = lz.filter(ImageFilter.GaussianBlur(radius))
     a = np.asarray(ai, dtype=np.float32)
     l = np.asarray(lz, dtype=np.float32)
     b = np.asarray(blur, dtype=np.float32)
-    detail = l - b
+    # 只取细高频：限制单像素幅度，避免强边缘产生描边/光晕
+    detail = np.clip(l - b, -12.0, 12.0)
     result = np.clip(a + detail * strength, 0, 255).astype(np.uint8)
     Image.fromarray(result).save(out_path)
     print(json.dumps({"ok": True, "strength": strength, "radius": round(radius, 2), "size": ai.size}))
