@@ -4380,6 +4380,7 @@ async function characterFactsByTag(tag) {
       "real-simulation": "real-simulation",
       "semi-real-simulation": "semi-real-simulation",
       "fine-texture": "fine-texture",
+      "ultrareal": "ultrareal",
     };
     const referenceStyles = new Set();
     const popover = $("#stylePreviewPopover");
