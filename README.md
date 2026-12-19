@@ -2,6 +2,13 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.3.53 主要更新
+
+- **插件现实模拟（UltraReal）画风**：新增可选写实画风，使用社区 UltraReal 微调模型。首次使用需自行下载 `Anima_UltraReal_finetune_v3.safetensors`（[HuggingFace](https://huggingface.co/Danrisi/UltraReal_FineTune_Anima_base1_v3)），放入 ComfyUI 的 `models/diffusion_models` 目录。
+- **画风更新**：新增现实模拟、半现实模拟、精细质感、插件现实模拟等画风；2.5D 厚涂推荐 32 步 / CFG 4.5 / 重绘 88%，2.5D 柔光推荐 30 步 / CFG 4.5 / 重绘 78%。
+- **生成与作品**：随机种子生成后保持随机，不再沿用上一次的 seed；详情页显示原始输入提示词，复用参数会回填原始提示词和负面词。
+- **内置 AI 提示词助手**：附加文本资料、多轮修改、停止/重复输出；修复角色猜名、人数标签、多角色设定等提示词问题。
+
 ---
 
 ## 产品线：标准版 / 轻量版

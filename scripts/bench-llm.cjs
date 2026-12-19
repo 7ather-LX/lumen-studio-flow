@@ -26,7 +26,7 @@ const SYSTEM = appJs.slice(s + "const AI_SYSTEM_PROMPT = `".length, e);
 const fS = appJs.indexOf("  function containsName(haystack, name) {");
 const FE = appJs.slice(fS, appJs.indexOf("  function renderAiMessages() {", fS));
 const eS = appJs.indexOf("  const HAIR_COLORS = [");
-const ENF = appJs.slice(eS, appJs.indexOf("  async function sendAiChat() {", eS));
+const ENF = appJs.slice(eS, appJs.indexOf("  async function sendAiChat(", eS));
 const base = JSON.parse(fs.readFileSync(path.join(L, "app", "renderer", "characters.json"), "utf8")).characters || [];
 const extra = JSON.parse(fs.readFileSync(path.join(L, "app", "renderer", "characters-extra.json"), "utf8")).characters || [];
 const api = new Function("loadCharacterCatalog", `${FE}\n${ENF}\n return { characterFactsFor, enforceCharacterFacts };`)(

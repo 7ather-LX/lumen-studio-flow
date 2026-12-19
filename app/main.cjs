@@ -31,6 +31,7 @@ let llmProcess = null;
 let runtimeProcess = null;
 let runtimeCancelled = false;
 let llmStartPromise = null;
+let llmAbortController = null;
 
 const LLM_RESPONSE_FORMAT = {
   type: "json_schema",
@@ -44,7 +45,9 @@ const LLM_RESPONSE_FORMAT = {
         style: { type: "string" },
         artist: { type: "string" },
         prompt: { type: "string" },
-        negative_prompt: { type: "string" },
+        // 负面词由 renderer 的 enforceCharacterFacts 确定性补齐；不让 9B 模型
+        // 自由发挥负面清单（曾生成 250 个化学/颜色近义词并耗尽 token）。
+        negative_prompt: { type: "string", enum: [""] },
         notes: { type: "string" },
       },
       required: ["character", "work", "style", "artist", "prompt", "negative_prompt", "notes"],
@@ -129,6 +132,7 @@ if (IS_LITE) {
 }
 
 function dataRoot() {
+  if (process.env.LUMEN_DATA_ROOT) return process.env.LUMEN_DATA_ROOT;
   // 不同产品线使用独立数据目录，避免 Lite 覆盖主线的作品与配置
   const name = IS_LITE ? "Lumen Studio Flow Lite" : "Lumen Studio Flow";
   return path.join(app.getPath("appData"), name);
@@ -544,8 +548,17 @@ async function startComfy() {
     return { ok: true, running: true, reused: true };
   }
   const logPath = path.join(dataRoot(), "comfyui.log");
-  comfyLog = fs.createWriteStream(logPath, { flags: "a" });
-  comfyLog.write(`\n\n=== ${new Date().toISOString()} start ===\n`);
+  // Logging must never make ComfyUI fail to start. On some Windows profiles
+  // opening files under AppData can fail transiently (EPERM); treat logging as best-effort.
+  let logFd = null;
+  try { logFd = fs.openSync(logPath, "a"); } catch { logFd = null; }
+  if (logFd !== null) {
+    comfyLog = fs.createWriteStream(null, { fd: logFd, autoClose: true });
+    comfyLog.on("error", () => { comfyLog = null; });
+    try { comfyLog.write(`\n\n=== ${new Date().toISOString()} start ===\n`); } catch {}
+  } else {
+    comfyLog = null;
+  }
   const args = [
     script,
     "--listen",
@@ -569,8 +582,14 @@ async function startComfy() {
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
-  comfyProcess.stdout.pipe(comfyLog);
-  comfyProcess.stderr.pipe(comfyLog);
+  if (comfyLog) {
+    comfyProcess.stdout.pipe(comfyLog);
+    comfyProcess.stderr.pipe(comfyLog);
+  } else {
+    // No log stream available: keep draining the pipes so the child never blocks.
+    comfyProcess.stdout.resume();
+    comfyProcess.stderr.resume();
+  }
   comfyProcess.on("exit", (code) => {
     comfyLog?.write(`=== exited ${code} ===\n`);
     comfyProcess = null;
@@ -985,18 +1004,18 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
   }
 
-  // 默认画面风格：线条明朗 + 画面丰富（用户可自行删掉，已存在则不重复追加）
+  // 默认补充词：常规画风保持 0.3.49 原样；fine-texture 不再追加赛璐珞默认词
   {
-    const DEFAULT_STYLE = [
-      "film still", "detailed background", "anamorphic", "anime cel shading",
-      "flat colors", "clean lineart",
-      "2D animation key visual",
-      "professional illustration", "dynamic composition", "depth of field",
-      "detailed eyes",
-    ];
-    const lowerPrompt = `, ${prompt.toLowerCase()}, `;
-    const missing = DEFAULT_STYLE.filter((tag) => !lowerPrompt.includes(`, ${tag}, `));
-    if (missing.length) prompt = `${prompt}, ${missing.join(", ")}`;
+    const isFineTexture = String(payload.style || "") === "fine-texture";
+    const isRealSimulation = String(payload.style || "") === "real-simulation" || String(payload.style || "") === "semi-real-simulation" || String(payload.style || "") === "ultrareal";
+    const DEFAULT_STYLE = isRealSimulation
+      ? ["film still", "detailed background", "shallow depth of field", "dynamic composition", "detailed eyes"]
+      : isFineTexture
+      ? ["film still", "detailed background", "anamorphic", "professional illustration", "dynamic composition", "depth of field", "detailed eyes"]
+      : ["film still", "detailed background", "anamorphic", "anime cel shading", "flat colors", "clean lineart", "2D animation key visual", "professional illustration", "dynamic composition", "depth of field", "detailed eyes"];
+    const lowerPrompt = ", " + prompt.toLowerCase() + ", ";
+    const missing = DEFAULT_STYLE.filter((tag) => !lowerPrompt.includes(", " + tag + ", "));
+    if (missing.length) prompt = prompt + ", " + missing.join(", ");
   }
 
   // 去重：同一标签只保留第一次出现，避免 “2D animation key visual” 之类堆叠导致描边重影
@@ -1127,33 +1146,59 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     // 0.15 = conservative detail repair, 0.9 = deliberate recomposition.
     workflow[7].inputs.denoise = Math.max(0.15, Math.min(0.9, Number(payload.denoise) || 0.45));
   }
-  const loraName = payload.lora || config.lora;
-  if (loraName) {
-    const strength = Math.max(0, Math.min(2, Number(payload.loraStrength ?? config.loraStrength) || 1));
-    if (useCheckpoint) {
-      workflow[10] = {
-        class_type: "LoraLoader",
-        inputs: {
-          model: modelRef,
-          clip: clipRef,
-          lora_name: loraName,
-          strength_model: strength,
-          strength_clip: strength,
-        },
-      };
-      modelRef = ["10", 0];
-      clipRef = ["10", 1];
-      workflow[4].inputs.clip = clipRef;
-      workflow[5].inputs.clip = clipRef;
-    } else {
-      workflow[10] = {
-        class_type: "LoraLoaderModelOnly",
-        inputs: { model: modelRef, lora_name: loraName, strength_model: strength },
-      };
-      modelRef = ["10", 0];
+  const loraStack = Array.isArray(payload.loraStack) ? payload.loraStack : [];
+  if (loraStack.length) {
+    let stackCount = 0;
+    for (const entry of loraStack.slice(0, 8)) {
+      const name = String(entry?.name || "").trim();
+      if (!name) continue;
+      const rawStrength = Number(entry?.strength);
+      if (!Number.isFinite(rawStrength)) continue;
+      const strength = Math.max(0, Math.min(2, rawStrength));
+      const nodeId = String(70 + stackCount);
+      if (useCheckpoint) {
+        workflow[nodeId] = { class_type: "LoraLoader", inputs: { model: modelRef, clip: clipRef, lora_name: name, strength_model: strength, strength_clip: strength } };
+        modelRef = [nodeId, 0];
+        clipRef = [nodeId, 1];
+        if (workflow[4]) workflow[4].inputs.clip = clipRef;
+        if (workflow[5]) workflow[5].inputs.clip = clipRef;
+      } else {
+        workflow[nodeId] = { class_type: "LoraLoaderModelOnly", inputs: { model: modelRef, lora_name: name, strength_model: strength } };
+        modelRef = [nodeId, 0];
+      }
+      stackCount += 1;
     }
-    workflow[7].inputs.model = modelRef;
+    if (stackCount) workflow[7].inputs.model = modelRef;
+  } else {
+    const loraName = payload.lora || config.lora;
+    if (loraName) {
+      const strength = Math.max(0, Math.min(2, Number(payload.loraStrength ?? config.loraStrength) || 1));
+      if (useCheckpoint) {
+        workflow[10] = {
+          class_type: "LoraLoader",
+          inputs: {
+            model: modelRef,
+            clip: clipRef,
+            lora_name: loraName,
+            strength_model: strength,
+            strength_clip: strength,
+          },
+        };
+        modelRef = ["10", 0];
+        clipRef = ["10", 1];
+        if (workflow[4]) workflow[4].inputs.clip = clipRef;
+        if (workflow[5]) workflow[5].inputs.clip = clipRef;
+      } else {
+        workflow[10] = {
+          class_type: "LoraLoaderModelOnly",
+          inputs: { model: modelRef, lora_name: loraName, strength_model: strength },
+        };
+        modelRef = ["10", 0];
+      }
+      workflow[7].inputs.model = modelRef;
+    }
   }
+
   if (characterImageName) {
     workflow[40] = { class_type: "LoadImage", inputs: { image: characterImageName } };
     workflow[41] = {
@@ -1228,8 +1273,14 @@ function llmStatus() {
     bin: resolveLlmBin(config) || LLM_BIN,
     mode: config.llmMode || "local",
     device: config.llmDevice || "gpu",
+    ctx: localLlmCtxSize(config),
     label: config.llmMode === "external" ? "外部 API" : ((config.llmDevice || "gpu") === "gpu" ? "本地 GPU 加速 · 生成前暂停 ComfyUI" : "本地 CPU · 不占显存"),
   };
+}
+
+function localLlmCtxSize(config) {
+  const rawCtx = Number(config?.llmCtxSize) || 8192;
+  return Math.max(2048, Math.min(131072, Math.round(rawCtx / 512) * 512));
 }
 
 async function llmHealthy() {
@@ -1300,8 +1351,8 @@ async function startLlm() {
     if (useGpu) await stopComfyForLlm();
     const cores = Math.max(4, Math.min(16, (os.cpus()?.length || 8) - 2));
     // 上下文长度：默认 8192（4096 在带角色事实/多轮对话时容易截断）；可在设置里调大到 32768
-    const rawCtx = Number(config.llmCtxSize) || 8192;
-    const ctxSize = Math.max(2048, Math.min(32768, Math.round(rawCtx / 512) * 512));
+    const ctxSize = localLlmCtxSize(config);
+    const qwen4 = /qwen4/i.test(path.basename(model));
     const args = [
       "--model", model,
       "--host", "127.0.0.1",
@@ -1313,10 +1364,19 @@ async function startLlm() {
     ];
     // 显卡模式下开 flash attention：同样显存能容纳更长上下文
     if (useGpu) args.push("--flash-attn", "on");
+    if (qwen4) {
+      args.push("--reasoning", "off", "--load-mode", "mmap", "--lazy-mode", "auto", "--fit", "off");
+      args.push("-ot", "per_layer_token_embd=CPU");
+      if (useGpu) {
+        const rawOffload = Number(config.llmNcpuMoe);
+        const moeOffload = Number.isFinite(rawOffload) && rawOffload >= 0 ? Math.min(39, Math.round(rawOffload)) : 30;
+        if (moeOffload > 0) args.push("--n-cpu-moe", String(moeOffload));
+      }
+    }
     llmProcess = spawn(bin, args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     llmProcess.stdout?.on("data", () => {});
     llmProcess.stderr?.on("data", () => {});
-    for (let i = 0; i < 240; i += 1) {
+    for (let i = 0; i < (qwen4 ? 600 : 240); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 500));
       if (await llmHealthy()) return llmStatus();
       if (!llmProcess || llmProcess.exitCode !== null) throw new Error("本地 AI 启动失败");
@@ -1673,7 +1733,7 @@ async function resolveCharacterTag(text) {
       body: JSON.stringify({
         model: "lumen-local",
         messages: [
-          { role: "system", content: "从用户这句话里找出角色名，输出它对应的英文 danbooru 角色 tag。只输出 tag 本身，不要引号、不要解释。例：晓美焰→akemi homura (magical girl)；明日香→souryuu asuka langley；艾伦耶格尔→eren yeager；刻晴→keqing (genshin impact)。不确定就输出空字符串。" },
+          { role: "system", content: "只有用户明确说出了具体角色名或作品角色称号时，才输出它对应的英文 danbooru 角色 tag。只输出 tag 本身，不要引号、不要解释。例：晓美焰→akemi homura (magical girl)；明日香→souryuu asuka langley；艾伦耶格尔→eren yeager；刻晴→keqing (genshin impact)。外貌、服装、动作、场景、职业、泛称（少女、白发女孩、护士、女仆）以及“改动作/改镜头”等修改要求都不是角色名；不要从泛称联想到角色，尤其不要输出 me-tan、d (nikke) 之类的误匹配。不确定就输出空字符串。" },
           { role: "user", content: String(text || "").slice(0, 500) },
         ],
         temperature: 0.0,
@@ -1694,7 +1754,8 @@ async function resolveCharacterTag(text) {
 
 // Qwen3 系模型默认会「先思考再回答」，白烧一半 token；本地场景直接关掉
 function withNoThink(messages, modelPath) {
-  if (!/qwen/i.test(String(modelPath || ""))) return messages;
+  const model = String(modelPath || "");
+  if (!/qwen/i.test(model) || /qwen4/i.test(model)) return messages;
   return messages.map((msg, index) => (
     index === 0 && msg.role === "system"
       ? { ...msg, content: `${msg.content}\n\n/no_think` }
@@ -1705,6 +1766,10 @@ function withNoThink(messages, modelPath) {
 async function chatLlm(payload) {
   const config = readConfig();
   const messages = Array.isArray(payload?.messages) ? payload.messages.slice(-12) : [];
+  const controller = new AbortController();
+  llmAbortController = controller;
+  const abortTimer = setTimeout(() => controller.abort(), 180000);
+  try {
   if ((config.llmMode || "local") === "external") {
     if (!config.llmApiUrl) throw new Error("请先在设置中填写外部 AI API 地址");
     const base = String(config.llmApiUrl).replace(/\/+$/, "");
@@ -1723,33 +1788,65 @@ async function chatLlm(payload) {
         frequency_penalty: 0.35,
         presence_penalty: 0.2,
       }),
-      signal: AbortSignal.timeout(180000),
+      signal: controller.signal,
     });
     if (!response.ok) throw new Error(`外部 AI 请求失败 (${response.status})`);
     const content = await readLlmStream(response);
     return { content, status: llmStatus() };
   }
   await startLlm();
+  const localModelPath = resolveLlmModelPath(config);
+  const finalMessages = withNoThink(messages, localModelPath);
+  const ctxSize = localLlmCtxSize(config);
+  const inputTokens = await llmCountInputTokens(finalMessages);
+    if (inputTokens && inputTokens + 2600 + 256 > ctxSize) {
+      throw new Error(`参考内容过长：输入约 ${inputTokens} tokens，本地上下文只有 ${ctxSize} tokens（还要为回答预留约 2600）。请到设置 → 本地 AI 把“本地模型上下文”调大，或缩短/移除附加文档。`);
+  }
+  const qwen4 = /qwen4/i.test(path.basename(localModelPath));
   const response = await fetch(`http://127.0.0.1:${LLM_PORT}/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       model: "lumen-local",
-      messages: withNoThink(messages, resolveLlmModelPath(config)),
-      temperature: 0.4,
-      top_p: 0.9,
+      messages: finalMessages,
+      temperature: qwen4 ? 0.7 : 0.4,
+      top_p: qwen4 ? 0.8 : 0.9,
       max_tokens: 2600,
       stream: true,
-      repeat_penalty: 1.08,
-      repeat_last_n: 512,
+      repeat_penalty: qwen4 ? 1.0 : 1.10,
+      repeat_last_n: qwen4 ? 512 : 1024,
+      ...(qwen4 ? { presence_penalty: 1.5 } : {}),
       chat_template_kwargs: { enable_thinking: false },
       response_format: LLM_RESPONSE_FORMAT,
     }),
-    signal: AbortSignal.timeout(180000),
+    signal: controller.signal,
   });
   if (!response.ok) throw new Error(`本地 AI 请求失败 (${response.status})`);
   const content = await readLlmStream(response);
   return { content, status: llmStatus() };
+  } finally {
+    clearTimeout(abortTimer);
+    if (llmAbortController === controller) llmAbortController = null;
+  }
+}
+
+async function llmCountInputTokens(messages) {
+  try {
+    const content = (Array.isArray(messages) ? messages : [])
+      .map((msg) => `${msg.role || "user"}: ${msg.content || ""}`)
+      .join("\n");
+    const response = await fetch(`http://127.0.0.1:${LLM_PORT}/tokenize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    return Array.isArray(data?.tokens) ? data.tokens.length : null;
+  } catch {
+    return null;
+  }
 }
 
 // 当前生成任务（用于取消）
@@ -1976,6 +2073,8 @@ async function runComfy(payload) {
       const metadata = {
         name,
         prompt: String(built.prompt || payload.prompt || ""),
+        originalPrompt: String(payload.originalPrompt || payload.prompt || ""),
+        originalNegative: String(payload.originalNegative ?? ""),
         negativePrompt: String(built.negative || payload.negative || ""),
         rawPrompt: String(payload.prompt || ""),
         seed: built.seed,
@@ -2390,6 +2489,8 @@ async function runApi(payload) {
       const metadata = {
         name,
         prompt: String(payload.prompt || ""),
+        originalPrompt: String(payload.originalPrompt ?? payload.prompt ?? ""),
+        originalNegative: String(payload.originalNegative ?? ""),
         negativePrompt: String(payload.negative || ""),
         seed: built.seed,
         steps: built.steps,
@@ -2891,6 +2992,11 @@ async function llmTranslateVision(payload) {
 }
 
 ipcMain.handle("flow:llm:chat", (_event, payload) => chatLlm(payload));
+ipcMain.handle("flow:llm:abort", () => {
+  const aborted = Boolean(llmAbortController);
+  if (llmAbortController) llmAbortController.abort();
+  return { ok: true, aborted };
+});
 ipcMain.handle("flow:llm:translate-vision", (_event, payload) => llmTranslateVision(payload));
 ipcMain.handle("flow:llm:resolve-tag", (_event, payload) => resolveCharacterTag(payload?.text));
 ipcMain.handle("flow:cancel", async () => {
@@ -3406,4 +3512,3 @@ ipcMain.handle("flow:open-external", async (_event, url) => {
   if (typeof url === "string" && /^https?:\/\//.test(url)) await shell.openExternal(url);
   return true;
 });
-

@@ -98,6 +98,10 @@
                       <button class="chip" data-style="2.5d-thick" title="2.5D 厚涂 · 使用参考图做 img2img">2.5D 厚涂</button>
                       <button class="chip" data-style="2.5d-thick-soft" title="2.5D 柔光 · 伪3D + 柔光/散景">2.5D 柔光</button>
                       <button class="chip" data-style="painterly" title="风格预设">2.5D 半写实</button>
+          <button class="chip" data-style="fine-texture" title="精细质感 · 细发丝 / 真实皮肤与织物纹理 / 柔和窗光 / 写实背景">精细质感</button>
+          <button class="chip" data-style="real-simulation" title="现实模拟 · 把角色画成现实世界里的 Coser">现实模拟</button>
+          <button class="chip" data-style="ultrareal" title="插件现实模拟 · 社区 realism 微调，真实感最强但审美不稳定；建议完整自然语言描述">插件现实模拟</button>
+          <button class="chip" data-style="semi-real-simulation" title="半现实模拟 · 二次元半写实 3D 光影与材质">半现实模拟</button>
                       <button class="chip" data-style="gal-3d" title="Galgame 3D · 2.5D 转换 LoRA">Galgame 3D</button>
                       <button class="chip" data-style="ririko-cel" title="清透赛璐珞 · Anima LoRA">清透赛璐珞</button>
                       <button class="chip" data-style="mushroom-moe" title="柔和萌系 · Anima LoRA">柔和萌系</button>
@@ -655,7 +659,7 @@
             <label class="field">
               <span>AI 关键词模式</span>
               <select id="settingLlmMode" class="setting-select">
-                <option value="local">本地 AI（CPU，不占显存）</option>
+                <option value="local">本地 AI（推理设备在下方选择）</option>
                 <option value="external">外部 OpenAI 兼容 API</option>
                 <option value="off">关闭 AI 关键词</option>
               </select>
@@ -669,6 +673,16 @@
               </label>
               <label class="field"><span>本地模型 GGUF</span><input id="settingLlmModel" type="text" placeholder="选择 .gguf 文件" /></label>
               <label class="field"><span>llama-server 路径</span><input id="settingLlmBin" type="text" placeholder="选择 llama-server.exe" /></label>
+              <label class="field"><span>本地模型上下文</span>
+                <select id="settingLlmCtx" class="setting-select">
+                  <option value="4096">4096 tokens</option>
+                  <option value="8192">8192 tokens（默认）</option>
+                  <option value="16384">16384 tokens</option>
+                  <option value="32768">32768 tokens（读长文档，显存/内存更高）</option>
+                  <option value="65536">65536 tokens（读长文档，显存/内存更高）</option>
+                  <option value="131072">131072 tokens（大文档；需要足够显存/内存）</option>
+                </select>
+              </label>
               <div class="dir-row">
                 <button class="mini-button" id="installLocalAi">下载 / 安装本地 AI</button>
                 <span class="modal-note">首次约 520MB；下载后自动填入路径</span>
@@ -1041,8 +1055,8 @@
           <button class="icon-button" id="closeAiPrompt">×</button>
         </div>
         <div class="ai-drop-hint" id="aiDropHint">
-          <strong>松手，露米开始读图</strong>
-          <span>支持 PNG / JPG / WEBP，读完自动写词</span>
+          <strong>松手，露米开始读图或文档</strong>
+          <span>图片：PNG / JPG / WEBP；文档：TXT / MD / JSON 等文本</span>
         </div>
         <div class="ai-chat-messages" id="aiChatMessages">
           <div class="ai-message assistant">告诉我你想画什么。没有明确要求的角色、作品、画风、画师会留空，不猜不随机。</div>
@@ -1056,15 +1070,23 @@
       <span class="ai-vision-status" id="aiVisionStatus">可以贴一张参考图给我，我读完直接写词</span>
       <button class="text-button hidden" id="aiVisionClear">移除</button>
     </div>
+    <div class="ai-vision-inline ai-doc-inline">
+      <button class="icon-button" id="aiDocPick" title="添加文本参考文档（TXT / MD / JSON 等）">📄</button>
+      <input type="file" id="aiDocFile" class="hidden" accept=".txt,.md,.markdown,.json,.jsonl,.csv,.tsv,.log,.srt,.yml,.yaml,.xml,.ini,.py,.js,.ts,.html,.css,text/plain" />
+      <span class="ai-vision-status" id="aiDocStatus">可附加 TXT / MD / JSON 等文本作为参考资料</span>
+      <button class="text-button hidden" id="aiDocClear">移除文档</button>
+    </div>
   </div>
   <button class="mini-button primary-mini" id="aiChatSend">发送</button>
 </div>
         <div class="ai-chat-footer">
+          <button class="text-button" id="aiChatAbort" title="只停止当前这次生成；不清空对话，也不释放本地 AI">停止当前输出</button>
+          <button class="text-button" id="aiChatRegenerate" title="用上一条用户请求重新生成这一次回答；不清空更早的对话">重复输出一遍</button>
           <button class="text-button" id="aiChatClear">清空对话</button>
           <button class="text-button" id="aiChatStop">释放本地 AI</button>
           <button class="mini-button primary-mini" id="aiChatFill">填入创作区</button>
         </div>
-        <p class="hint">本地 9B 模型以 CPU 运行，不抢 ComfyUI 显存；打开生成时会自动释放。</p>
+        <p class="hint">本地模型由 Lumen 管理；生成图片前会自动释放显存。参考文档会完整送入本轮请求，过长时请调大本地模型上下文。</p>
         <p class="hint">角色名建议用英文或罗马字（例：keqing / souryuu asuka langley）；中文名已收录 3,226 个，日文音译名可能识别不到。</p>
 
       </div>

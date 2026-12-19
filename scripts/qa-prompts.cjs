@@ -8,20 +8,24 @@ const path = require("node:path");
 
 const L = path.resolve(__dirname, "..");
 const appJs = fs.readFileSync(path.join(L, "app", "renderer", "app.js"), "utf8");
+const helperS = appJs.indexOf("  const AI_OUTPUT_KEYS = ");
+const helperE = appJs.indexOf("  const AI_SYSTEM_PROMPT = ", helperS);
+const AI_HELPERS = appJs.slice(helperS, helperE);
 const fS = appJs.indexOf("  function containsName(haystack, name) {");
 const FE = appJs.slice(fS, appJs.indexOf("  function renderAiMessages() {", fS));
 const eS = appJs.indexOf("  const HAIR_COLORS = [");
-const ENF = appJs.slice(eS, appJs.indexOf("  async function sendAiChat() {", eS));
+const ENF = appJs.slice(eS, appJs.indexOf("  async function sendAiChat(", eS));
 const base = JSON.parse(fs.readFileSync(path.join(L, "app", "renderer", "characters.json"), "utf8")).characters || [];
 const extra = JSON.parse(fs.readFileSync(path.join(L, "app", "renderer", "characters-extra.json"), "utf8")).characters || [];
-const api = new Function("loadCharacterCatalog", `${FE}\n${ENF}\n return { characterFactsFor, enforceCharacterFacts };`)(async () => [...base, ...extra]);
+const TEST_STATE = { style: "", aiBusy: false, busy: false, visionImage: null, visionContext: null, aiDocument: null, llmCtx: 8192 };
+const api = new Function("loadCharacterCatalog", `const state = ${JSON.stringify(TEST_STATE)};\n${AI_HELPERS}\n${FE}\n${ENF}\n return { characterFactsFor, enforceCharacterFacts };`)(async () => [...base, ...extra]);
 
 const EYE = ["blue", "green", "red", "purple", "golden", "yellow", "pink", "orange", "grey", "aqua", "brown", "gray"];
 const has = (text, needle) => new RegExp(needle, "i").test(text);
 
 function makeAi(prompt, character, negative) {
   return JSON.stringify({
-    character,
+    character: character || "",
     work: "",
     style: "",
     artist: "",
