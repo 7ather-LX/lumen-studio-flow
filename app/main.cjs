@@ -843,6 +843,44 @@ function injectAppearance(prompt, tags) {
   return { prompt: parts.join(", "), added: missing };
 }
 
+const REALISTIC_STYLE_IDS = new Set(["real-simulation", "semi-real-simulation", "ultrareal"]);
+const REAL_ANATOMY_POS = "anatomically correct human body, natural human anatomy, exactly two arms, exactly two legs, exactly two hands, exactly two feet, five fingers per hand, five toes per foot, accurate limb count, coherent joints, natural joint articulation";
+const REAL_ANATOMY_NEG = "bad anatomy, bad hands, bad feet, extra fingers, missing fingers, fused fingers, extra toes, missing toes, fused toes, deformed hands, deformed feet, deformed limbs, extra limbs, extra hands, extra arms, extra legs, extra feet, multiple limbs, twisted limbs, fused limbs, missing limbs, malformed hands, malformed feet, polydactyly, duplicate feet, duplicate limbs";
+
+// 现实系画风的风险镜头/姿态人体结构保护。只追加结构约束，不改模型/LoRA/画风词。
+function applyRealSimulationSafetyGuard(prompt, negative, style) {
+  if (!REALISTIC_STYLE_IDS.has(String(style || ""))) return { prompt, negative };
+  let nextPrompt = prompt;
+  let nextNegative = negative;
+  let scoreTail = "";
+  if (String(style || "") === "ultrareal" && nextPrompt.endsWith(", @2025 score_8")) {
+    scoreTail = ", @2025 score_8";
+    nextPrompt = nextPrompt.slice(0, -scoreTail.length);
+  }
+  const base = String(nextPrompt || "");
+  const multiplePeople = /\b(?:2girls|2boys|3girls|3boys|two (?:women|girls|men|boys|people)|three (?:women|girls|men|boys|people)|multiple (?:girls|boys|women|men)|couple|group|duo|trio)\b/i.test(base);
+  const unusualCamera = /\b(?:low[- ]angle|high[- ]angle|dutch|tilt(?:ed)?(?: angle)?|fisheye|wide[- ]angle|worm'?s[- ]eye|bird'?s[- ]eye|overhead|top[- ]down|bottom[- ]up|from below|from above|from behind|foreshorten\w*|extreme perspective|extreme angle)\b/i.test(base);
+  const acrobaticPose = /\b(?:handstand|backbend|cartwheel|somersault|bridge|squat\w*|crouch\w*|kneel\w*|arched|twisted pose|lying on her back|arms raised|legs raised|legs spread)\b/i.test(base);
+  if (unusualCamera || acrobaticPose) {
+    // 多人合图时不能强行写“恰好两臂两腿”；只加不涉及数量的通用结构约束。
+    nextPrompt += multiplePeople
+      ? ", anatomically correct human anatomy, natural joint articulation, natural hands and feet"
+      : ", " + REAL_ANATOMY_POS;
+    nextNegative += multiplePeople
+      ? ", bad anatomy, deformed hands, deformed feet, extra fingers, fused fingers, extra toes, fused toes, twisted limbs"
+      : ", " + REAL_ANATOMY_NEG;
+  }
+  // 极端机位 + close-up 与“深蹲/倒立/脚踩地”全身姿态并存时，模型常为满足 close-up
+  // 另画一对脚底（出现 4 只脚）。把镜头改为 full-body shot 并明确两脚平放、腿连髋。
+  if (unusualCamera && /\bclose[- ]?up\b/i.test(base)
+      && /\b(?:squat\w*|crouch\w*|kneel\w*|handstand|bridge|feet|foot|toes|legs?|knees?|full[- ]body)\b/i.test(base)) {
+    nextPrompt = nextPrompt.replace(/\bclose[- ]?up\b/gi, "full-body shot");
+    nextPrompt += ", full-body shot showing the entire body from head to toe, exactly two bare feet resting flat on the floor beneath her, legs naturally attached to her hips";
+    nextNegative += ", extra feet, extra legs, soles facing camera, feet lifted toward camera, feet in foreground";
+  }
+  return { prompt: nextPrompt + scoreTail, negative: nextNegative };
+}
+
 function buildWorkflow(config, payload, initImageName = "", characterImageName = "", textureImageName = "") {
   const width = Math.max(256, Math.min(2048, Number(payload.width) || 1024));
   const height = Math.max(256, Math.min(2048, Number(payload.height) || 1024));
@@ -961,8 +999,16 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     const missing = crowdNegatives.filter((tag) => !new RegExp(`(^|,\\s*)${tag}(,|$)`, "i").test(negative));
     if (missing.length) negative = `${missing.join(", ")}, ${negative}`;
   }
+  if (REALISTIC_STYLE_IDS.has(String(payload.style || ""))) {
+    const safety = applyRealSimulationSafetyGuard(prompt, negative, String(payload.style || ""));
+    prompt = safety.prompt;
+    negative = safety.negative;
+  }
   if (/feet|foot|toes|barefoot|footwear|足|脚|丝袜|裸足/i.test(prompt)) {
-    prompt += ", detailed toes, five toes per foot, accurate toe count, clean foot anatomy, detailed soles";
+    // “脚踩地板/站立/深蹲”不该强塞 detailed soles，否则模型可能为了展示脚底另画一对脚。
+    // 只有明确要 soles、脚底或“toes in foreground”时才加。
+    const soleFocus = /\bsoles?\b|脚底|脚心|脚掌|脚板|plantar|toes? (?:in|near) (?:the )?(?:close |immediate )?foreground/i.test(prompt);
+    prompt += ", detailed toes, five toes per foot, accurate toe count, clean foot anatomy" + (soleFocus ? ", detailed soles" : "");
     negative += ", missing toes, extra toes, fused toes, deformed feet, bad feet";
   }
   // 场景一致性：室内请求不要出现户外光景（AI 偶尔会自作主张加树影阳光）
@@ -1008,11 +1054,13 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   {
     const isFineTexture = String(payload.style || "") === "fine-texture";
     const isRealSimulation = String(payload.style || "") === "real-simulation" || String(payload.style || "") === "semi-real-simulation" || String(payload.style || "") === "ultrareal";
-    const DEFAULT_STYLE = isRealSimulation
+    const wantsSharpAnatomyFocus = isRealSimulation && /\b(?:sharp focus on (?:the )?(?:hands? and feet|hands?|feet|foot)|deep focus|entire body in focus)\b/i.test(prompt);
+    let DEFAULT_STYLE = isRealSimulation
       ? ["film still", "detailed background", "shallow depth of field", "dynamic composition", "detailed eyes"]
       : isFineTexture
       ? ["film still", "detailed background", "anamorphic", "professional illustration", "dynamic composition", "depth of field", "detailed eyes"]
       : ["film still", "detailed background", "anamorphic", "anime cel shading", "flat colors", "clean lineart", "2D animation key visual", "professional illustration", "dynamic composition", "depth of field", "detailed eyes"];
+    if (wantsSharpAnatomyFocus) DEFAULT_STYLE = DEFAULT_STYLE.filter((tag) => tag !== "shallow depth of field");
     const lowerPrompt = ", " + prompt.toLowerCase() + ", ";
     const missing = DEFAULT_STYLE.filter((tag) => !lowerPrompt.includes(", " + tag + ", "));
     if (missing.length) prompt = prompt + ", " + missing.join(", ");

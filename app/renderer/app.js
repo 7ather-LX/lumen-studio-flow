@@ -614,10 +614,29 @@
       .trim();
   }
 
+  // ≥4 词主干保留了 9BF "完全真人" 质感，不能把所有短 tag 放回来；
+  // 但镜头/动作/解剖/布景短词被删会让非常规机位丢失肢体约束。
+  // 这里只召回不影响画风的几何/姿态/解剖/场景短词，不放回角色/服装/画质 tag。
+  const REAL_SIM_STRUCTURE_RE = new RegExp(
+    "\\b(?:" + [
+      "low[- ]angle", "high[- ]angle", "eye[- ]level", "bird'?s[- ]eye", "worm'?s[- ]eye",
+      "dutch", "tilt(?:ed)?", "fisheye", "wide[- ]angle", "telephoto", "macro", "close[- ]?up",
+      "full[- ]?body", "upper[- ]?body", "from below", "from above", "from behind",
+      "looking up", "looking down", "from the side", "side view", "front view", "back view", "profile",
+      "perspective", "lens", "foreshorten\\w*", "depth of field", "deep focus", "sharp focus", "focus",
+      "pose", "posing", "kneel\\w*", "crouch\\w*", "squat\\w*", "handstand", "bridge", "bending", "leaning", "twist\\w*",
+      "arms?", "hands?", "fingers?", "thumbs?", "palms?", "wrists?", "elbows?", "legs?", "knees?", "ankles?",
+      "feet", "foot", "toes?", "soles?", "barefoot", "limbs?", "body", "anatomy",
+      "alley", "streetlight", "street", "gym", "studio", "bedroom", "outdoor", "indoor",
+      "night", "daylight", "sunlight", "shadows?", "lighting", "neon",
+    ].join("|") + ")\\b",
+    "i",
+  );
+
   function simplifyRealSimulationUserPrompt(text) {
     const cleaned = guardRealSimulationPrompt(text);
     const parts = cleaned.split(",").map((s) => s.trim()).filter(Boolean);
-    const kept = parts.filter((piece) => piece.split(/\s+/).filter(Boolean).length >= 4);
+    const kept = parts.filter((piece) => piece.split(/\s+/).filter(Boolean).length >= 4 || REAL_SIM_STRUCTURE_RE.test(piece));
     const out = kept.join(", ")
       .replace(/\bhorse ears and tail\b/gi, "real horse ears growing from her head and a real horse tail")
       .replace(/,\s*,/g, ", ")
@@ -635,7 +654,7 @@
       "glossy skin", "2.5d", "bold clean", "crisp", "sharp outlines", "animation key visual",
       "3d figure render", "pseudo-3d shading", "soft global illumination", "ambient occlusion",
       "subsurface scattering", "glossy specular skin", "volumetric light", "rim light", "studio lighting",
-      "cinematic bokeh", "smooth surfaces", "physically based rendering look"
+      "cinematic bokeh", "smooth surfaces", "physically based rendering look", "symmetrical composition"
     ]);
     const seen = new Set();
     return out.split(",").map((piece) => piece.trim()).filter((piece) => {
