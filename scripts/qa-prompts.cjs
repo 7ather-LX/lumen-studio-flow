@@ -11,7 +11,8 @@ const appJs = fs.readFileSync(path.join(L, "app", "renderer", "app.js"), "utf8")
 const helperS = appJs.indexOf("  const AI_OUTPUT_KEYS = ");
 const helperE = appJs.indexOf("  const AI_SYSTEM_PROMPT = ", helperS);
 const AI_HELPERS = appJs.slice(helperS, helperE);
-const fS = appJs.indexOf("  function containsName(haystack, name) {");
+const fS = appJs.indexOf("  const STRONG_NAME_EDGE_RE = ");
+if (fS < 0) throw new Error("qa-prompts: strong-name helper marker not found");
 const FE = appJs.slice(fS, appJs.indexOf("  function renderAiMessages() {", fS));
 const eS = appJs.indexOf("  const HAIR_COLORS = [");
 const ENF = appJs.slice(eS, appJs.indexOf("  async function sendAiChat(", eS));
