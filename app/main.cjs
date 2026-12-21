@@ -881,6 +881,34 @@ function applyRealSimulationSafetyGuard(prompt, negative, style) {
   return { prompt: nextPrompt + scoreTail, negative: nextNegative };
 }
 
+// Reference-image foot close-up guard. Bare foot-focus tags + tongue-out + barefoot
+// are ambiguous for Anima: without a layout anchor it tends to draw two huge soles,
+// an invented seated pose, or malformed toes. Only this explicit evidence cluster
+// is affected; ordinary foot/barefoot prompts are untouched.
+const FOOT_CLOSEUP_NEG = "extra toes, missing toes, fused toes, extra feet, extra legs, duplicate feet, overlapping feet, two soles facing viewer, multiple soles, feet filling frame, polydactyly, deformed feet, deformed toes, toe duplication, more than five toes on a foot, club foot, missing toes, only one toe, toes merged into a point, no visible toes";
+function applyFootCloseupGuard(prompt, negative) {
+  const text = String(prompt || "");
+  const hasFocus = /\b(?:foot focus|toe focus|feet focus|foot worship|licking foot)\b/i.test(text);
+  const hasTongue = /\b(?:tongue out|licking)\b/i.test(text);
+  const hasBare = /\b(?:barefoot|bare foot|bare feet|soles|toes)\b/i.test(text);
+  if (!hasFocus || !hasTongue || !hasBare) return { prompt, negative };
+  let nextPrompt = text;
+  let nextNegative = String(negative || "");
+  if (!nextPrompt.toLowerCase().includes("face and foot close-up")) {
+    const anchors = [
+      "extreme close-up", "face and foot close-up", "from side", "one bare foot raised near her face",
+      "sole facing viewer", "all five toes visible", "toes pointing up", "tongue touching the sole of her foot",
+      /\bblack (?:footwear|high heels|shoes)\b/i.test(text) ? "holding a single black high-heeled shoe in her hand" : "holding a single high-heeled shoe in her hand",
+    ];
+    if (/\b(?:purple nails|purple nail polish|purple fingernails)\b/i.test(text)) anchors.push("purple nail polish");
+    if (/\b(?:heart-shaped|symbol-shaped) pupils\b/i.test(text)) anchors.push("heart-shaped pupils");
+    anchors.push("anatomically correct foot with five naturally separated toes");
+    nextPrompt += ", " + anchors.join(", ");
+  }
+  if (!nextNegative.includes("more than five toes on a foot")) nextNegative = `${FOOT_CLOSEUP_NEG}, ${nextNegative}`;
+  return { prompt: nextPrompt, negative: nextNegative };
+}
+
 function buildWorkflow(config, payload, initImageName = "", characterImageName = "", textureImageName = "") {
   const width = Math.max(256, Math.min(2048, Number(payload.width) || 1024));
   const height = Math.max(256, Math.min(2048, Number(payload.height) || 1024));
@@ -1080,6 +1108,12 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
         return true;
       })
       .join(", ");
+  }
+
+  {
+    const footGuard = applyFootCloseupGuard(prompt, negative);
+    prompt = footGuard.prompt;
+    negative = footGuard.negative;
   }
 
   // 反向词：压掉白边/重影/贴纸描边
@@ -3304,6 +3338,11 @@ async function ensureComfyReady(config) {
   send("flow:progress", { stage: "Starting ComfyUI...", progress: 0.02 });
   await startComfy();
   status = await health(config);
+  // startComfy() returns { reused:true } immediately when another startup
+  // (e.g. the post-launch prewarm) is still in progress. In that case the
+  // port is not healthy yet; wait for the actual server instead of failing
+  // the first vision request with a misleading "ComfyUI request failed".
+  if (!status.ok) status = await waitForComfy(config, { timeoutMs: 180000 });
   if (!status.ok) throw new Error("ComfyUI request failed");
 }
 

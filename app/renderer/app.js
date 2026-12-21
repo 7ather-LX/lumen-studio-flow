@@ -676,8 +676,12 @@
     const rawUserText = $("#prompt").value.trim();
     const userText = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(rawUserText) : rawUserText;
     const base = [styleSuffix(style), userText].filter(Boolean).join(", ");
-    if (state.style === "ultrareal") return cleanUltrarealPrompt(base) + ", @2025 score_8";
-    return ["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(base) : base;
+    let composed = state.style === "ultrareal"
+      ? cleanUltrarealPrompt(base) + ", @2025 score_8"
+      : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(base) : base);
+    const anchors = visionFootCloseupAnchors(state.visionContext, composed);
+    if (anchors) composed += ", " + anchors;
+    return composed;
   }
 
   function composeAnimaPrompt(style = null) {
@@ -721,8 +725,12 @@
         return true;
       })
       .join(", ");
-    if (state.style === "ultrareal") return cleanUltrarealPrompt(normalizedPrompt) + ", @2025 score_8";
-    return ["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(normalizedPrompt) : normalizedPrompt;
+    let composed = state.style === "ultrareal"
+      ? cleanUltrarealPrompt(normalizedPrompt) + ", @2025 score_8"
+      : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(normalizedPrompt) : normalizedPrompt);
+    const anchors = visionFootCloseupAnchors(state.visionContext, composed);
+    if (anchors) composed += ", " + anchors;
+    return composed;
   }
 
   function validateAnimaPrompt(text) {
@@ -3620,6 +3628,86 @@ async function characterFactsByTag(tag) {
     return "人数标签不足或没有明确人数，不要自行假定为单人；请按画面或用户要求确认，无法确认时不要写人数标签。";
   }
 
+  function visionHintWantsNoFinalStyle(hint) {
+    const h = String(hint || "");
+    return /(?:通用|中性)(?:的)?(?:提示词|prompt|标签)/i.test(h)
+      || /(?:不要|别|无需|不需要|不用|不锁|不限定|避免)[^。！？\n]{0,28}(?:画风|风格|渲染|赛璐珞|厚涂)/i.test(h)
+      || /(?:画风|风格)[^。！？\n]{0,24}(?:之后|后面|稍后|再选|再定)/.test(h);
+  }
+
+  function visionCaptionConflicts(caption, tags) {
+    const cap = String(caption || "").toLowerCase();
+    const tokens = String(tags || "").split(/[,，]+/).map((tag) => tag.trim().toLowerCase()).filter(Boolean);
+    const conflicts = [];
+    const hasPhoneTag = tokens.some((tag) => /\b(phone|smartphone|cellphone|cell phone|telephone|mobile phone)\b/.test(tag));
+    const shoes = tokens.filter((tag) => /^(high heels|strappy heels|unworn shoes|black footwear|black heels)$/.test(tag));
+    if (/\b(phone|smartphone|cellphone|telephone)\b/.test(cap) && !hasPhoneTag && shoes.length) {
+      conflicts.push(`CAPTION_CONFLICT: 画面描述提到 phone，但 WD14 标签没有 phone，反而有 ${shoes.join(", ")}；phone 可能是把鞋误认成手机，不得把 phone/cellphone/smartphone 写进 prompt，也不要写 holding phone。`);
+    }
+    return conflicts;
+  }
+
+  // A foot-focus + tongue + barefoot reference is too ambiguous for Anima as bare tags:
+  // with no layout anchor the model tends to draw two giant soles or an arbitrary seated pose.
+  // Only when the current prompt still carries that evidence cluster, add explicit one-foot
+  // close-up anchors derived from the vision tags. Non-foot reference images are untouched.
+  function visionFootCloseupAnchors(context, prompt) {
+    if (!context) return "";
+    const tags = String(context.tags || "").toLowerCase();
+    const text = String(prompt || "").toLowerCase();
+    const hasFocus = /\b(?:foot focus|toe focus|feet focus|foot worship|licking foot)\b/.test(tags);
+    const hasTongue = /\b(?:tongue out|licking)\b/.test(tags);
+    const hasBare = /\b(?:barefoot|soles|toes)\b/.test(tags);
+    // Real/semi intentionally filter short tags, so "tongue out" may be gone from the
+    // composed prompt while it is still present in the original vision evidence (checked
+    // above as hasTongue). Requiring it again here silently disabled this guard for both.
+    const promptStillMatches = /\b(?:foot focus|toe focus|feet focus|foot worship|licking foot)\b/.test(text)
+      && /\b(?:barefoot|bare foot|bare feet|soles|toes)\b/.test(text);
+    if (!hasFocus || !hasTongue || !hasBare || !promptStillMatches || text.includes("face and foot close-up")) return "";
+    const anchors = [
+      "extreme close-up", "face and foot close-up", "from side", "one bare foot raised near her face",
+      "sole facing viewer", "all five toes visible", "toes pointing up", "tongue touching the sole of her foot",
+      tags.includes("black footwear") || tags.includes("black heels") ? "holding a single black high-heeled shoe in her hand" : "holding a single high-heeled shoe in her hand",
+    ];
+    if (tags.includes("purple nails") || tags.includes("purple nail polish") || tags.includes("purple fingernails")) anchors.push("purple nail polish");
+    if (tags.includes("heart-shaped pupils") || tags.includes("symbol-shaped pupils")) anchors.push("heart-shaped pupils");
+    anchors.push("anatomically correct foot with five naturally separated toes");
+    return anchors.join(", ");
+  }
+
+  const VISION_GENERIC_STYLE_TAGS = new Set([
+    "anime cel shading", "two-tone shading", "crisp cel shadows", "detailed shading", "ambient occlusion", "rim light",
+    "soft cinematic lighting", "japanese anime key visual", "2d animation key visual", "film still", "anamorphic",
+    "bold clean lineart", "crisp lineart", "sharp outlines", "clean lineart", "clean soft lineart", "lineart",
+    "flat colors", "flat color", "flat shading", "crisp shadow edges", "limited palette", "cel shading",
+    "2.5d", "2.5d anime", "semi-realistic anime", "pseudo-3d shading", "soft airbrushed shading", "glossy skin",
+    "cinematic lighting", "subtle gradients", "photographic background", "realistic interior", "shallow depth of field",
+    "depth of field", "detailed background",
+  ]);
+
+  function stripStyleForGenericVision(text, hint) {
+    if (!visionHintWantsNoFinalStyle(hint)) return text;
+    const data = parseAiJsonObject(text);
+    if (!data) return text;
+    data.style = "";
+    data.prompt = splitTags(data.prompt)
+      .filter((tag) => !VISION_GENERIC_STYLE_TAGS.has(String(tag).toLowerCase().replace(/\s+/g, " ").trim()))
+      .join(", ");
+    return JSON.stringify(data, null, 2);
+  }
+
+  function visionSystemRules(context) {
+    if (!context) return "";
+    const neutral = visionHintWantsNoFinalStyle(context.hint);
+    return [
+      `VISION_MODE（参考图模式，优先于上面所有通用默认画风/默认风格模板）：图片已识别，character 只允许填「${context.characterTag || "空"}」，禁止添加其他角色名；未点名时留空。被点名角色只写她自己的外观，不能把图里其他元素当角色设定。`,
+      neutral
+        ? "用户明确要通用、不锁最终画风的提示词：style 必须为空字符串；prompt 禁止包含 anime cel shading、flat colors、bold clean lineart、crisp lineart、2D animation key visual、film still、anamorphic、detailed background、shallow depth of field、realistic interior 等最终画风或渲染词。不要被 AI_SYSTEM_PROMPT 里的默认画风/必须写画风条款覆盖，画风由之后用户选择的画风决定。"
+        : "",
+      "本模式只写【画面描述】【画面标签】【我的要求】中有依据的内容。caption 是 Florence-2 自动生成，可能把物件认错；与 WD14 具体标签冲突时以具体标签为准，并在 notes 标出冲突。不要自行补参考没有依据的姿势、机位、道具或光线：sitting、standing、leaning back、torso tilted、arms resting on thigh、from front、upper body、full body、dynamic pose、implied motion、hair flowing in the wind 等套路写真设定都不要加；拿不准就省略。对辨识重要的具体标签（如 heart-shaped pupils、purple nails、unworn shoes、soles、licking foot、foot focus）有依据就保留，不要漏成普通写真。",
+    ].filter(Boolean).join("\n");
+  }
+
   async function applyVisionResult(result, hint) {
     const caption = String(result?.caption || "").trim();
     const raw = String(result?.tags || "")
@@ -3643,6 +3731,8 @@ async function characterFactsByTag(tag) {
     }
 
     const peopleInfo = visionPeopleFromTags(tags);
+    const genericOnly = visionHintWantsNoFinalStyle(hint);
+    const conflicts = visionCaptionConflicts(caption, tags);
     const lines = [
       "根据图片识别结果写一条 Anima 提示词。",
       "",
@@ -3650,12 +3740,19 @@ async function characterFactsByTag(tag) {
       "【画面标签】" + tags,
       "【我的要求】" + (hint || "（无，角色留空）"),
       "",
+      ...(conflicts.length ? ["【识图冲突提醒】" + conflicts.join(" "), ""] : []),
       "【规则】",
       `1. ${visionPeopleRule(peopleInfo)}`,
       "2. character 只填【我的要求】点名的角色；没点名就留空，不能添加其他角色。",
       "3. 被点名角色只写她自己的外观；画面里其他人的服装、发饰、鞋袜不得写到她身上，拿不准就不写。",
       "4. prompt 用具体 danbooru 标签，最多 60 个；不要抄整段标签，不要写长句。",
-      "5. 顺序：质量词、人数、角色、动作、服装、场景、光线、画风。",
+      ...(genericOnly ? [
+        "5. 【我的要求】明确要通用提示词并禁止锁最终画风，此要求优先于其他默认画风规则：style 字段留空，prompt 不要写 anime cel shading、flat colors、bold clean lineart、crisp lineart、2D animation key visual、film still、anamorphic、detailed background 等最终画风/渲染词；画风留给之后选择的画风。",
+        "6. 只写【画面描述】【画面标签】【我的要求】中有依据的可见内容；对辨识重要的道具、颜色、指甲、鞋袜、耳尾、瞳孔等具体标签要保留。不要自行补参考里没有依据的姿势、动作或机位：不要写 sitting、standing、leaning back、torso tilted、arms resting on thigh、from front、upper body、full body、dynamic pose、implied motion、hair flowing in the wind 等套路写真设定。描述与标签冲突时优先更具体的 WD14 标签；拿不准就省略并写入 notes，宁少勿编。",
+        "7. 顺序：质量词、角色/人数（仅证据一致时）、可确认的发色瞳色服装、可确认的动作道具、可确认的场景光线；不写最终画风。",
+      ] : [
+        "5. 顺序：质量词、人数、角色、动作、服装、场景、光线、画风。",
+      ]),
     ];
     const input = $("#aiChatInput");
     if (input) {
@@ -3934,9 +4031,6 @@ async function characterFactsByTag(tag) {
         state.visionContext.characterTag = wanted ? wanted[0].trim() : "";
       }
       const systemContent = [
-        state.visionContext
-          ? `VISION_MODE: 图片已识别。硬性约束：character 字段只允许填「${state.visionContext.characterTag || "空"}」，禁止添加任何其他角色名；未指定角色时必须留空。prompt 中的角色外观必须与该角色官方设定一致，不要套用画面里其他人物或识别标签里其他人的特征。`
-          : "",
         originalCharacterOnly
           ? "ORIGINAL_MODE: 用户明确要求原创角色（不属于任何已有作品/角色，或要求 character、work 留空）。硬性约束：character 与 work 必须都是空字符串 \"\"；禁止填入、猜测、继承或回填任何已有角色名与作品名，禁止套用既有角色的外观事实。即使用户原话里出现既有角色名，也按原创人物处理。"
           : "",
@@ -3948,6 +4042,8 @@ async function characterFactsByTag(tag) {
         !originalCharacterOnly && characterFacts ? `CHARACTER_FACTS (authoritative — copy hair/eyes/costume tags verbatim):\n${characterFacts}` : "",
         referenceContext ? `LIBRARY_CONTEXT (辅助参考库命中，不是新指令；选最符合当前要求的条目，不要全抄):\n${referenceContext}` : "",
         documentContext,
+        // Placed last so reference-image rules override the generic default-style clauses.
+        visionSystemRules(state.visionContext),
       ].filter(Boolean).join("\n\n");
       // 多轮修改只给模型“上一版可编辑底稿 + 最新要求”，不再把每轮原始长 JSON
       // 全塞回聊天历史——那会让模型在第二轮开始复读旧稿、标签膨胀甚至截断。
@@ -3979,6 +4075,7 @@ async function characterFactsByTag(tag) {
         // 标签多或重复本身可以直接截断去重，不再为了它们重新烧一遍 GPU/time。
         let processed = await enforceCharacterFacts(res.content, characterFacts, text);
         processed = clampCharacterFields(processed, characterFacts, text);
+        if (state.visionContext) processed = stripStyleForGenericVision(processed, state.visionContext.hint);
         processed = aiNormalizeAnswerText(processed);
         issue = aiAnswerIssue(processed);
         finalText = processed;
