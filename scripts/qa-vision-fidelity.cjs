@@ -22,7 +22,7 @@ const AI_HELPERS = sliceBetween(app, "  const AI_OUTPUT_KEYS = ", "  const AI_SY
 const SPLIT_TAGS = sliceBetween(app, "  function splitTags(value) {", "  function cleanTagValue(value) {", "splitTags");
 const VISION_BLOCK = sliceBetween(app, "  function visionHintWantsNoFinalStyle(hint) {", "  async function applyVisionResult(result, hint) {", "vision fidelity helpers");
 const FOOT_GUARD = sliceBetween(main, "const FOOT_CLOSEUP_NEG = ", "function buildWorkflow(", "foot close-up guard");
-const api = new Function(`${AI_HELPERS}\n${SPLIT_TAGS}\n${VISION_BLOCK}\nreturn { visionHintWantsNoFinalStyle, visionCaptionConflicts, stripStyleForGenericVision, visionSystemRules, visionFootCloseupAnchors };`)();
+const api = new Function(`${AI_HELPERS}\n${SPLIT_TAGS}\n${VISION_BLOCK}\nreturn { visionHintWantsNoFinalStyle, visionCaptionConflicts, stripConflictingCaptionSentences, stripStyleForGenericVision, stripUnsupportedVisionFraming, visionSystemRules, visionFootCloseupAnchors };`)();
 const mainApi = new Function(`${FOOT_GUARD}\nreturn { applyFootCloseupGuard, FOOT_CLOSEUP_NEG };`)();
 
 const checks = [];
@@ -48,6 +48,16 @@ add("WD14 有 phone 标签或没有鞋类冲突时不乱报", () => {
   assert(api.visionCaptionConflicts("A girl holding a black phone.", "1girl, solo, phone").length === 0, "普通手机图误报");
   assert(api.visionCaptionConflicts("A girl with purple nails.", "1girl, purple nails, high heels").length === 0, "无 phone caption 误报");
 });
+add("已确认冲突的 caption 句子被清理，不再把 phone 当事实展示给用户/LLM", () => {
+  const cleaned = api.stripConflictingCaptionSentences(CAPTION);
+  assert(!/phone/i.test(cleaned), `仍含 phone：${cleaned}`);
+  for (const keep of ["purple nails", "green eyes", "long brown hair", "red and orange"]) assert(cleaned.includes(keep), `误删其它可见描述：${keep}`);
+  const allBad = api.stripConflictingCaptionSentences("A girl is holding a phone. The phone is black.");
+  assert(!/phone/i.test(allBad) && allBad.includes("冲突"), `全为冲突句时未安全降级：${allBad}`);
+  const clean = "A girl with purple nails.";
+  assert(api.stripConflictingCaptionSentences(clean) === clean, "无冲突 caption 被改");
+  assert(app.includes("const shownCaption = conflicts.length ? stripConflictingCaptionSentences(caption) : caption;") && app.includes("\"【画面描述】\" + shownCaption") && app.includes("caption: shownCaption, rawCaption: caption"), "applyVisionResult 未使用清理后 caption");
+});
 add("VISION_MODE 最后覆盖默认画风，要求 style空并禁止套路姿势", () => {
   const rules = api.visionSystemRules({ hint: HINT, characterTag: "tingyun (honkai: star rail)" });
   for (const marker of ["VISION_MODE", "style 必须为空字符串", "bold clean lineart", "sitting", "heart-shaped pupils", "purple nails"]) assert(rules.includes(marker), `规则缺 ${marker}`);
@@ -70,6 +80,19 @@ add("用户明确指定画风时后处理原样保留", () => {
   const raw = makeAi("masterpiece, 1girl, solo, anime cel shading, bold clean lineart, tingyun (honkai: star rail)", "anime cel shading");
   const data = JSON.parse(api.stripStyleForGenericVision(raw, "请用平面赛璐珞画风，角色停云"));
   assert(data.style === "anime cel shading" && data.prompt.includes("bold clean lineart"), "指定画风被误清");
+});
+add("参考图 AI 自加的冲突机位/姿势被清掉（upper body/from side/sitting），证据里的保留", () => {
+  const raw = makeAi("masterpiece, 1girl, solo, tingyun (honkai: star rail), from side, upper body, sitting, leaning back, looking at viewer, implied motion, heart-shaped pupils, tongue out, licking foot, purple nails, barefoot, toe focus");
+  const data = JSON.parse(api.stripUnsupportedVisionFraming(raw, { hint: HINT, caption: CAPTION, tags: TAGS }));
+  for (const gone of ["from side", "upper body", "sitting", "leaning back", "looking at viewer", "implied motion"]) assert(!data.prompt.toLowerCase().includes(gone), `冲突 tag 未清：${gone}`);
+  for (const kept of ["tingyun (honkai: star rail)", "heart-shaped pupils", "tongue out", "licking foot", "purple nails", "barefoot", "toe focus"]) assert(data.prompt.includes(kept), `证据 tag 被误删：${kept}`);
+});
+add("原始识图证据确实有坐姿/机位时不清，普通非参考模式不动", () => {
+  const raw = makeAi("1girl, solo, sitting, from side, upper body, smile");
+  const kept = JSON.parse(api.stripUnsupportedVisionFraming(raw, { hint: HINT, caption: "A girl is sitting, side view, upper body portrait.", tags: "1girl, solo, sitting" }));
+  assert(kept.prompt.includes("sitting") && kept.prompt.includes("from side") && kept.prompt.includes("upper body"), "证据支持的姿势/机位被误删");
+  const untouched = JSON.parse(api.stripUnsupportedVisionFraming(raw, { hint: "请画坐姿，全身", caption: "", tags: "" }));
+  assert(untouched.prompt.includes("sitting") && untouched.prompt.includes("upper body"), "非通用/有用户姿势要求时不应过滤");
 });
 add("参考图脚部特写锚点由 WD14 证据派生，含单脚/五趾/单鞋/紫甲/心形瞳", () => {
   const prompt = "1girl, solo, tingyun (honkai: star rail), heart-shaped pupils, purple nails, black footwear, tongue out, toe focus, barefoot";
@@ -108,8 +131,8 @@ add("main guard 保留非黑色的通用鞋描述，不把其它配色强行写�
   const hit = mainApi.applyFootCloseupGuard("1girl, toe focus, tongue out, barefoot, golden heels", "worst quality");
   assert(hit.prompt.includes("holding a single high-heeled shoe in her hand") && !hit.prompt.includes("black high-heeled"), "非黑鞋被误改颜色");
 });
-add("接线：参考图规则放在通用系统规则末尾，且作答后执行通用画风清洗", () => {
-  assert(app.includes("visionSystemRules(state.visionContext),") && app.includes("if (state.visionContext) processed = stripStyleForGenericVision(processed, state.visionContext.hint);"), "sendAiChat 未接 VISION_MODE 或后处理");
+add("接线：参考图规则放在通用系统规则末尾，且作答后执行通用画风与冲突构图的清洗", () => {
+  assert(app.includes("visionSystemRules(state.visionContext),") && app.includes("processed = stripStyleForGenericVision(processed, state.visionContext.hint);") && app.includes("processed = stripUnsupportedVisionFraming(processed, state.visionContext);"), "sendAiChat 未接 VISION_MODE 或后处理");
 });
 add("接线：两种 compose 出口都添加视觉脚部锚点，main 在最终提示词上执行保护", () => {
   assert((app.match(/visionFootCloseupAnchors\(state\.visionContext, composed\)/g) || []).length === 2, "compose 出口未全部接锚点");

@@ -3647,6 +3647,12 @@ async function characterFactsByTag(tag) {
     return conflicts;
   }
 
+  function stripConflictingCaptionSentences(caption) {
+    const kept = String(caption || "").split(/(?<=[.!?。！？])\s+/)
+      .filter((sentence) => !/\b(?:phone|smartphone|cellphone|telephone)\b/i.test(sentence));
+    return kept.join(" ").trim() || "（原描述与标签冲突，已忽略不可靠的句子）";
+  }
+
   // A foot-focus + tongue + barefoot reference is too ambiguous for Anima as bare tags:
   // with no layout anchor the model tends to draw two giant soles or an arbitrary seated pose.
   // Only when the current prompt still carries that evidence cluster, add explicit one-foot
@@ -3696,6 +3702,43 @@ async function characterFactsByTag(tag) {
     return JSON.stringify(data, null, 2);
   }
 
+  const VISION_FRAMING_POSE_TAGS = new Set([
+    "close-up", "closeup", "extreme close-up", "face and foot close-up", "cowboy shot", "medium shot", "wide shot", "upper body", "full body", "portrait",
+    "from side", "from front", "from above", "from below", "from behind", "side view", "front view", "back view", "profile",
+    "sitting", "standing", "kneeling", "lying", "on back", "on stomach", "leaning back", "leaning forward", "torso tilted", "arched back", "twisted torso",
+    "arms resting on thigh", "one leg bent", "legs crossed", "crossed legs", "spread legs", "legs apart", "legs up", "raised leg",
+    "dynamic pose", "implied motion", "hair flowing in the wind", "windblown hair", "looking at viewer", "looking away",
+  ]);
+
+  // The assistant sometimes obeys "don't invent posing" only partially (e.g. adds
+  // "from side, upper body" on top of our deterministic "extreme close-up"). Those
+  // conflicting framing tags cause full-body/posed generations. In generic reference
+  // mode only keep such a tag when the raw vision evidence/hint actually backs it.
+  function stripUnsupportedVisionFraming(text, context) {
+    if (!context || !visionHintWantsNoFinalStyle(context.hint)) return text;
+    const data = parseAiJsonObject(text);
+    if (!data) return text;
+    const evidence = [context.caption, context.tags, context.hint].map((v) => String(v || "")).join(" ").toLowerCase();
+    data.prompt = splitTags(data.prompt).filter((tag) => {
+      const key = String(tag).toLowerCase().replace(/\s+/g, " ").trim();
+      if (!VISION_FRAMING_POSE_TAGS.has(key)) return true;
+      const synonyms = {
+        "from side": ["side view", "side profile", "profile view"],
+        "side view": ["from side", "side profile", "profile view"],
+        "from front": ["front view", "facing viewer"],
+        "front view": ["from front", "facing viewer"],
+        "looking at viewer": ["looking at the viewer", "eye contact"],
+        "close-up": ["close up", "closeup"],
+        "closeup": ["close-up", "close up"],
+      };
+      return [key, ...(synonyms[key] || [])].some((candidate) => {
+        const escaped = candidate.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(evidence);
+      });
+    }).join(", ");
+    return JSON.stringify(data, null, 2);
+  }
+
   function visionSystemRules(context) {
     if (!context) return "";
     const neutral = visionHintWantsNoFinalStyle(context.hint);
@@ -3704,7 +3747,7 @@ async function characterFactsByTag(tag) {
       neutral
         ? "用户明确要通用、不锁最终画风的提示词：style 必须为空字符串；prompt 禁止包含 anime cel shading、flat colors、bold clean lineart、crisp lineart、2D animation key visual、film still、anamorphic、detailed background、shallow depth of field、realistic interior 等最终画风或渲染词。不要被 AI_SYSTEM_PROMPT 里的默认画风/必须写画风条款覆盖，画风由之后用户选择的画风决定。"
         : "",
-      "本模式只写【画面描述】【画面标签】【我的要求】中有依据的内容。caption 是 Florence-2 自动生成，可能把物件认错；与 WD14 具体标签冲突时以具体标签为准，并在 notes 标出冲突。不要自行补参考没有依据的姿势、机位、道具或光线：sitting、standing、leaning back、torso tilted、arms resting on thigh、from front、upper body、full body、dynamic pose、implied motion、hair flowing in the wind 等套路写真设定都不要加；拿不准就省略。对辨识重要的具体标签（如 heart-shaped pupils、purple nails、unworn shoes、soles、licking foot、foot focus）有依据就保留，不要漏成普通写真。",
+      "本模式只写【画面描述】【画面标签】【我的要求】中有依据的内容。caption 是 Florence-2 自动生成，可能把物件认错；与 WD14 具体标签冲突时以具体标签为准，并在 notes 标出冲突。不要自行补参考没有依据的姿势、机位、道具或光线：sitting、standing、leaning back、torso tilted、arms resting on thigh、from front、from side、upper body、full body、looking at viewer、dynamic pose、implied motion、hair flowing in the wind 等套路写真设定都不要加；拿不准就省略。对辨识重要的具体标签（如 heart-shaped pupils、purple nails、unworn shoes、soles、licking foot、foot focus）有依据就保留，不要漏成普通写真。",
     ].filter(Boolean).join("\n");
   }
 
@@ -3733,10 +3776,13 @@ async function characterFactsByTag(tag) {
     const peopleInfo = visionPeopleFromTags(tags);
     const genericOnly = visionHintWantsNoFinalStyle(hint);
     const conflicts = visionCaptionConflicts(caption, tags);
+    // Keep the reader/LLM-facing description consistent with the high-confidence
+    // WD14 object tags instead of repeating a contradicted caption sentence.
+    const shownCaption = conflicts.length ? stripConflictingCaptionSentences(caption) : caption;
     const lines = [
       "根据图片识别结果写一条 Anima 提示词。",
       "",
-      "【画面描述】" + caption,
+      "【画面描述】" + shownCaption,
       "【画面标签】" + tags,
       "【我的要求】" + (hint || "（无，角色留空）"),
       "",
@@ -3761,7 +3807,7 @@ async function characterFactsByTag(tag) {
       input.focus();
       input.selectionStart = input.value.length;
     }
-    state.visionContext = { caption, tags, hint, people: peopleInfo.people, peopleStatus: peopleInfo.status, peopleSubject: peopleInfo.subject };
+    state.visionContext = { caption: shownCaption, rawCaption: caption, captionConflicts: conflicts, tags, hint, people: peopleInfo.people, peopleStatus: peopleInfo.status, peopleSubject: peopleInfo.subject };
     toast("已填入编辑框，确认后再点发送");
   }
 
@@ -4075,7 +4121,10 @@ async function characterFactsByTag(tag) {
         // 标签多或重复本身可以直接截断去重，不再为了它们重新烧一遍 GPU/time。
         let processed = await enforceCharacterFacts(res.content, characterFacts, text);
         processed = clampCharacterFields(processed, characterFacts, text);
-        if (state.visionContext) processed = stripStyleForGenericVision(processed, state.visionContext.hint);
+        if (state.visionContext) {
+          processed = stripStyleForGenericVision(processed, state.visionContext.hint);
+          processed = stripUnsupportedVisionFraming(processed, state.visionContext);
+        }
         processed = aiNormalizeAnswerText(processed);
         issue = aiAnswerIssue(processed);
         finalText = processed;
