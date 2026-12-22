@@ -2,12 +2,14 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
-## 0.3.58 主要更新
+## 0.3.59 主要更新
 
-- **识图描述与标签交叉纠错更进一步**：当 Florence 的 `caption` 与高置信 WD14 标签冲突（如把手中黑色高跟写成 phone），除给提示词助手冲突提醒外，还会从展示/传给 AI 的【画面描述】里移除已被标签否定的冲突句，保留其它可见描述；原始 caption 仍留在内部状态便于排查。提示词助手不再一边被提醒“不是手机”、一边又从描述读到手机。
-- **参考图模式的冲突机位/姿势后处理**：0.3.57 中助手仍可能在明确通用提示词里写出 `from side, upper body, sitting, leaning back, looking at viewer, implied motion` 等参考没有的构图。0.3.58 在 AI 作答后按识图证据清洗这些无依据的姿势/景别/机位；原始 tags/caption/用户 hint 确实支持的才保留，证据支持时及普通非参考模式不误删。同时提示词规则补充禁止 `from side / looking at viewer` 等更完整清单。
-- **保留并验证 0.3.57 的足部特写保护**：脚/趾焦点+舌头+裸足证据簇的单脚近脸版面锚点、紫甲/心形瞳/鞋色派生与多脚多趾负面约束均保留；不把普通裸足、普通照片或其他参考图套进此保护。
-- **调研未冒进替换识图**：实际下载并离线对比了 Qwen2.5-VL-7B-Instruct（Q4_K_M）和 JoyCaption Beta One（Q4_K_M）的视觉描述，结果见复测报告；两种方案均需约 5GB 级额外模型且在本机这张高难风格化参考图上对足/鞋/舌接触关系不够稳定，因此 0.3.58 不把它们作为默认依赖，保留现有 Florence-2 + WD14，并用确定性的交叉校验/后处理提高准确率。模型/LoRA/默认采样参数/metadata 均未改。
+- **复杂参考图不再截断关键识图证据**：WD14 可返回 80+ 标签，旧流程在结构重排后只留前48个，第一视角图的 `cake / candle / strawberry / happy birthday / pov hands / door / doorway / wide-eyed / tissue / blanket` 等重要尾部证据会被丢掉。现在保留最多120个完整去重标签（不再用48硬截），并把 POV、前景手持物、事件/动作/表情、门口/房间/床铺等叙事证据列为优先保留项。
+- **第一人称 POV 与前景人物关系**：WD14 的 `pov + pov hands + solo focus + 1boy/1other` 不再被普通“1girl vs 1boy人数冲突”误判。新增 POV 状态：保留 `pov / pov hands` 和主焦点，说明前景双手/持物属于观看者，不把 1boy/1other 直接扩写成双人同床；提示词助手会明确“前景观看者端蛋糕、床上女孩拿手机”的角色-道具归属。
+- **第一视角版面锚点**：当识图证据确有 POV 且前景持蛋糕时，最终提示词追加 `pov hands holding a birthday cake in the foreground`、`birthday cake held toward viewer`、点亮蜡烛/草莓等由已有标签派生的关系描述；手机证据只在已有独立前景蛋糕时归给 “the girl on the bed holding a smartphone in the background, looking at phone”，并补充通过打开门口观看的构图及惊讶气泡。只影响 POV 参考图，普通参考/写词不动。
+- **纠错 caption 的白裙误读与蛋糕位置**：若 caption 写 white dress 但 WD14 有 `blanket / bed sheet + underwear/panties` 且没有 dress/skirt/gown，会提醒并改为 under a white blanket；若 caption 把蛋糕写床上但 WD14 有 `pov / pov hands / holding food / cake`，会改为 “A white cake is held in the foreground by the viewer.”，不再把错误服装/位置当真。
+- **冲突躺姿归一**：认识证据同时含 `on back` 和 `on side` 时，避免把互斥标签一起交给模型；通用参考模式保留更具体的 `on side`。
+- 0.3.57/0.3.58 的足部特写 guard、启动等待、通用不锁画风后处理、角色强匹配/原创硬门/人数规则全部保留；未改模型、LoRA、默认参数或 metadata。
 
 ---
 

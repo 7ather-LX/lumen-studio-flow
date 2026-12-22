@@ -22,7 +22,7 @@ const AI_HELPERS = sliceBetween(app, "  const AI_OUTPUT_KEYS = ", "  const AI_SY
 const SPLIT_TAGS = sliceBetween(app, "  function splitTags(value) {", "  function cleanTagValue(value) {", "splitTags");
 const VISION_BLOCK = sliceBetween(app, "  function visionHintWantsNoFinalStyle(hint) {", "  async function applyVisionResult(result, hint) {", "vision fidelity helpers");
 const FOOT_GUARD = sliceBetween(main, "const FOOT_CLOSEUP_NEG = ", "function buildWorkflow(", "foot close-up guard");
-const api = new Function(`${AI_HELPERS}\n${SPLIT_TAGS}\n${VISION_BLOCK}\nreturn { visionHintWantsNoFinalStyle, visionCaptionConflicts, stripConflictingCaptionSentences, stripStyleForGenericVision, stripUnsupportedVisionFraming, visionSystemRules, visionFootCloseupAnchors };`)();
+const api = new Function(`${AI_HELPERS}\n${SPLIT_TAGS}\n${VISION_BLOCK}\nreturn { visionHintWantsNoFinalStyle, visionCaptionConflicts, stripConflictingCaptionSentences, stripStyleForGenericVision, stripUnsupportedVisionFraming, visionSystemRules, visionFootCloseupAnchors, visionPovAnchors };`)();
 const mainApi = new Function(`${FOOT_GUARD}\nreturn { applyFootCloseupGuard, FOOT_CLOSEUP_NEG };`)();
 
 const checks = [];
@@ -31,6 +31,9 @@ const assert = (cond, message) => { if (!cond) throw new Error(message); };
 const HINT = "角色是《崩坏：星穹铁道》的停云（Tingyun），请保留她的角色设定。请先按参考图写出通用提示词，不要在词里锁定某个最终画风，之后我会切换不同画风。";
 const CAPTION = "Anime girl holding a phone. The phone is black. The girl has purple nails. The girl has green eyes. The girl has long brown hair. The ears on the girl are black and white. The tongue of the girl is sticking out. The background is blurry. The girl is wearing a tie. The tie is red and orange.";
 const TAGS = "1girl, solo, multiple girls, 2girls, long hair, brown hair, holding, green eyes, heart-shaped pupils, purple nails, tongue out, black footwear, high heels, strappy heels, unworn shoes, soles, toes, licking foot, foot focus";
+const CAKE_CAPTION = "A cartoon image of a girl in a white dress laying on a bed. There is a white cake in front of the girl on the bed. There are candles on top of the cake.";
+const CAKE_TAGS = "1girl, 1boy, 1other, lying, on back, bed, pink hair, blue hair, long hair, blush, open mouth, holding, underwear, panties, sweat, barefoot, solo focus, two-tone hair, drill hair, hairband, ahoge, speech bubble, pillow, pov, pov hands, indoors, on side, holding food, phone, smartphone, holding phone, looking at phone, wide-eyed, surprised, happy birthday, birthday cake, cake, candles, strawberry, fruit, blanket, bed sheet, doorway, open door, door, tissue, used tissue, trembling, !?, spoken interrobang";
+const CAKE_HINT = "请先按参考图写出通用提示词，尽量不要锁定最终画风，保留原图的视角、人物关系、动作、构图和场景；没有指定角色名时 character 留空。之后我会选择相近画风生成。";
 const makeAi = (prompt, style = "") => JSON.stringify({ character: "tingyun (honkai: star rail)", work: "honkai: star rail", style, artist: "", prompt, negative_prompt: "", notes: "" });
 
 add("明确通用/不锁最终画风的正例均识别", () => {
@@ -48,6 +51,13 @@ add("WD14 有 phone 标签或没有鞋类冲突时不乱报", () => {
   assert(api.visionCaptionConflicts("A girl holding a black phone.", "1girl, solo, phone").length === 0, "普通手机图误报");
   assert(api.visionCaptionConflicts("A girl with purple nails.", "1girl, purple nails, high heels").length === 0, "无 phone caption 误报");
 });
+add("新难题：caption 把被单写成白裙、把前景蛋糕写上床上时都产生冲突提醒", () => {
+  const got = api.visionCaptionConflicts(CAKE_CAPTION, CAKE_TAGS);
+  assert(got.length === 2, `应有2条冲突，实际 ${got.length}: ${got.join(" | ")}`);
+  assert(got.some((x) => x.includes("white dress") && x.includes("blanket") && x.includes("不得写 white dress")), "未提醒白裙误读");
+  assert(got.some((x) => x.includes("蛋糕") && x.includes("第一人称前景")), "未提醒蛋糕前景归属");
+  assert(api.visionCaptionConflicts("A girl in a white dress on a bed.", "1girl, white dress, bed, bed sheet, panties").length === 0, "WD14真有white dress时误报");
+});
 add("已确认冲突的 caption 句子被清理，不再把 phone 当事实展示给用户/LLM", () => {
   const cleaned = api.stripConflictingCaptionSentences(CAPTION);
   assert(!/phone/i.test(cleaned), `仍含 phone：${cleaned}`);
@@ -56,7 +66,14 @@ add("已确认冲突的 caption 句子被清理，不再把 phone 当事实展�
   assert(!/phone/i.test(allBad) && allBad.includes("冲突"), `全为冲突句时未安全降级：${allBad}`);
   const clean = "A girl with purple nails.";
   assert(api.stripConflictingCaptionSentences(clean) === clean, "无冲突 caption 被改");
-  assert(app.includes("const shownCaption = conflicts.length ? stripConflictingCaptionSentences(caption) : caption;") && app.includes("\"【画面描述】\" + shownCaption") && app.includes("caption: shownCaption, rawCaption: caption"), "applyVisionResult 未使用清理后 caption");
+  assert(app.includes("const shownCaption = conflicts.length ? stripConflictingCaptionSentences(caption, conflicts) : caption;") && app.includes("\"【画面描述】\" + shownCaption") && app.includes("caption: shownCaption, rawCaption: caption"), "applyVisionResult 未使用清理后 caption");
+});
+add("新难题：白被单/前景蛋糕 caption 被改正，其它可见描述不丢", () => {
+  const conflicts = api.visionCaptionConflicts(CAKE_CAPTION, CAKE_TAGS);
+  const cleaned = api.stripConflictingCaptionSentences(CAKE_CAPTION, conflicts);
+  assert(cleaned.includes("under a white blanket"), `未纠正白裙误读：${cleaned}`);
+  assert(!/white dress/i.test(cleaned) && !/in front of the girl on the bed/i.test(cleaned), `仍保留错误定位：${cleaned}`);
+  assert(cleaned.includes("A white cake is held in the foreground by the viewer.") && cleaned.includes("There are candles on top of the cake."), `蛋糕/蜡烛描述丢失：${cleaned}`);
 });
 add("VISION_MODE 最后覆盖默认画风，要求 style空并禁止套路姿势", () => {
   const rules = api.visionSystemRules({ hint: HINT, characterTag: "tingyun (honkai: star rail)" });
@@ -87,6 +104,11 @@ add("参考图 AI 自加的冲突机位/姿势被清掉（upper body/from side/s
   for (const gone of ["from side", "upper body", "sitting", "leaning back", "looking at viewer", "implied motion"]) assert(!data.prompt.toLowerCase().includes(gone), `冲突 tag 未清：${gone}`);
   for (const kept of ["tingyun (honkai: star rail)", "heart-shaped pupils", "tongue out", "licking foot", "purple nails", "barefoot", "toe focus"]) assert(data.prompt.includes(kept), `证据 tag 被误删：${kept}`);
 });
+add("WD14 同时给 on back/on side 时后处理只留 on side，不再输出互斥躺姿", () => {
+  const raw = makeAi("1girl, lying, on back, on side, blanket, pink hair");
+  const data = JSON.parse(api.stripUnsupportedVisionFraming(raw, { hint: CAKE_HINT, caption: "lying on bed", tags: CAKE_TAGS }));
+  assert(data.prompt.includes("on side") && data.prompt.includes("lying") && !data.prompt.includes("on back"), `姿势冲突未消：${data.prompt}`);
+});
 add("原始识图证据确实有坐姿/机位时不清，普通非参考模式不动", () => {
   const raw = makeAi("1girl, solo, sitting, from side, upper body, smile");
   const kept = JSON.parse(api.stripUnsupportedVisionFraming(raw, { hint: HINT, caption: "A girl is sitting, side view, upper body portrait.", tags: "1girl, solo, sitting" }));
@@ -105,6 +127,18 @@ add("脚部锚点不污染普通参考/已替换成非脚部主题的提示词",
   assert(api.visionFootCloseupAnchors({ tags: TAGS }, "1girl, solo, tingyun, fox ears, green eyes, smile") === "", "提示词已无脚部主题仍套旧 context");
   const once = api.visionFootCloseupAnchors({ tags: TAGS }, `1girl, toe focus, tongue out, barefoot, face and foot close-up`);
   assert(once === "", "已有锚点仍重复添加");
+});
+add("POV 关系锚点：前景蛋糕属于观看者，手机属于床上的女孩，不再只靠裸标签猜主语", () => {
+  const base = "1girl, solo, pov, pov hands, lucky, cake, birthday cake, candles, strawberry, phone, smartphone, holding phone, looking at phone, door, doorway, open door, speech bubble, !?";
+  const got = api.visionPovAnchors({ tags: CAKE_TAGS }, base);
+  for (const m of ["pov hands holding a birthday cake in the foreground", "birthday cake held toward viewer", "lit birthday candles", "strawberries on the cake", "the girl on the bed holding a smartphone in the background, looking at phone", "view through an open doorway", "surprised speech bubble"]) assert(got.includes(m), `POV锚点缺 ${m}：${got}`);
+  assert(api.visionPovAnchors({ tags: CAKE_TAGS }, "1girl, solo, cake on bed") === "", "提示词已无pov仍套旧context");
+  assert(api.visionPovAnchors({ tags: CAKE_TAGS }, `${base}, pov hands holding a birthday cake in the foreground`) !== "", "应仍能补充缺失的手机归属等锚点");
+});
+add("POV 锚点不误伤普通参考图，也不把观看者手机强行归给女孩", () => {
+  assert(api.visionPovAnchors({ tags: TAGS }, "tingyun, 1girl, solo") === "", "非POV参考被套POV锚点");
+  const noFood = "1girl, solo, pov, pov hands, phone, smartphone, holding phone, looking at phone";
+  assert(api.visionPovAnchors({ tags: "1girl, solo, pov, pov hands, phone, holding phone, looking at phone" }, noFood) === "", "没有独立前景持物时不应乱归手机");
 });
 add("现实/半现实过滤掉 tongue out 后仍凭 tags 证据触发锚点（抓到的真回归）", () => {
   const realComposed = "RAW photograph, tingyun (honkai: star rail), barefoot, purple nails, toe focus, upper body, no shoes";
@@ -133,6 +167,12 @@ add("main guard 保留非黑色的通用鞋描述，不把其它配色强行写�
 });
 add("接线：参考图规则放在通用系统规则末尾，且作答后执行通用画风与冲突构图的清洗", () => {
   assert(app.includes("visionSystemRules(state.visionContext),") && app.includes("processed = stripStyleForGenericVision(processed, state.visionContext.hint);") && app.includes("processed = stripUnsupportedVisionFraming(processed, state.visionContext);"), "sendAiChat 未接 VISION_MODE 或后处理");
+});
+add("接线：两种 compose 出口都追加POV关系锚点，系统规则含POV分工且不再截48标签", () => {
+  assert((app.match(/visionPovAnchors\(state\.visionContext, composed\)/g) || []).length === 2, "compose 出口未全部接POV锚点");
+  const rules = api.visionSystemRules({ hint: CAKE_HINT, characterTag: "" });
+  assert(rules.includes("POV 角色-道具归属") && rules.includes("girl on bed holding phone in background"), "VISION_MODE缺POV归属规则");
+  assert(app.includes("const tags = [...structural, ...rest].slice(0, 120).join(\", \");") && !app.includes("const tags = [...structural, ...rest].slice(0, 48).join(\", \");"), "标签预算仍为旧48截断");
 });
 add("接线：两种 compose 出口都添加视觉脚部锚点，main 在最终提示词上执行保护", () => {
   assert((app.match(/visionFootCloseupAnchors\(state\.visionContext, composed\)/g) || []).length === 2, "compose 出口未全部接锚点");

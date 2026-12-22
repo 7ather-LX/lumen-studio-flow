@@ -681,6 +681,8 @@
       : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(base) : base);
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
+    const povAnchors = visionPovAnchors(state.visionContext, composed);
+    if (povAnchors) composed += ", " + povAnchors;
     return composed;
   }
 
@@ -730,6 +732,8 @@
       : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(normalizedPrompt) : normalizedPrompt);
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
+    const povAnchors = visionPovAnchors(state.visionContext, composed);
+    if (povAnchors) composed += ", " + povAnchors;
     return composed;
   }
 
@@ -3596,6 +3600,14 @@ async function characterFactsByTag(tag) {
     const numericMulti = tokens.filter((tag) => /^([2-9]|10)(girls|boys)$/.test(tag));
     const broadMulti = tokens.filter((tag) => /^(multiple girls|multiple boys|group)$/.test(tag));
     const hasSingle = solo || oneGirl || oneBoy;
+    const pov = tokens.some((tag) => /^(pov|pov hands|first-person view|first person view|point of view)$/.test(tag));
+    const soloFocus = tokens.includes("solo focus");
+    if (pov && (hasSingle || soloFocus || tokens.includes("1other"))) {
+      // 1boy/1other next to POV is often the viewer / foreground hands, not a second
+      // protagonist. Preserve the viewpoint and main subject instead of emitting a
+      // generic "single vs multi" verdict.
+      return { status: "pov", people: "", subject: soloFocus ? "solo focus" : (oneGirl ? "1girl" : (oneBoy ? "1boy" : "pov")), reason: "pov", pov, povHands: tokens.includes("pov hands"), soloFocus, solo, oneGirl, oneBoy, numericMulti, broadMulti };
+    }
     if (hasSingle && (numericMulti.length || broadMulti.length)) {
       return { status: "uncertain", people: "", subject: "", reason: "conflict", solo, oneGirl, oneBoy, numericMulti, broadMulti };
     }
@@ -3613,6 +3625,11 @@ async function characterFactsByTag(tag) {
   }
 
   function visionPeopleRule(info) {
+    if (info.status === "pov") {
+      const focus = info.subject === "solo focus" ? "solo focus / 1girl 只说明主焦点是这一名女孩，" : (info.subject ? `${info.subject} 可描述主焦点，` : "");
+      const viewTags = info.povHands ? "pov、pov hands" : "pov";
+      return `画面是第一人称主观视角（${viewTags}）：${focus}前景中伸入的观看者双手或手持物不是第二个主角。prompt 必须保留 ${viewTags} 和主体焦点，不要只写 1girl, solo 删掉视角或前景关系；也不要把 1boy/1other 直接扩写成同床双人/多人。可见的画外手部只作前景，不命名观看者。`;
+    }
     if (info.status === "single") {
       if (info.subject === "1girl") return info.solo ? "人数证据一致为单人女性：保留 1girl 与 solo，不要写多人标签。" : "人数证据一致为单人女性：保留 1girl，不要写多人标签。";
       if (info.subject === "1boy") return info.solo ? "人数证据一致为单人男性：保留 1boy 与 solo，不要写多人标签。" : "人数证据一致为单人男性：保留 1boy，不要写多人标签。";
@@ -3644,11 +3661,31 @@ async function characterFactsByTag(tag) {
     if (/\b(phone|smartphone|cellphone|telephone)\b/.test(cap) && !hasPhoneTag && shoes.length) {
       conflicts.push(`CAPTION_CONFLICT: 画面描述提到 phone，但 WD14 标签没有 phone，反而有 ${shoes.join(", ")}；phone 可能是把鞋误认成手机，不得把 phone/cellphone/smartphone 写进 prompt，也不要写 holding phone。`);
     }
+    const hasBedding = tokens.includes("blanket") || tokens.includes("bed sheet");
+    const hasUndergarments = tokens.some((tag) => /^(underwear|panties)$/.test(tag));
+    const hasDressTag = tokens.some((tag) => /\b(dress|gown|skirt|nightgown|robe)\b/.test(tag));
+    if (/\b(?:white\s+)?dress\b/.test(cap) && hasBedding && hasUndergarments && !hasDressTag) {
+      conflicts.push("CAPTION_CONFLICT: 画面描述提到 white dress，但 WD14 没有 dress/skirt/gown，反而有 blanket / bed sheet 与 underwear/panties；白色织物很可能是盖在身上的被单而不是穿着白裙，不得写 white dress，也不要编造短袖/长裙/低胸等服装款式。");
+    }
+    const hasPovTag = tokens.includes("pov") || tokens.includes("pov hands");
+    const hasCakeAndHolding = tokens.includes("cake") && tokens.some((tag) => /^holding (?:food|cake|birthday cake|tray|plate)$/.test(tag));
+    if (hasPovTag && hasCakeAndHolding && /\bcake\b/.test(cap) && /\b(in front of (?:the )?girl|on (?:the )?bed)\b/.test(cap)) {
+      conflicts.push("CAPTION_CONFLICT: 画面描述把蛋糕放在女孩面前的床上，但 WD14 有 pov / pov hands / holding food / cake；蛋糕位于观看者第一人称前景手中，不得写成放在床上的道具，必须保留 pov 和前景持物的关系。");
+    }
     return conflicts;
   }
 
-  function stripConflictingCaptionSentences(caption) {
-    const kept = String(caption || "").split(/(?<=[.!?。！？])\s+/)
+  function stripConflictingCaptionSentences(caption, conflicts = []) {
+    let text = String(caption || "");
+    const conflictText = (Array.isArray(conflicts) ? conflicts.join(" ") : String(conflicts || "")).toLowerCase();
+    if (conflictText.includes("white dress") && conflictText.includes("blanket")) {
+      text = text.replace(/\bin (?:a )?white dress\b/gi, "under a white blanket")
+        .replace(/\bwearing (?:a )?white dress\b/gi, "under a white blanket");
+    }
+    if (conflictText.includes("蛋糕") && conflictText.includes("前景")) {
+      text = text.replace(/\bThere is an? (?:white )?cake in front of the girl on the bed\.?/i, "A white cake is held in the foreground by the viewer.");
+    }
+    const kept = text.split(/(?<=[.!?。！？])\s+/)
       .filter((sentence) => !/\b(?:phone|smartphone|cellphone|telephone)\b/i.test(sentence));
     return kept.join(" ").trim() || "（原描述与标签冲突，已忽略不可靠的句子）";
   }
@@ -3678,6 +3715,36 @@ async function characterFactsByTag(tag) {
     if (tags.includes("purple nails") || tags.includes("purple nail polish") || tags.includes("purple fingernails")) anchors.push("purple nail polish");
     if (tags.includes("heart-shaped pupils") || tags.includes("symbol-shaped pupils")) anchors.push("heart-shaped pupils");
     anchors.push("anatomically correct foot with five naturally separated toes");
+    return anchors.join(", ");
+  }
+
+  // First-person images need explicit role→object binding. Bare danbooru tags such as
+  // "holding food" + "holding phone" do not say who holds what, so Anima may put the
+  // phone in the viewer's foreground hand and leave the cake on the bed. Append short
+  // relational anchors derived only from tags actually present in the vision evidence.
+  function visionPovAnchors(context, prompt) {
+    if (!context) return "";
+    const tags = String(context.tags || "").toLowerCase();
+    const text = String(prompt || "").toLowerCase();
+    if (!/\b(?:pov|pov hands)\b/.test(tags) || !/\bpov\b/.test(text)) return "";
+    const anchors = [];
+    const hasCake = /\b(?:birthday cake|cake)\b/.test(tags);
+    const holdsFood = /\bholding (?:food|cake|birthday cake|tray|plate)\b/.test(tags)
+      || (hasCake && tags.includes("holding food"));
+    if (holdsFood && hasCake) {
+      anchors.push("pov hands holding a birthday cake in the foreground", "birthday cake held toward viewer");
+      if (/\bcandles?\b/.test(tags)) anchors.push("lit birthday candles");
+      if (tags.includes("strawberry")) anchors.push("strawberries on the cake");
+    } else if (holdsFood) {
+      anchors.push("pov hands holding food in the foreground");
+    }
+    const phoneEvidence = /\b(?:phone|smartphone|cellphone)\b/.test(tags)
+      && /\b(?:looking at phone|holding phone|cellphone photo)\b/.test(tags);
+    // Only bind the phone to the girl when the foreground already has a separate held
+    // object (the cake). Otherwise a POV phone might legitimately be the viewer's camera.
+    if (anchors.length && phoneEvidence) anchors.push("the girl on the bed holding a smartphone in the background, looking at phone");
+    if (/\b(?:open door|doorway|opening door|door)\b/.test(tags)) anchors.push("view through an open doorway", "open door", "doorway");
+    if (tags.includes("speech bubble") && (tags.includes("spoken interrobang") || tags.includes("!?"))) anchors.push("surprised speech bubble");
     return anchors.join(", ");
   }
 
@@ -3736,6 +3803,10 @@ async function characterFactsByTag(tag) {
         return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(evidence);
       });
     }).join(", ");
+    const keys = splitTags(data.prompt).map((tag) => tag.toLowerCase());
+    if (keys.includes("on back") && keys.includes("on side")) {
+      data.prompt = splitTags(data.prompt).filter((tag) => tag.toLowerCase() !== "on back").join(", ");
+    }
     return JSON.stringify(data, null, 2);
   }
 
@@ -3748,6 +3819,8 @@ async function characterFactsByTag(tag) {
         ? "用户明确要通用、不锁最终画风的提示词：style 必须为空字符串；prompt 禁止包含 anime cel shading、flat colors、bold clean lineart、crisp lineart、2D animation key visual、film still、anamorphic、detailed background、shallow depth of field、realistic interior 等最终画风或渲染词。不要被 AI_SYSTEM_PROMPT 里的默认画风/必须写画风条款覆盖，画风由之后用户选择的画风决定。"
         : "",
       "本模式只写【画面描述】【画面标签】【我的要求】中有依据的内容。caption 是 Florence-2 自动生成，可能把物件认错；与 WD14 具体标签冲突时以具体标签为准，并在 notes 标出冲突。不要自行补参考没有依据的姿势、机位、道具或光线：sitting、standing、leaning back、torso tilted、arms resting on thigh、from front、from side、upper body、full body、looking at viewer、dynamic pose、implied motion、hair flowing in the wind 等套路写真设定都不要加；拿不准就省略。对辨识重要的具体标签（如 heart-shaped pupils、purple nails、unworn shoes、soles、licking foot、foot focus）有依据就保留，不要漏成普通写真。",
+      "如果证据含 pov / pov hands / solo focus，必须保留主观第一视角与前景关系：pov 是观看者的视角，前景的双手/持有的食物或道具不是第二个主角；solo focus 只表示主焦点集中在一名女孩，不等于普通 1girl solo 立绘。不要因为 caption 只说一个 girl 就删掉 pov/前景动作，也不要把 1boy/1other 直接合并成双人同床。服装/眼睛颜色/光线没有证据就留空，不能自行补白裙、异色瞳或暖白日光。",
+      "POV 角色-道具归属：观看者的前景手只持有证据中的前景物（如蛋糕）；画面内女孩自己的手机属于女孩在背景中拿着/看着，不能把 holding phone 同时分给观看者。不要因为主体是 solo focus 就把前景关系简化掉；拼 prompt 时可用短自然语言明确边界，例如 pov hands holding birthday cake in foreground；girl on bed holding phone in background。",
     ].filter(Boolean).join("\n");
   }
 
@@ -3766,7 +3839,10 @@ async function characterFactsByTag(tag) {
       seen.add(tag);
       (key.test(tag) ? structural : rest).push(tag);
     }
-    const tags = [...structural, ...rest].slice(0, 48).join(", ");
+    // Never throw away rare but narratively critical evidence (cake/candle/POV hands/
+    // doorway/expression/stains often sit at the tail of WD14's confidence order).
+    // Qwen's context is ample for the whole detections; keep up to a defensive 120.
+    const tags = [...structural, ...rest].slice(0, 120).join(", ");
     const status = $("#aiVisionStatus");
     if (status) {
       status.classList.remove("busy");
@@ -3778,7 +3854,7 @@ async function characterFactsByTag(tag) {
     const conflicts = visionCaptionConflicts(caption, tags);
     // Keep the reader/LLM-facing description consistent with the high-confidence
     // WD14 object tags instead of repeating a contradicted caption sentence.
-    const shownCaption = conflicts.length ? stripConflictingCaptionSentences(caption) : caption;
+    const shownCaption = conflicts.length ? stripConflictingCaptionSentences(caption, conflicts) : caption;
     const lines = [
       "根据图片识别结果写一条 Anima 提示词。",
       "",
@@ -3787,11 +3863,12 @@ async function characterFactsByTag(tag) {
       "【我的要求】" + (hint || "（无，角色留空）"),
       "",
       ...(conflicts.length ? ["【识图冲突提醒】" + conflicts.join(" "), ""] : []),
+      ...(peopleInfo.status === "pov" ? ["【POV 第一视角证据与分工】检测到 pov / pov hands / solo focus。这里不是普通单人立绘：前景中端着/拿着的物件属于观看者（第一人称），主体是画面内被注视的人。prompt 必须保留 pov/pov hands，并把第一人称前景的持物写成明确关系（例如 `pov hands holding birthday cake in the foreground`、`birthday cake held toward viewer`），不要让蛋糕跑到床上/主体身上，也不要只写 1girl, solo 而删掉 pov。WD14 的 holding 不带主语：若同时有 holding food + cake + pov，把蛋糕归给观看者的前景双手；若画面内人物有 looking at phone / cellphone photo / phone / smartphone，手机应写成“the girl on the bed holding a smartphone in the background, looking at phone”，不要把第二部手机或 holding phone 也归给观看者。", ""] : []),
       "【规则】",
       `1. ${visionPeopleRule(peopleInfo)}`,
       "2. character 只填【我的要求】点名的角色；没点名就留空，不能添加其他角色。",
       "3. 被点名角色只写她自己的外观；画面里其他人的服装、发饰、鞋袜不得写到她身上，拿不准就不写。",
-      "4. prompt 用具体 danbooru 标签，最多 60 个；不要抄整段标签，不要写长句。",
+      "4. prompt 用具体 danbooru 标签，最多 60 个；不要写长句，但不得为了凑画风/装饰词丢掉叙事关键证据：第一视角（pov/pov hands）、前景手持物（蛋糕/蜡烛/生日牌等）、事件/动作/表情、门口/房间/床铺等场景关系与标志性道具优先于泛化外貌词和低价值装饰词。",
       ...(genericOnly ? [
         "5. 【我的要求】明确要通用提示词并禁止锁最终画风，此要求优先于其他默认画风规则：style 字段留空，prompt 不要写 anime cel shading、flat colors、bold clean lineart、crisp lineart、2D animation key visual、film still、anamorphic、detailed background 等最终画风/渲染词；画风留给之后选择的画风。",
         "6. 只写【画面描述】【画面标签】【我的要求】中有依据的可见内容；对辨识重要的道具、颜色、指甲、鞋袜、耳尾、瞳孔等具体标签要保留。不要自行补参考里没有依据的姿势、动作或机位：不要写 sitting、standing、leaning back、torso tilted、arms resting on thigh、from front、upper body、full body、dynamic pose、implied motion、hair flowing in the wind 等套路写真设定。描述与标签冲突时优先更具体的 WD14 标签；拿不准就省略并写入 notes，宁少勿编。",

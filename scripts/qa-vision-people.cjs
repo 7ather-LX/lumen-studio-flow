@@ -121,6 +121,14 @@ const cases = [
     status: "uncertain", people: "", subject: "",
     include: [/相互冲突，人数不确定/], exclude: [/人数必须写|如果标签里有 multiple girls 也要保留|保留 2girls|保留 1girl/],
   },
+  {
+    name: "新难题 81标签第一视角 → pov，pov/蛋糕/门口等尾部证据不被48截掉",
+    tags: "1girl, 1boy, lying, on back, bed, long hair, breasts, blush, open mouth, holding, medium breasts, underwear, blue hair, panties, pink hair, ahoge, multicolored hair, sweat, hairband, food, barefoot, solo focus, virtual youtuber, indoors, bag, two-tone hair, speech bubble, legs, pillow, pov, pussy juice, fruit, on bed, bed sheet, phone, on side, drill hair, holding food, trembling, cellphone, 1other, ^^^, box, surprised, sex toy, colored inner hair, smartphone, holding phone, after sex, masturbation, happy birthday, cake, wide-eyed, female masturbation, !?, strawberry, door, panties around one leg, blanket, pov hands, candle, orgasm, bedroom, photo \\(object\\), constricted pupils, open door, tissue box, pussy juice stain, spoken interrobang, doorway, cellphone photo, looking at phone, walk-in, birthday cake, caught, tissue, used tissue, opening door, implied yuri, implied masturbation, after masturbation",
+    status: "pov", people: "", subject: "solo focus",
+    include: [/第一人称主观视角（pov、pov hands）/, /前景中伸入的观看者双手或手持物不是第二个主角/, /POV 第一视角证据与分工/],
+    exclude: [/人数必须写|相互冲突，人数不确定|保留 2girls/],
+    requiredTags: ["pov", "pov hands", "1boy", "1other", "cake", "birthday cake", "candle", "strawberry", "doorway", "open door", "wide-eyed", "tissue", "spoken interrobang", "blanket"],
+  },
 ];
 
 for (const item of cases) {
@@ -134,6 +142,7 @@ for (const item of cases) {
     for (const re of item.exclude) assert(!re.test(text), `规则文本不应含 ${re}：${text.split("\n").find((l) => l.startsWith("1."))}`);
     assert(/^1\. .+/.test(text.split("\n").find((line) => line.startsWith("1. ")) || ""), "必须生成第1条人数规则");
     assert(text.includes("【画面标签】" + state.visionContext.tags), "应仍填入识别标签");
+    for (const tag of item.requiredTags || []) assert(state.visionContext.tags.split(",").map((x) => x.trim()).includes(tag), `关键尾部标签被截掉：${tag}`);
   });
 }
 
