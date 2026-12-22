@@ -125,7 +125,7 @@ const cases = [
     name: "新难题 81标签第一视角 → pov，pov/蛋糕/门口等尾部证据不被48截掉",
     tags: "1girl, 1boy, lying, on back, bed, long hair, breasts, blush, open mouth, holding, medium breasts, underwear, blue hair, panties, pink hair, ahoge, multicolored hair, sweat, hairband, food, barefoot, solo focus, virtual youtuber, indoors, bag, two-tone hair, speech bubble, legs, pillow, pov, pussy juice, fruit, on bed, bed sheet, phone, on side, drill hair, holding food, trembling, cellphone, 1other, ^^^, box, surprised, sex toy, colored inner hair, smartphone, holding phone, after sex, masturbation, happy birthday, cake, wide-eyed, female masturbation, !?, strawberry, door, panties around one leg, blanket, pov hands, candle, orgasm, bedroom, photo \\(object\\), constricted pupils, open door, tissue box, pussy juice stain, spoken interrobang, doorway, cellphone photo, looking at phone, walk-in, birthday cake, caught, tissue, used tissue, opening door, implied yuri, implied masturbation, after masturbation",
     status: "pov", people: "", subject: "solo focus",
-    include: [/第一人称主观视角（pov、pov hands）/, /前景中伸入的观看者双手或手持物不是第二个主角/, /POV 第一视角证据与分工/],
+    include: [/第一人称主观视角（pov、pov hands）/, /前景中伸入的观看者双手或手持物不是第二个主角/, /POV 第一视角证据/],
     exclude: [/人数必须写|相互冲突，人数不确定|保留 2girls/],
     requiredTags: ["pov", "pov hands", "1boy", "1other", "cake", "birthday cake", "candle", "strawberry", "doorway", "open door", "wide-eyed", "tissue", "spoken interrobang", "blanket"],
   },

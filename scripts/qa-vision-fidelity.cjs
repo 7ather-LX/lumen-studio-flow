@@ -20,9 +20,9 @@ function sliceBetween(source, from, to, label) {
 
 const AI_HELPERS = sliceBetween(app, "  const AI_OUTPUT_KEYS = ", "  const AI_SYSTEM_PROMPT = ", "AI helpers");
 const SPLIT_TAGS = sliceBetween(app, "  function splitTags(value) {", "  function cleanTagValue(value) {", "splitTags");
-const VISION_BLOCK = sliceBetween(app, "  function visionHintWantsNoFinalStyle(hint) {", "  async function applyVisionResult(result, hint) {", "vision fidelity helpers");
+const VISION_BLOCK = sliceBetween(app, "  function visionPeopleFromTags(tagsText) {", "  async function applyVisionResult(result, hint) {", "vision fidelity helpers");
 const FOOT_GUARD = sliceBetween(main, "const FOOT_CLOSEUP_NEG = ", "function buildWorkflow(", "foot close-up guard");
-const api = new Function(`${AI_HELPERS}\n${SPLIT_TAGS}\n${VISION_BLOCK}\nreturn { visionHintWantsNoFinalStyle, visionCaptionConflicts, stripConflictingCaptionSentences, stripStyleForGenericVision, stripUnsupportedVisionFraming, visionSystemRules, visionFootCloseupAnchors, visionPovAnchors };`)();
+const api = new Function(`${AI_HELPERS}\n${SPLIT_TAGS}\n${VISION_BLOCK}\nreturn { visionHintWantsNoFinalStyle, visionCaptionConflicts, stripConflictingCaptionSentences, stripStyleForGenericVision, stripUnsupportedVisionFraming, visionSystemRules, visionFootCloseupAnchors, visionPovAnchors, visionPovObjectRoles, normalizeConflictingVisionCounts, aiNormalizeDataObject };`)();
 const mainApi = new Function(`${FOOT_GUARD}\nreturn { applyFootCloseupGuard, FOOT_CLOSEUP_NEG };`)();
 
 const checks = [];
@@ -140,6 +140,32 @@ add("POV 锚点不误伤普通参考图，也不把观看者手机强行归给�
   const noFood = "1girl, solo, pov, pov hands, phone, smartphone, holding phone, looking at phone";
   assert(api.visionPovAnchors({ tags: "1girl, solo, pov, pov hands, phone, holding phone, looking at phone" }, noFood) === "", "没有独立前景持物时不应乱归手机");
 });
+add("泛化：普通对桌POV不注入蛋糕专属提示，蛋糕关系只在真实蛋糕证据时启用", () => {
+  const eTags = "1girl, solo focus, multiple boys, 2boys, indoor, restaurant, table, food, drink, phone, pov, pov hands";
+  const roles = api.visionPovObjectRoles({ tags: eTags });
+  assert(roles.isPov && !roles.foregroundCake && !roles.subjectPhone, `非蛋糕POV角色误判：${JSON.stringify(roles)}`);
+  const rules = api.visionSystemRules({ hint: CAKE_HINT, characterTag: "", tags: eTags });
+  assert(rules.includes("POV 角色-道具归属") && rules.includes("不要为任何 POV 都套同一个道具"), "缺少通用POV归属规则");
+  assert(!rules.includes("birthday cake") && !rules.includes("前景蛋糕") && !rules.includes("生日蛋糕"), `普通POV仍被塞蛋糕专属指令：${rules}`);
+  const cakeRoles = api.visionPovObjectRoles({ tags: CAKE_TAGS });
+  assert(cakeRoles.foregroundCake && cakeRoles.subjectPhone, "真实蛋糕POV关系未启用");
+});
+add("泛化：多人数字冲突时不保留助手擅自选定的精确数字，改为有证据的泛化人数词", () => {
+  const ctx = { hint: CAKE_HINT, tags: "3girls, 4girls, multiple girls, multiple boys, people, blue hair, white hair, city, market stall" };
+  const raw = makeAi("masterpiece, 3girls, multiple girls, looking at viewer, blue hair, white hair, city, market stall, smile");
+  const data = JSON.parse(api.normalizeConflictingVisionCounts(raw, ctx));
+  assert(!/\b3girls\b/.test(data.prompt), `仍保留不可靠精确人数：${data.prompt}`);
+  for (const need of ["multiple girls", "multiple boys", "people", "blue hair", "city", "market stall"]) assert(data.prompt.includes(need), `泛化人数/证据被误删 ${need}: ${data.prompt}`);
+  assert(data.notes.includes("人数标签互相冲突"), "未记录人数校正");
+  const longRaw = makeAi("masterpiece, 3girls, " + Array.from({ length: 74 }, (_, i) => `detail ${i}`).join(", "));
+  const normalized = api.aiNormalizeDataObject(JSON.parse(api.normalizeConflictingVisionCounts(longRaw, ctx)));
+  assert(!/\b3girls\b/.test(normalized.prompt) && normalized.prompt.includes("multiple boys") && normalized.prompt.includes("people"), `泛化人数词插在末尾时被76截断：${normalized.prompt}`);
+  const singleConflict = makeAi("masterpiece, 1girl, solo, tingyun (honkai: star rail), purple nails");
+  const ctxOld = { hint: CAKE_HINT, tags: "1girl, solo, multiple girls, 2girls, purple nails" };
+  assert(api.normalizeConflictingVisionCounts(singleConflict, ctxOld) === singleConflict, "旧停云单人主体/脚部保护被人数校正误伤");
+  const normal = makeAi("masterpiece, 1girl, solo, blue hair");
+  assert(api.normalizeConflictingVisionCounts(normal, { hint: CAKE_HINT, tags: "1girl, solo, blue hair" }) === normal, "普通单人提示词被误改");
+});
 add("现实/半现实过滤掉 tongue out 后仍凭 tags 证据触发锚点（抓到的真回归）", () => {
   const realComposed = "RAW photograph, tingyun (honkai: star rail), barefoot, purple nails, toe focus, upper body, no shoes";
   const got = api.visionFootCloseupAnchors({ tags: TAGS }, realComposed);
@@ -171,8 +197,10 @@ add("接线：参考图规则放在通用系统规则末尾，且作答后执行
 add("接线：两种 compose 出口都追加POV关系锚点，系统规则含POV分工且不再截48标签", () => {
   assert((app.match(/visionPovAnchors\(state\.visionContext, composed\)/g) || []).length === 2, "compose 出口未全部接POV锚点");
   const rules = api.visionSystemRules({ hint: CAKE_HINT, characterTag: "" });
-  assert(rules.includes("POV 角色-道具归属") && rules.includes("girl on bed holding phone in background"), "VISION_MODE缺POV归属规则");
-  assert(app.includes("const tags = [...structural, ...rest].slice(0, 120).join(\", \");") && !app.includes("const tags = [...structural, ...rest].slice(0, 48).join(\", \");"), "标签预算仍为旧48截断");
+  const cakeRules = api.visionSystemRules({ hint: CAKE_HINT, characterTag: "", tags: CAKE_TAGS });
+  assert(cakeRules.includes("POV 角色-道具归属") && cakeRules.includes("girl on bed holding phone in background"), "VISION_MODE缺蛋糕POV归属规则");
+  assert(app.includes("const tags = [...structural, ...rest].slice(0, 256).join(\", \");") && !app.includes("const tags = [...structural, ...rest].slice(0, 48).join(\", \");"), "标签预算仍为旧48截断");
+  assert((app.match(/normalizeConflictingVisionCounts\(processed, state\.visionContext\)/g) || []).length === 1, "人数冲突校正未接入作答后处理");
 });
 add("接线：两种 compose 出口都添加视觉脚部锚点，main 在最终提示词上执行保护", () => {
   assert((app.match(/visionFootCloseupAnchors\(state\.visionContext, composed\)/g) || []).length === 2, "compose 出口未全部接锚点");
