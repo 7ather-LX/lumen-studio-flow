@@ -886,6 +886,44 @@ function normalizeFootwearLegwearConflict(prompt, negative) {
   return { prompt: next, negative: nextNeg };
 }
 
+// Counting digits is a weak prompt signal for diffusion models, especially on
+// foreshortened soles. Reinforce both the positive structure and weighted negative
+// only where feet/hands are prominent (or mismatched legwear is explicitly asked).
+// These anchors complement, never replace, the existing foot/hand anatomy guards.
+const FOOT_TOE_ANATOMY_POS = "two feet, ten toes, five distinct toes on each foot, one big toe and four smaller toes on each foot, individually separated toes, natural toe gaps, clearly defined toe pads, defined heels and arches, anatomically correct feet, (detailed toes:1.3), (five toes on each foot:1.3), detailed feet, separated toes, slightly spread toes, individual toe shapes";
+const FOOT_TOE_ANATOMY_NEG = "(extra toes:1.35), (missing toes:1.35), (fused toes:1.35), (fewer toes:1.3), (more than five toes:1.3), (webbed toes:1.25), (mitten feet:1.25), (featureless soles:1.25), (toe buds:1.2), (merged toes:1.3), (blob toes:1.2), (deformed foot arches:1.2), (twisted feet:1.2), (toes fused together:1.4), (toes without gaps:1.25), (smooth mitten feet:1.3), (amputated toes:1.25), (extra digit:1.25), (missing digit:1.25), (geminated toes:1.2), (toe webs:1.25)";
+const HAND_FINGER_ANATOMY_POS = "anatomically correct hands, five distinct fingers on each visible hand, one thumb and four fingers on each hand, naturally separated fingers, clear knuckles, individual fingers with natural proportions, (detailed hands:1.25), (five fingers on each hand:1.25), well-formed fingers";
+const HAND_FINGER_ANATOMY_NEG = "(extra fingers:1.35), (missing fingers:1.35), (fused fingers:1.35), (fewer fingers:1.25), (more than five fingers:1.25), (extra digits:1.25), (missing digits:1.25), (fused digits:1.25), (polydactyly:1.3), (webbed fingers:1.2), (extra thumbs:1.2), (extra hands:1.25), (deformed hands:1.3), (twisted fingers:1.25), (extra finger on one hand:1.2), (monkey hands:1.15)";
+const ASYM_HOSIERY_POS = "mismatched stockings, two different stockings, one leg wearing one stocking and the other leg wearing a different stocking, only one stocking on each leg, different colored stockings on each leg, asymmetric hosiery on the two legs";
+const ASYM_HOSIERY_WHITE_FISHNET_POS = "mismatched stockings, two different stockings, one leg wearing a white lace thighhigh stocking and the other leg wearing a black fishnet pantyhose stocking, only one white thighhigh, only one black fishnet leg, different colored stockings on each leg, asymmetric hosiery on the two legs";
+const ASYM_HOSIERY_NEG = "(matching legwear:1.25), (symmetrical legwear:1.25), (identical stockings on both legs:1.3), (same stockings on both legs:1.3), (layered stockings:1.2), (double legwear:1.2)";
+const ASYM_HOSIERY_WHITE_FISHNET_NEG = "(fishnet pattern on both legs:1.2), (white stockings on both legs:1.25), (fishnet over white stockings:1.2)";
+
+function applyDigitAnatomyGuidance(prompt, negative) {
+  let p = String(prompt || "");
+  let n = String(negative || "");
+  const hosiery = footCoveringLegwearPieces(p);
+  const explicitFeet = /\b(?:feet|foot|toes?|soles?|barefoot|footwear|foot\s*focus|toe\s*focus|foot\s*close[- ]?up)\b|脚趾|脚掌|脚底|足部|裸足/i.test(p);
+  const explicitHands = /\b(?:hands?|fingers?|thumbs?|palms?|wrists?)\b|手指|手掌|手势/i.test(p) && /\b(?:detailed hands|spread fingers|fingers? (?:spread|interlocked|crossed|visible)|hands? (?:visible|together|clasped|interlocked|on|over|in front|raised|forward)|palms? (?:facing|toward|up|down)|pointing|peace sign|v sign|rock gesture|clenched|holding|gripping|cupping|hands? around|hands? holding)\b|手指|手势|比耶|比心|托腮|握着的?|捧着|拿着|张开.*手指|交叉.*手指/i.test(p);
+  if (explicitFeet && !p.includes("five distinct toes on each foot")) {
+    p += ", " + FOOT_TOE_ANATOMY_POS + (hosiery.length ? ", hosiery tightly wrapped around each toe" : "");
+    if (!n.includes("(extra toes:1.35)")) n = FOOT_TOE_ANATOMY_NEG + ", " + n;
+  }
+  if (explicitHands && !p.includes("five distinct fingers on each visible hand")) {
+    p += ", " + HAND_FINGER_ANATOMY_POS;
+    if (!n.includes("(extra fingers:1.35)")) n = HAND_FINGER_ANATOMY_NEG + ", " + n;
+  }
+  // Only apply the mismatched-hosiery relation anchors when the prompt explicitly
+  // asks for different stockings and at least one foot-covering garment is present.
+  const askedMismatch = /\b(?:mismatched|asymmetrical|asymmetric|different|mismatch)\s+(?:legwear|stockings?|hosiery|tights?|thighhighs?|pantyhose)|\b(?:one|left)\s+(?:leg|foot).{0,80}\b(?:other|right)\s+(?:leg|foot)|\b(?:one leg|left leg).{0,50}(?:other leg|right leg)|鸳鸯袜|不同(?:的)?丝袜/i.test(p);
+  if (hosiery.length && askedMismatch && !p.includes("asymmetric hosiery on the two legs")) {
+    const whiteFishnet = /\bwhite\s+(?:lace\s+)?thighhighs?\b/i.test(p) && /\bfishnet\s+(?:pantyhose|thighhighs?|stockings?|tights)\b/i.test(p);
+    p += ", " + (whiteFishnet ? ASYM_HOSIERY_WHITE_FISHNET_POS : ASYM_HOSIERY_POS);
+    if (!n.includes("(matching legwear:1.25)")) n = ASYM_HOSIERY_NEG + (whiteFishnet ? ", " + ASYM_HOSIERY_WHITE_FISHNET_NEG : "") + ", " + n;
+  }
+  return { prompt: p, negative: n };
+}
+
 const REALISTIC_STYLE_IDS = new Set(["real-simulation", "semi-real-simulation", "ultrareal"]);
 const REAL_ANATOMY_POS = "anatomically correct human body, natural human anatomy, exactly two arms, exactly two legs, exactly two hands, exactly two feet, five fingers per hand, five toes per foot, accurate limb count, coherent joints, natural joint articulation";
 const REAL_ANATOMY_NEG = "bad anatomy, bad hands, bad feet, extra fingers, missing fingers, fused fingers, extra toes, missing toes, fused toes, deformed hands, deformed feet, deformed limbs, extra limbs, extra hands, extra arms, extra legs, extra feet, multiple limbs, twisted limbs, fused limbs, missing limbs, malformed hands, malformed feet, polydactyly, duplicate feet, duplicate limbs";
@@ -1103,6 +1141,11 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
       prompt += ", detailed toes, five toes per foot, accurate toe count, clean foot anatomy" + (soleFocus ? ", detailed soles" : "");
       negative += ", missing toes, extra toes, fused toes, deformed feet, bad feet";
     }
+  }
+  {
+    const digitGuide = applyDigitAnatomyGuidance(prompt, negative);
+    prompt = digitGuide.prompt;
+    negative = digitGuide.negative;
   }
   // 场景一致性：室内请求不要出现户外光景（AI 偶尔会自作主张加树影阳光）
   {

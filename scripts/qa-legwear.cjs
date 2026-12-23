@@ -16,7 +16,7 @@ function sliceBetween(source, from, to, label) {
   return source.slice(i, j);
 }
 const mainCode = sliceBetween(main, "const FOOT_COVERING_LEGWEAR_RE", "function applyFootCloseupGuard(", "main legwear");
-const mainApi = new Function(`${mainCode}\nreturn { normalizeFootwearLegwearConflict, footCoveringLegwearPieces, applyRealSimulationSafetyGuard };`)();
+const mainApi = new Function(`${mainCode}\nreturn { normalizeFootwearLegwearConflict, footCoveringLegwearPieces, applyRealSimulationSafetyGuard, applyDigitAnatomyGuidance };`)();
 const rendererCode = sliceBetween(renderer, "const FOOT_COVERING_LEGWEAR_RE", "function guardRealSimulationPrompt(", "renderer legwear");
 const rendererApi = new Function(`${rendererCode}\nreturn { normalizeFootwearInPrompt };`)();
 const splitCode = sliceBetween(renderer, "  function splitPastedPromptSections(text) {", "  function characterCandidates(idea) {", "paste wrapper split");
@@ -116,6 +116,32 @@ add("粘贴 PROMPT/NEGATIVE 包装在UI层可拆成两栏，负向不再被静�
   assert(!/PROMPT\s*:|NEGATIVE\s*:/.test(p.positive) && p.positive.includes("white lace thighhighs") && p.positive.includes("barefoot"), `正向拆错：${p.positive}`);
   assert(p.negative === "worst quality, no shoes, blue hair", `负向拆错：${p.negative}`);
   assert(renderer.includes('addEventListener("paste", (event) => {') && renderer.includes("splitPastedPromptSections(text)") && renderer.includes('$("#negative").value = sections.negative'), "UI粘贴接线缺失");
+});
+
+add("高难足底袜场景：加权脚趾结构正负锚点，双足异袜关系不写死成白黑", () => {
+  const toe = mainApi.applyDigitAnatomyGuidance("1girl, left leg white lace thighhighs, right leg black fishnet pantyhose, mismatched legwear, barefoot, lying on bed, soles facing viewer, both feet toward camera", "worst quality, no shoes");
+  for (const key of ["five distinct toes on each foot", "(five toes on each foot:1.3)", "hosiery tightly wrapped around each toe", "asymmetric hosiery on the two legs", "one leg wearing a white lace thighhigh"]) assert(toe.prompt.includes(key), "缺脚趾/异袜正向锚点：" + key);
+  for (const key of ["(extra toes:1.35)", "(missing toes:1.35)", "(fused toes:1.35)", "(mitten feet:1.25)", "(matching legwear:1.25)", "(fishnet pattern on both legs:1.2)"]) assert(toe.negative.includes(key), "缺加权脚趾/异袜负向：" + key);
+  assert(toe.negative.indexOf("(extra toes:1.35)") < toe.negative.indexOf("worst quality"), "脚趾负向未前置于关键位置");
+  const generic = mainApi.applyDigitAnatomyGuidance("1girl, red thighhighs on one leg and grey pantyhose on the other leg, mismatched legwear, feet, soles facing viewer", "blurry");
+  assert(generic.prompt.includes("one leg wearing one stocking and the other leg wearing a different stocking"), "非白黑异袜未用通用关系锚点");
+  assert(!generic.prompt.includes("white lace thighhigh") && !generic.prompt.includes("black fishnet"), `非白黑异袜被写死白黑：${generic.prompt}`);
+});
+
+add("手指与脚趾锚点按证据启用：裸足不写袜包脚趾，普通无手场景不塞手部，手臂/手部提示才加强", () => {
+  const bare = mainApi.applyDigitAnatomyGuidance("1girl, barefoot, standing on wooden floor, toes visible", "blurry");
+  assert(bare.prompt.includes("five distinct toes on each foot") && bare.prompt.includes("(detailed toes:1.3)") && bare.negative.includes("(extra toes:1.35)"), "裸足场景缺脚趾结构锚点");
+  assert(!bare.prompt.includes("hosiery tightly wrapped around each toe"), "裸足误加袜包脚趾");
+  const plain = mainApi.applyDigitAnatomyGuidance("1girl, solo, long pink hair, standing in bedroom, smiling", "blurry");
+  assert(plain.prompt === "1girl, solo, long pink hair, standing in bedroom, smiling" && plain.negative === "blurry", "无手无脚提示词被塞解剖锚点");
+  for (const handPrompt of ["1girl, both hands raised in front of chest, palms facing viewer, fingers spread wide, detailed hands", "1girl, hand on cheek, looking at viewer", "1girl, holding a porcelain teacup with both hands"]) {
+    const hand = mainApi.applyDigitAnatomyGuidance(handPrompt, "blurry");
+    for (const key of ["five distinct fingers on each visible hand", "(five fingers on each hand:1.25)", "(extra fingers:1.35)", "(missing fingers:1.35)", "(fused fingers:1.35)", "(extra thumbs:1.2)"]) assert(hand.prompt.includes(key) || hand.negative.includes(key), "手部场景缺 " + key);
+    assert(hand.negative.indexOf("(extra fingers:1.35)") === 0, "手部加权负向未前置");
+  }
+  const once = mainApi.applyDigitAnatomyGuidance("1girl, barefoot, soles facing viewer, fingers spread", "blurry");
+  const twice = mainApi.applyDigitAnatomyGuidance(once.prompt, once.negative);
+  assert(twice.prompt === once.prompt && twice.negative === once.negative, "重复调用解剖锚点不幂等");
 });
 
 (async () => {

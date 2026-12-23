@@ -2,6 +2,14 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.3.62 主要更新
+
+- **脚趾/手指数量的结构强化**：按用户高难场景（躺在床、双腿叉开脚底朝镜头、两脚分别白蕾丝过膝袜/黑渔网袜）在0.3.61实跑复现：姿势基本对，但两只脚像没分趾的“手套状脚掌”，脚趾数量不可数，且两条腿都混入白蕾丝和渔网，异色异材质分工失败。
+- **按证据启用、加权的足部/手部锚点**：新增 `applyDigitAnatomyGuidance`。脚部可见时追加明确五趾/大趾+四小趾/自然趾缝/趾垫/足弓脚跟/袜料包住每趾等正向描述，特别是 `(detailed toes:1.3) / (five toes on each foot:1.3)`；负向前置加权 `extra toes/missing toes/fused toes/mitten feet/featureless soles/webbed toes…`。手部出现且是可见/姿势焦点（张开手指、托腮、持物等）时才追加五指/拇指和四指/自然分开等描述及加权多指/缺指/融合指/多拇指负向。普通无手足提示不塞锚点，裸足不写“袜包脚趾”，重复调用幂等。
+- **鸳鸯袜/异材质袜分工**：当提示明确 `mismatched/asymmetrical/different legwear` 或一边一种袜，追加“一条腿一种袜、另一条腿另一种袜”的关系锚点及 `matching legwear / identical stockings on both legs / layered stockings / double legwear` 负向。仅当确实点名白过膝袜+黑渔网时才用该组合的专属描述，红/灰等其它搭配用通用关系，不写死白黑。
+- 实测同seed fine-texture基线→五种候选：仅加脚趾锚点可让趾垫更可辨但异袜仍错；仅加鸳鸯袜锚点可让一白一黑分开但脚仍成团；二者合并+加权后两腿异袜明确、脚趾从光滑团块变为多个独立趾垫，明显精进但**仍非每次都能精确数清五趾/完全自然解剖**。最终采用v4式加权标签锚点，不采用会过度放大脚底构图的长自然语言方案作默认。
+- 0.3.61的袜类语义、NSFW服装扩展、POV/角色/脚部特写保护保留；未新增模型/权重，未改采样参数或metadata。
+
 ## 0.3.61 主要更新
 
 - **修正“袜腿+裸足/裸露脚趾”的语义冲突**：Danbooru 定义 `barefoot` 是脚完全裸露；穿着袜子/过膝袜/连裤袜但不穿鞋应写 `no shoes`。0.3.60 遇到 `barefoot + white lace thighhighs` 时两个词都留在正向，且足部规则追加 `detailed toes / five toes`、现实系镜头保护追加 `bare feet`，导致白丝包腿但脚趾/脚掌裸露。0.3.61 在预览与最终提交前统一归一：有包脚袜类证据时把 `barefoot` 换为 `no shoes`，追加 `hosiery covering both feet and toes / stocking-covered feet / hosiery fabric fully enclosing the feet` 等包脚锚点，并把 `barefoot, bare feet, bare toes, exposed toes, toeless legwear` 放入负向；正常裸足单用、`toeless/footless/unworn` 明确露趾/未穿例外不改。
