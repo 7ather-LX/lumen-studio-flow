@@ -8,7 +8,7 @@
 - **本机持久备份**：新增`app/work-notes-store.cjs`，以图片文件名（不再依赖绝对路径）为key，以`lumen-work-notes@1`存到数据根目录`work-notes.json`；原子temp+rename写入并保留上一版`work-notes.backup.json`，主文件损坏可回退备份。主进程新增`flow:work-notes:load/save`、preload桥`workNotesLoad/workNotesSave`；笔记保存与星级评分同时写旧localStorage兼容缓存和新本机备份。
 - **无痛迁移与恢复**：`hydrateWorkNotes()`在新版首次启动读取磁盘，扫描旧`lumen-note:<absolute path>`/`lumen-rating:<absolute path>`迁移为basename key；旧localStorage不删除，磁盘已有较新内容不回退。之后即使Chromium localStorage清空，详情页仍能从磁盘显示笔记/评分；移机/改输出目录后同名图片也能对上。清空笔记只去掉note字段，仍保留评分；清空两者才从本盘索引删条目但保留历史备份。
 - **找得到旧笔记**：画廊新增`✎ 有笔记`筛选，跨“作品/隐藏作品”自动逐页扫描直到找到带笔记或已评分的图；普通画廊里对应缩略图右下角也显示金色`✎ 笔记`标识。保存成功toast提示已写入本机备份。详情仍只在本机处理，笔记内容不上传、不打印、不进入日志。
-- 新增`scripts/qa-work-notes.cjs` **6/6**：首次保存/备份、轮换备份、更新note保留rating、清空语义、坏主文件回退、非法名拒绝、并发保存不丢条目、旧localStorage绝对路径迁移、localStorage清空从盘恢复、磁盘较新不回退、IPC/桥/初始化/筛选徽标接线检查。原有全套QA保持，最终成品用复制profile在隔离数据目录实测迁移/恢复/笔记筛选，不写真实profile。
+- 新增`scripts/qa-work-notes.cjs` **6/6**：首次保存/备份、轮换备份、更新note保留rating、清空语义、坏主文件回退、非法名拒绝、并发保存不丢条目、旧localStorage绝对路径迁移、localStorage清空从盘恢复、磁盘较新不回退、IPC/桥/初始化/筛选徽标接线检查。原有全套QA保持；最终成品用复制profile在隔离数据目录实测迁移/恢复/12条笔记筛选，再正式安装0.3.65并把真实profile的11条笔记+1条评分原样备份落盘（11/11、1/1一致），未改旧缓存笔记内容、无测试进程残留。
 
 ## 0.3.64 主要更新
 

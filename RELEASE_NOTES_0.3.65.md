@@ -27,4 +27,9 @@
 
 - `scripts/qa-work-notes.cjs` **6/6通过**：磁盘保存字段/首次备份；轮换备份/未改rating保留/清空语义；坏主文件回退备份、非法文件名拒绝、三路并发不丢；旧绝对path笔记和评分迁移basename并写盘、原缓存保留；localStorage清空后磁盘恢复、磁盘较新不被旧缓存回退、basename错路径可匹配/无笔记不误徽标；IPC/preload/init/保存评分调用/筛选标识接线。
 - 成品隔离实测：用真实profile的**复制副本**启动0.3.65，确认11条笔记/1条评分可迁移到隔离数据根`work-notes.json`并生成备份，逐条比对note/rating全部一致；新增测试笔记能真实保存、入盘、清空，备份文件存在；点击`✎ 有笔记`自动翻页到`已扫描434/434`，显示**12张**（11条笔记所属作品+1条仅评分作品，包含隐藏项）且详情内容与磁盘一致；普通可见画廊首屏60张显示3个`✎ 笔记`徽标。随后**清空复制profile的全部localStorage**、重新加载0.3.65，`有笔记`仍恢复同样12张、隐藏笔记内容与清空前/磁盘完全一致，而localStorage笔记键为0——证明真正从磁盘恢复成功。真实用户profile/notes不被测试写入；正式profile的首次迁移在安装后的正式启动自动进行。
-- 全套旧QA保持：realism14/14、legwear12/12、character-overlay9/9、character-matching51/51、sanitize8/8、prompts10/10、fidelity28/28、people18/18、traits6/6；旧appearance4/5、flow20/24为历史基线。最终构建源/成品/安装状态见下。
+- 全套旧QA保持：realism14/14、legwear12/12、character-overlay9/9、character-matching51/51、sanitize8/8、prompts10/10、fidelity28/28、people18/18、traits6/6；旧appearance4/5、flow20/24为历史基线。
+
+### 最终发布与安装
+
+- 0.3.65 commit `2ebd3cd` / tag v0.3.65 / origin同步；[Release latest](https://github.com/7ather-LX/lumen-studio-flow/releases/tag/v0.3.65)。最终asar SHA256 `D488A912AEC3EFE3D280F937238BCC0C4D9B697023DFD3B837BE1610A9D3913B`，50,929,589B；Setup162,430,836B SHA`7DE7DAF…C3E42C0`，Portable137,673,326B SHA`E1AAB7D…F782F1`；成品逐字节等于源（含新store/preload/UI）。
+- 本机旧0.3.64已备份`installed-before-0.3.65-app.asar`；正式profile原Local Storage先备份到`notes-recovery-2026-12-23\backup-original-local-storage`。安装0.3.65并正式启动一次后，真实数据根已自动生成`C:\Users\25576\AppData\Roaming\Lumen Studio Flow\work-notes.json`与`work-notes.backup.json`：磁盘12条=11条笔记+1条评分，笔记各属11张作品，另有1张仅评分无笔记。逐条与迁移前localStorage对照**11/11笔记一致、1/1评分一致、0不符**，旧localStorage也仍为11+1未删。过程仅新增备份文件，不打印/修改任何笔记内容；安装版CDP smoke确认`v0.3.65/local first/28画风/有笔记筛选控件存在`。测试进程全部关闭。
