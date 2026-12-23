@@ -7,6 +7,7 @@ const os = require("node:os");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { createWorkNotesStore } = require("./work-notes-store.cjs");
 
 // 产品变体：legacy（默认）/ pro / lite，由构建时写入 package.json
 const LUMEN_VARIANT = (() => {
@@ -3273,6 +3274,16 @@ ipcMain.handle("flow:character:appearance:remove", (_event, payload) => {
   return { ok, count: Object.keys(data).length };
 });
 
+// ---------- 作品笔记 / 评分本机备份 ----------
+let workNotesStoreCache = null;
+function workNotesStore() {
+  const root = dataRoot();
+  if (!workNotesStoreCache || workNotesStoreCache.rootDir !== root) workNotesStoreCache = createWorkNotesStore(root);
+  return workNotesStoreCache;
+}
+ipcMain.handle("flow:work-notes:load", () => workNotesStore().load());
+ipcMain.handle("flow:work-notes:save", (_event, payload) => workNotesStore().save(payload));
+
 // ---------- 隐藏作品 ----------
 function hiddenWorksPath() {
   return path.join(dataRoot(), "hidden-works.json");
@@ -3673,7 +3684,7 @@ async function ensureThumb(filePath, name) {
 
 ipcMain.handle("flow:list-outputs", async (_event, payload) => {
   ensureDirs();
-  const mode = payload?.mode === "hidden" ? "hidden" : "visible";
+  const mode = payload?.mode === "hidden" ? "hidden" : (payload?.mode === "all" ? "all" : "visible");
   // 自愈：清掉指向已不存在文件的隐藏记录，避免“隐藏作品”里出现幽灵条目
   try {
     const hidden = readHiddenWorks();
@@ -3690,7 +3701,7 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
     .filter((name) => /\.(png|jpe?g|webp)$/i.test(name) && !name.startsWith("."));
   const withTime = [];
   for (const name of allNames) {
-    if (mode === "hidden" ? !hiddenSet.has(name) : hiddenSet.has(name)) continue;
+    if (mode === "hidden" ? !hiddenSet.has(name) : (mode === "visible" && hiddenSet.has(name))) continue;
     let mtime = 0;
     try { mtime = (await fsp.stat(path.join(outputDir(), name))).mtimeMs; } catch {}
     withTime.push({ name, mtime });

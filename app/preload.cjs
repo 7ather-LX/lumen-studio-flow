@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld("flow", {
   listOutputs: (payload) => ipcRenderer.invoke("flow:list-outputs", payload),
   hiddenList: () => ipcRenderer.invoke("flow:hidden:list"),
   hiddenSet: (payload) => ipcRenderer.invoke("flow:hidden:set", payload),
+  workNotesLoad: () => ipcRenderer.invoke("flow:work-notes:load"),
+  workNotesSave: (payload) => ipcRenderer.invoke("flow:work-notes:save", payload),
   upscale: (payload) => ipcRenderer.invoke("flow:upscale", payload),
   upscaleInfo: () => ipcRenderer.invoke("flow:upscale:info"),
   upscaleInstallModels: () => ipcRenderer.invoke("flow:upscale:install"),

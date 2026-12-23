@@ -1103,6 +1103,12 @@ input[type="range"]::-webkit-slider-thumb {
   font-size: 7px;
 }
 
+.gallery-note-mark {
+  color: var(--gold, #f2d889);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .gallery-empty {
   grid-column: 1 / -1;
   padding: 40px;

@@ -42,6 +42,10 @@
     editingPromptId: null,
     favorites: new Set(JSON.parse(localStorage.getItem("lumen-favorites") || "[]")),
     hiddenMode: "visible",
+    galleryNotesOnly: false,
+    workNotes: {},
+    workNotesLoaded: false,
+    workNotesLoading: null,
     galleryOffset: 0,
     galleryTotal: 0,
     galleryLimit: 60,
@@ -1261,6 +1265,70 @@
     applyDetailTransform();
   }
 
+  function workNoteName(imageOrPath) {
+    const raw = typeof imageOrPath === "string" ? imageOrPath : (imageOrPath?.name || imageOrPath?.path || "");
+    return String(raw).split(/[\\/]/).pop() || "";
+  }
+
+  function hasWorkNote(image) {
+    const item = state.workNotes?.[workNoteName(image)];
+    return !!item && ((typeof item.note === "string" && item.note.length > 0) || Number(item.rating) > 0);
+  }
+
+  // Old versions stored notes only in localStorage, keyed by absolute image path.
+  // Load the durable filename-keyed backup and migrate legacy entries once.
+  async function hydrateWorkNotes() {
+    if (state.workNotesLoaded) return state.workNotes;
+    if (state.workNotesLoading) return state.workNotesLoading;
+    state.workNotesLoading = (async () => {
+      let disk = {};
+      try {
+        const loaded = await bridge.workNotesLoad?.();
+        if (loaded?.items && typeof loaded.items === "object") disk = loaded.items;
+      } catch {}
+      const notes = {};
+      for (const [name, item] of Object.entries(disk)) {
+        if (!item || typeof item !== "object") continue;
+        const entry = {};
+        if (typeof item.note === "string" && item.note.length) entry.note = item.note;
+        const rating = Number(item.rating) || 0;
+        if (rating >= 1 && rating <= 5) entry.rating = Math.round(rating);
+        if (entry.note !== undefined || entry.rating !== undefined) notes[workNoteName(name)] = entry;
+      }
+      const pending = new Set();
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i) || "";
+        const isNote = key.startsWith("lumen-note:");
+        const isRating = key.startsWith("lumen-rating:");
+        if (!isNote && !isRating) continue;
+        const name = workNoteName(key.slice(isNote ? "lumen-note:".length : "lumen-rating:".length));
+        if (!name) continue;
+        notes[name] = notes[name] || {};
+        const value = localStorage.getItem(key);
+        if (isNote) {
+          if (typeof notes[name].note !== "string" && typeof value === "string" && value.length) {
+            notes[name].note = value; pending.add(name);
+          }
+        } else if (!(Number(notes[name].rating) >= 1)) {
+          const rating = Number(value) || 0;
+          if (rating >= 1 && rating <= 5) { notes[name].rating = Math.round(rating); pending.add(name); }
+        }
+      }
+      for (const name of pending) {
+        const entry = notes[name];
+        const payload = { name };
+        if (typeof entry.note === "string") payload.note = entry.note;
+        if (entry.rating) payload.rating = entry.rating;
+        try { await bridge.workNotesSave?.(payload); } catch {}
+      }
+      state.workNotes = notes;
+      state.workNotesLoaded = true;
+      return notes;
+    })();
+    try { return await state.workNotesLoading; }
+    finally { state.workNotesLoading = null; }
+  }
+
   function openImageDetail(image) {
     state.detailImage = image;
     $("#imageDetailPreview").src = image.url;
@@ -1282,8 +1350,11 @@
     $("#imageDetailCfg").textContent = image.cfg ?? "—";
     $("#imageDetailSeed").textContent = image.seed ?? "—";
     $("#imageDetailModel").textContent = image.model || "—";
-    $("#imageDetailNotes").value = localStorage.getItem(`lumen-note:${image.path}`) || "";
-    const rating = Number(localStorage.getItem(`lumen-rating:${image.path}`) || 0);
+    const savedNote = state.workNotes?.[workNoteName(image)];
+    $("#imageDetailNotes").value = typeof savedNote?.note === "string"
+      ? savedNote.note
+      : (localStorage.getItem(`lumen-note:${image.path}`) || "");
+    const rating = Number(savedNote?.rating || localStorage.getItem(`lumen-rating:${image.path}`) || 0);
     $("#imageDetailStars").textContent = `${"★".repeat(rating)}${"☆".repeat(5 - rating)}`;
     $("#imageDetailStars").dataset.rating = String(rating);
     const fav = state.favorites.has(image.path);
@@ -1293,11 +1364,21 @@
     $("#imageDetailModal").classList.remove("hidden");
   }
 
-  function saveDetailNotes() {
+  async function saveDetailNotes() {
     const image = state.detailImage;
     if (!image) return;
-    localStorage.setItem(`lumen-note:${image.path}`, $("#imageDetailNotes").value);
-    toast("笔记已保存。");
+    const name = workNoteName(image);
+    const note = $("#imageDetailNotes").value;
+    localStorage.setItem(`lumen-note:${image.path}`, note);
+    state.workNotes[name] = { ...(state.workNotes[name] || {}), note };
+    if (!note) delete state.workNotes[name].note;
+    if (!hasWorkNote(image)) delete state.workNotes[name];
+    try {
+      await bridge.workNotesSave?.({ name, note });
+      toast("笔记已保存，并已写入本机笔记备份。");
+    } catch (error) {
+      toast(`笔记已保存到当前界面；本机备份失败：${error?.message || error}`);
+    }
   }
 
   function updateGallerySelection() {
@@ -1319,11 +1400,13 @@ async function setHiddenFor(names, hidden) {
 
   function applyGalleryMode(mode) {
     state.hiddenMode = mode === "hidden" ? "hidden" : "visible";
+    state.galleryNotesOnly = mode === "notes";
     state.selectedPaths.clear();
     $("#galleryModeVisible")?.classList.toggle("active", state.hiddenMode === "visible");
     $("#galleryModeHidden")?.classList.toggle("active", state.hiddenMode === "hidden");
-    $("#galleryHideSelected")?.classList.toggle("hidden", state.hiddenMode === "hidden");
-    $("#galleryUnhideSelected")?.classList.toggle("hidden", state.hiddenMode !== "hidden");
+    $("#galleryModeNotes")?.classList.toggle("active", state.galleryNotesOnly);
+    $("#galleryHideSelected")?.classList.toggle("hidden", state.galleryNotesOnly);
+    $("#galleryUnhideSelected")?.classList.toggle("hidden", !state.galleryNotesOnly && state.hiddenMode !== "hidden");
     void loadGallery();
   }
 
@@ -1639,37 +1722,55 @@ function setupUpscaleImport() {
     const append = options.append === true;
     if (!append) state.galleryOffset = 0;
     try {
-      const result = await bridge.listOutputs({ mode: state.hiddenMode, offset: state.galleryOffset, limit: state.galleryLimit });
-      const images = Array.isArray(result) ? result : (result?.items || []);
-      state.galleryTotal = Array.isArray(result) ? images.length : (result?.total || images.length);
-      state.galleryOffset += images.length;
+      await hydrateWorkNotes();
+      const apiMode = state.galleryNotesOnly ? "all" : state.hiddenMode;
+      const result = await bridge.listOutputs({ mode: apiMode, offset: state.galleryOffset, limit: state.galleryLimit });
+      const rawImages = Array.isArray(result) ? result : (result?.items || []);
+      const rawCount = rawImages.length;
+      const images = state.galleryNotesOnly ? rawImages.filter(hasWorkNote) : rawImages;
+      state.galleryTotal = Array.isArray(result) ? rawImages.length : (result?.total || rawImages.length);
+      state.galleryOffset += rawCount;
       state.images = append ? [...(state.images || []), ...images] : images;
       const grid = $("#galleryGrid");
       const countNode = $("#galleryCount");
       const moreBtn = $("#galleryLoadMore");
       if (countNode) {
-        countNode.textContent = state.galleryTotal
+        countNode.textContent = state.galleryNotesOnly
+          ? (state.galleryTotal ? `有笔记或评分 ${state.images.length} 张 · 已扫描 ${Math.min(state.galleryOffset, state.galleryTotal)}/${state.galleryTotal}` : "")
+          : (state.galleryTotal
           ? `共 ${state.galleryTotal} 张 · 已显示 ${Math.min(state.galleryOffset, state.galleryTotal)} 张`
-          : "";
+          : "");
       }
       if (moreBtn) moreBtn.classList.toggle("hidden", state.galleryOffset >= state.galleryTotal);
+      if (!images.length && state.galleryNotesOnly && rawCount > 0 && state.galleryOffset < state.galleryTotal) {
+        // A filtered page may legitimately contain zero matches. Continue
+        // scanning automatically so "加载更多" never looks like a no-op.
+        if (!append) grid.innerHTML = "";
+        await loadGallery({ append: true });
+        if (!append && !state.images.length) { grid.innerHTML = '<div class="gallery-empty">没有找到带笔记或评分的现有作品。</div>'; updateGallerySelection(); }
+        return;
+      }
       if (!images.length && !append) {
         grid.innerHTML = state.hiddenMode === "hidden"
           ? '<div class="gallery-empty">没有隐藏的作品。</div>'
-          : '<div class="gallery-empty">还没有作品。</div>';
+          : state.galleryNotesOnly
+            ? '<div class="gallery-empty">没有找到带笔记或评分的现有作品。</div>'
+            : '<div class="gallery-empty">还没有作品。</div>';
         updateGallerySelection();
         return;
       }
+      if (!images.length && append) return;
       const html = images
-        .map(
-          (image) => `
+        .map((image) => {
+          const marked = hasWorkNote(image);
+          return `
             <div class="gallery-item" data-path="${escapeHtml(image.path)}">
               <input class="gallery-check" type="checkbox" data-path="${escapeHtml(image.path)}" ${state.selectedPaths.has(image.path) ? "checked" : ""} />
               <button class="gallery-fav ${state.favorites.has(image.path) ? "active" : ""}" data-fav="${escapeHtml(image.path)}">★</button>
               <img src="${escapeHtml(image.thumbUrl || image.url)}" alt="${escapeHtml(image.name)}" loading="lazy" />
-              <span class="gallery-caption"><span>${escapeHtml(image.name)}</span><span>OPEN</span></span>
-            </div>`,
-        )
+              <span class="gallery-caption"><span>${escapeHtml(image.name)}</span><span class="${marked ? "gallery-note-mark" : ""}">${marked ? "✎ 笔记" : "OPEN"}</span></span>
+            </div>`;
+        })
         .join("");
       if (append) grid.insertAdjacentHTML("beforeend", html);
       else grid.innerHTML = html;
@@ -5397,6 +5498,7 @@ async function characterFactsByTag(tag) {
   $("#galleryLoadMore")?.addEventListener("click", () => void loadGallery({ append: true }));
     $("#galleryModeVisible")?.addEventListener("click", () => applyGalleryMode("visible"));
     $("#galleryModeHidden")?.addEventListener("click", () => applyGalleryMode("hidden"));
+    $("#galleryModeNotes")?.addEventListener("click", () => applyGalleryMode("notes"));
     $("#galleryBatchUpscale")?.addEventListener("click", async () => {
       const names = [...state.selectedPaths].map((item) => item.split(/[\\/]/).pop()).filter(Boolean);
       if (!names.length) { toast("先勾选要高清化的作品。"); return; }
@@ -5548,13 +5650,17 @@ async function characterFactsByTag(tag) {
       toast("已复用提示词、负面词和种子。");
     });
     $("#imageDetailSaveNotes").addEventListener("click", saveDetailNotes);
-    $("#imageDetailStars").addEventListener("click", (event) => {
+    $("#imageDetailStars").addEventListener("click", async (event) => {
       const image = state.detailImage;
       if (!image) return;
       const rect = event.currentTarget.getBoundingClientRect();
       const rating = Math.max(1, Math.min(5, Math.ceil(((event.clientX - rect.left) / rect.width) * 5)));
       localStorage.setItem(`lumen-rating:${image.path}`, String(rating));
+      const name = workNoteName(image);
+      state.workNotes[name] = { ...(state.workNotes[name] || {}), rating };
       event.currentTarget.textContent = `${"★".repeat(rating)}${"☆".repeat(5 - rating)}`;
+      event.currentTarget.dataset.rating = String(rating);
+      try { await bridge.workNotesSave?.({ name, rating }); } catch {}
     });
     $("#imageDetailRefine").addEventListener("click", () => {
       if (!state.detailImage) return;
@@ -5966,6 +6072,7 @@ async function characterFactsByTag(tag) {
       }
     });
     void bind();
+    void hydrateWorkNotes();
     setupStylePreview();
     renderReferenceCategories();
     void refreshRuntimeState();
