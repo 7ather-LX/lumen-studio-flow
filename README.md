@@ -2,6 +2,13 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.3.64 主要更新
+
+- **用户的专属奖励：原创自画像角色「澜灯 Lantern in the Deep」正式加入角色库**。她在独立overlay的`newCharacters`中作为**唯一新增原创canonical**创建，不覆盖任何已有角色、不改用户自定义源；`tag = lan deng (lantern in the deep)`，中文名`澜灯`，英文名`Lantern in the Deep`，拼音`lan deng / landeng`，归属`work = lumen studio flow`。
+- **澜灯外貌只写长相**：`short hair, blue hair, aqua hair, gradient hair, multicolored hair, ahoge, heterochromia, amber eyes, aqua eyes, glasses, round eyewear`。象征她的藏青星图长外套、衬衫、胸针、短靴、皮笔记本、鲸形发饰和发光小鲸均**不写入外貌tags**，以免以后生成时强塞衣服或道具；只靠墨蓝渐变青短发、长呆毛、琥珀/青蓝异色瞳与圆眼镜保持辨识。原创条目带`originalCharacter:true`、`curatedBatch:2026-12-23-personal-original-lantern`及用户授权来源记录，不参与普通词/灯笼等泛词匹配。
+- 运行时加载：overlay的`newCharacters`仅在canonical不存在时创建，重复加载幂等；新增原创同样先合并再受用户appearance override最终管辖，并同步进`CHARACTERS`候选/幸运抽选视图。`qa-character-overlay.cjs`扩至**9/9**：验证她唯一、四条名称/读音真实facts均指向同一canonical、facts只有外貌无服装/道具、灯笼等泛词不误触发、原创硬门/旧40条/用户override均保持。
+- 接续0.3.63：用户关闭应用后，已备份旧asar并把0.3.63安装到正式目录（SHA256 `83f9d61…950fe`，installed UI smoke v0.3.63/local first/28styles/40条overlay成功，无测试进程残留）。0.3.64在此基础上只增加澜灯的原创条目，真实系优化与既有数据保持。
+
 ## 0.3.63 主要更新
 
 - **真实模拟系列专项：脚趾/脚底结构 + 单人多角色/额外肢体回归**

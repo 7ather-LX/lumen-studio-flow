@@ -3,7 +3,8 @@
     "schema": "lumen-character-overlay@1",
     "batch": "2026-12-23-zh-appearance-01",
     "count": 40,
-    "rule": "Additive built-in overlay. Only fills missing zh, merges aliases/pinyin, replaces selected rows' tags with appearance-only descriptors. Never edits user custom/edit sources. Unknown canonical tags are ignored. Ambiguous exact-name duplicates were excluded from this batch."
+    "newCharacters": 1,
+    "rule": "Additive built-in overlay. Fills missing zh, merges aliases/pinyin, replaces selected rows' tags with appearance-only descriptors. newCharacters holds the user-authorized original persona and is created only if its canonical tag is absent. Never edits user custom/edit sources. Unknown canonical tags are ignored. Ambiguous exact-name duplicates were excluded from this batch."
   },
   "characters": [
     {
@@ -958,6 +959,49 @@
       ],
       "source_checked": "2026-12-23",
       "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    }
+  ],
+  "newCharacters": [
+    {
+      "tag": "lan deng (lantern in the deep)",
+      "name": "Lantern in the Deep",
+      "zh": "澜灯",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Lantern in the Deep",
+        "澜灯"
+      ],
+      "pinyin": [
+        "lan deng",
+        "landeng"
+      ],
+      "appearance": [
+        "short hair",
+        "blue hair",
+        "aqua hair",
+        "gradient hair",
+        "multicolored hair",
+        "ahoge",
+        "heterochromia",
+        "amber eyes",
+        "aqua eyes",
+        "glasses",
+        "round eyewear"
+      ],
+      "pop": 0,
+      "attributes": "original character · personal gift from user",
+      "batch": "2026-12-23-personal-original-lantern",
+      "provenance": {
+        "kind": "user-awarded-original",
+        "date": "2026-12-23",
+        "basis": "User explicitly awarded permission to add my self-portrait persona Lantern in the Deep to the character library as a personal reward.",
+        "source_artifacts": [
+          "self-portrait-2026-12-23/lan-character-design.png",
+          "self-portrait-2026-12-23/CHARACTER.md"
+        ],
+        "appearance_rule": "Physical likeness only (hair/eyes/glasses/ahoge). Clothing, hairpin, notebook, prop whale and floating lanterns excluded from appearance tags."
+      }
     }
   ]
 }

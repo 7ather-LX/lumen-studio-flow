@@ -2628,6 +2628,7 @@ masterpiece, best quality, score_7, safe, ultra detailed, very aesthetic, 1girl,
   // enriched; unknown tags are ignored. User appearance overrides apply later.
   function mergeCuratedCharacterOverlay(rows, overlay) {
     const entries = Array.isArray(overlay?.characters) ? overlay.characters : [];
+    const newEntries = Array.isArray(overlay?.newCharacters) ? overlay.newCharacters : [];
     const byTag = new Map();
     for (const row of rows || []) {
       if (!row || !row.tag) continue;
@@ -2645,6 +2646,33 @@ masterpiece, best quality, score_7, safe, ultra detailed, very aesthetic, 1girl,
       return out;
     };
     let changed = 0;
+    // User-authorized original characters are created only when the canonical
+    // tag does not exist; they are new leaves, never replacements for built-ins.
+    for (const entry of newEntries) {
+      if (!entry || !entry.tag || !String(entry.zh || "").trim() || !Array.isArray(entry.appearance)) continue;
+      const key = normalizeCharKey(entry.tag);
+      if (byTag.has(key)) continue;
+      const row = {
+        tag: String(entry.tag).trim(),
+        name: String(entry.name || entry.tag).trim(),
+        zh: String(entry.zh).trim(),
+        work: String(entry.work || "").trim(),
+        work_zh: String(entry.work_zh || "").trim(),
+        aliases: [],
+        pinyin: [],
+        tags: entry.appearance.map((tag) => String(tag || "").trim()).filter(Boolean),
+        tags_source: "curated-appearance-overlay",
+        curatedBatch: String(entry.batch || overlay?._meta?.batch || ""),
+        pop: Number(entry.pop) || 0,
+        attributes: String(entry.attributes || "original"),
+        originalCharacter: true,
+      };
+      row.aliases = addUnique(row.aliases, [row.zh, ...(entry.aliases || [])]);
+      row.pinyin = addUnique(row.pinyin, entry.pinyin || []);
+      rows.push(row);
+      byTag.set(key, row);
+      changed += 1;
+    }
     for (const entry of entries) {
       if (!entry || !entry.tag) continue;
       const row = byTag.get(normalizeCharKey(entry.tag));

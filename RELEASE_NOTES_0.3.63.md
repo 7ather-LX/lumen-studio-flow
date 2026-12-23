@@ -81,4 +81,4 @@
 ## 发布检查
 
 - 最终 asar SHA256 `83f9d61c76c43d35802e8723bd7dc1f7c28540044b926437846a0d66290950fe`，50,916,793B；已验证 main.cjs/app.js/characters*.json/overlay 与源码逐字节一致，包含新函数/overlay/CFG6。
-- 本机安装版更新为0.3.63并重启只读smoke；实际0.3.63隔离实例只在自己的工作目录生成，没有写正式outputs/config。测试进程结束，未动用户正在运行的实例。
+- **本机安装状态**：发布/测试时用户的正式 Lumen Studio Flow 实例（PID18200，20:26启动）仍在运行0.3.62，独占锁定已安装`app.asar`，因此没有强关或热替换正在使用的程序；本机`Program Files`下正式安装版仍是0.3.62。0.3.63成品已在独立目录、独立profile验证，并已上传GitHub Release（Setup约162MB、Portable约138MB），可运行Setup或关闭旧实例后再更新。所有我们自己的测试进程已结束；实际0.3.63隔离实例只在自己的工作目录生成，没有写正式outputs/config。
