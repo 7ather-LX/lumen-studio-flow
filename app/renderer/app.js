@@ -82,7 +82,7 @@
     "target-25d": { unet: "anima-base-v1.0.safetensors" },
   };
 
-  const STYLE_AUTO_PARAMS = {"anima-base":{"steps":30,"cfg":4.5,"denoise":0.5},"follow-prompt":{"steps":30,"cfg":3.5,"denoise":0.5},"anime-cel":{"steps":28,"cfg":5,"denoise":0.5},"2.5d-thick":{"steps":32,"cfg":4.5,"denoise":0.88},"2.5d-thick-soft":{"steps":30,"cfg":4.5,"denoise":0.78},"fine-texture":{"steps":30,"cfg":4.5,"denoise":0.45},"real-simulation":{"steps":30,"cfg":4.5,"denoise":0.85},"ultrareal":{"steps":30,"cfg":4.5,"denoise":0.5},"semi-real-simulation":{"steps":30,"cfg":4.5,"denoise":0.5},"painterly":{"steps":30,"cfg":4.5,"denoise":0.5},"gal-3d":{"steps":30,"cfg":5,"denoise":0.5},"ririko-cel":{"steps":28,"cfg":5,"denoise":0.45},"mushroom-moe":{"steps":28,"cfg":4.5,"denoise":0.45},"bilibili-cel":{"steps":28,"cfg":5,"denoise":0.45},"bilibili-25d":{"steps":30,"cfg":4.5,"denoise":0.5},"bilibili-moe":{"steps":28,"cfg":4.5,"denoise":0.45},"25d-lora":{"steps":30,"cfg":4.5,"denoise":0.5},"target-25d":{"steps":30,"cfg":4.5,"denoise":0.55},"manga-bw":{"steps":28,"cfg":5,"denoise":0.4},"ink-wash":{"steps":30,"cfg":5,"denoise":0.45},"retro":{"steps":30,"cfg":5,"denoise":0.5},"pastel":{"steps":30,"cfg":4.5,"denoise":0.45},"lineart":{"steps":28,"cfg":4.5,"denoise":0.35},"ukiyo-e":{"steps":30,"cfg":5,"denoise":0.45},"chibi":{"steps":28,"cfg":5,"denoise":0.45},"cinematic":{"steps":32,"cfg":5,"denoise":0.5},"illustration":{"steps":30,"cfg":4.5,"denoise":0.45},"cyberpunk":{"steps":32,"cfg":5,"denoise":0.55}};
+  const STYLE_AUTO_PARAMS = {"anima-base":{"steps":30,"cfg":4.5,"denoise":0.5},"follow-prompt":{"steps":30,"cfg":3.5,"denoise":0.5},"anime-cel":{"steps":28,"cfg":5,"denoise":0.5},"2.5d-thick":{"steps":32,"cfg":4.5,"denoise":0.88},"2.5d-thick-soft":{"steps":30,"cfg":4.5,"denoise":0.78},"fine-texture":{"steps":30,"cfg":4.5,"denoise":0.45},"real-simulation":{"steps":30,"cfg":6,"denoise":0.85},"ultrareal":{"steps":30,"cfg":6,"denoise":0.5},"semi-real-simulation":{"steps":30,"cfg":6,"denoise":0.5},"painterly":{"steps":30,"cfg":4.5,"denoise":0.5},"gal-3d":{"steps":30,"cfg":5,"denoise":0.5},"ririko-cel":{"steps":28,"cfg":5,"denoise":0.45},"mushroom-moe":{"steps":28,"cfg":4.5,"denoise":0.45},"bilibili-cel":{"steps":28,"cfg":5,"denoise":0.45},"bilibili-25d":{"steps":30,"cfg":4.5,"denoise":0.5},"bilibili-moe":{"steps":28,"cfg":4.5,"denoise":0.45},"25d-lora":{"steps":30,"cfg":4.5,"denoise":0.5},"target-25d":{"steps":30,"cfg":4.5,"denoise":0.55},"manga-bw":{"steps":28,"cfg":5,"denoise":0.4},"ink-wash":{"steps":30,"cfg":5,"denoise":0.45},"retro":{"steps":30,"cfg":5,"denoise":0.5},"pastel":{"steps":30,"cfg":4.5,"denoise":0.45},"lineart":{"steps":28,"cfg":4.5,"denoise":0.35},"ukiyo-e":{"steps":30,"cfg":5,"denoise":0.45},"chibi":{"steps":28,"cfg":5,"denoise":0.45},"cinematic":{"steps":32,"cfg":5,"denoise":0.5},"illustration":{"steps":30,"cfg":4.5,"denoise":0.45},"cyberpunk":{"steps":32,"cfg":5,"denoise":0.55}};
 
   const STYLES = {
     "semi-real-simulation": {
@@ -697,7 +697,7 @@
     "\\b(?:" + [
       "low[- ]angle", "high[- ]angle", "eye[- ]level", "bird'?s[- ]eye", "worm'?s[- ]eye",
       "dutch", "tilt(?:ed)?", "fisheye", "wide[- ]angle", "telephoto", "macro", "close[- ]?up",
-      "full[- ]?body", "upper[- ]?body", "from below", "from above", "from behind",
+      "full[- ]?body", "upper[- ]?body", "one (?:adult )?(?:woman|girl|man|boy|person)", "single (?:adult )?(?:woman|girl|man|boy|person)", "alone", "from below", "from above", "from behind",
       "looking up", "looking down", "from the side", "side view", "front view", "back view", "profile",
       "perspective", "lens", "foreshorten\\w*", "depth of field", "deep focus", "sharp focus", "focus",
       "pose", "posing", "kneel\\w*", "crouch\\w*", "squat\\w*", "handstand", "bridge", "bending", "leaning", "twist\\w*",
@@ -2623,6 +2623,46 @@ masterpiece, best quality, score_7, safe, ultra detailed, very aesthetic, 1girl,
 - 角色事实与用户明确要求仍优先。
 `;
 
+  // Curated additions live in a separate overlay so built-in source data and
+  // protected user edits stay untouched. Only existing canonical rows are
+  // enriched; unknown tags are ignored. User appearance overrides apply later.
+  function mergeCuratedCharacterOverlay(rows, overlay) {
+    const entries = Array.isArray(overlay?.characters) ? overlay.characters : [];
+    const byTag = new Map();
+    for (const row of rows || []) {
+      if (!row || !row.tag) continue;
+      byTag.set(normalizeCharKey(row.tag), row);
+    }
+    const addUnique = (oldList, additions) => {
+      const out = Array.isArray(oldList) ? oldList.slice() : [];
+      const seen = new Set(out.map((v) => String(v).toLowerCase()));
+      for (const raw of additions || []) {
+        const value = String(raw || "").trim();
+        if (!value || seen.has(value.toLowerCase())) continue;
+        seen.add(value.toLowerCase());
+        out.push(value);
+      }
+      return out;
+    };
+    let changed = 0;
+    for (const entry of entries) {
+      if (!entry || !entry.tag) continue;
+      const row = byTag.get(normalizeCharKey(entry.tag));
+      if (!row) continue;
+      if (entry.zh && !String(row.zh || "").trim()) row.zh = String(entry.zh).trim();
+      if (entry.work_zh && !String(row.work_zh || "").trim()) row.work_zh = String(entry.work_zh).trim();
+      row.aliases = addUnique(row.aliases, [row.zh, ...(entry.aliases || [])]);
+      row.pinyin = addUnique(row.pinyin, entry.pinyin || []);
+      if (Array.isArray(entry.appearance) && entry.appearance.length) {
+        row.tags = entry.appearance.map((tag) => String(tag || "").trim()).filter(Boolean);
+        row.tags_source = "curated-appearance-overlay";
+      }
+      row.curatedBatch = String(overlay?._meta?.batch || "");
+      changed += 1;
+    }
+    return { rows: rows || [], changed };
+  }
+
   async function loadCharacterCatalog() {
     if (state.characterCatalog) return state.characterCatalog;
     const read = async (file) => {
@@ -2630,9 +2670,7 @@ masterpiece, best quality, score_7, safe, ultra detailed, very aesthetic, 1girl,
         const response = await fetch(file);
         const data = await response.json();
         const rows = Array.isArray(data?.characters) ? data.characters : (Array.isArray(data) ? data : []);
-          const overrides = await loadAppearances();
-    applyAppearanceOverrides(rows, overrides);
-    return rows;
+        return rows;
       } catch {
         return [];
       }
@@ -2657,6 +2695,17 @@ masterpiece, best quality, score_7, safe, ultra detailed, very aesthetic, 1girl,
         ...(legacy.aliases || []),
         legacy.canonical,
       ].filter(Boolean).map(String)));
+    }
+    try {
+      const response = await fetch("./characters-curated-zh.json");
+      if (response.ok) mergeCuratedCharacterOverlay(taggedRows, await response.json());
+    } catch {}
+    const overrides = await loadAppearances();
+    applyAppearanceOverrides(taggedRows, overrides);
+    // Some idea/candidate helpers read the legacy CHARACTERS array. Keep that
+    // view synchronized with the same merged catalog the facts matcher uses.
+    if (Array.isArray(CHARACTERS)) {
+      CHARACTERS.splice(0, CHARACTERS.length, ...taggedRows);
     }
     state.characterCatalog = taggedRows;
     return state.characterCatalog;
@@ -2866,7 +2915,10 @@ async function characterFactsByTag(tag) {
       for (const part of zhParts) if (findStrongNameMention(haystack, part)) hit = Math.max(hit, part.length * 3);
       for (const name of names) {
         // 单字母 / 两字母的名字（d、w、ya）几乎全是噪声，必须整段精确才算
-        if (name.length < 3 && name !== exact) continue;
+        // Curated short Chinese aliases (e.g. 智乃 / 绘里 / 真姬) are collision-audited
+        // and still require strong word-edge context in containsName.
+        const curatedShortCjk = !!row.curatedBatch && name.length >= 2 && /[\u3400-\u9fff]/.test(name);
+        if (name.length < 3 && name !== exact && !curatedShortCjk) continue;
         if (containsName(haystack, name)) hit = Math.max(hit, Math.min(name.length, 24) * 3);
       }
       // 作品命中加权：明确说了「碧蓝航线」时，优先碧蓝航线版本而不是舰C同名角色

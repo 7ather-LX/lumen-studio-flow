@@ -1,0 +1,963 @@
+{
+  "_meta": {
+    "schema": "lumen-character-overlay@1",
+    "batch": "2026-12-23-zh-appearance-01",
+    "count": 40,
+    "rule": "Additive built-in overlay. Only fills missing zh, merges aliases/pinyin, replaces selected rows' tags with appearance-only descriptors. Never edits user custom/edit sources. Unknown canonical tags are ignored. Ambiguous exact-name duplicates were excluded from this batch."
+  },
+  "characters": [
+    {
+      "tag": "may (pokemon)",
+      "zh": "小遥",
+      "aliases": [
+        "小遥"
+      ],
+      "pinyin": [
+        "xiao yao",
+        "xiaoyao"
+      ],
+      "appearance": [
+        "brown hair",
+        "blue eyes"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/小遥"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "bakugou katsuki",
+      "zh": "爆豪胜己",
+      "aliases": [
+        "爆豪胜己",
+        "爆豪"
+      ],
+      "pinyin": [
+        "bao hao sheng ji",
+        "baohaoshengji",
+        "bao hao",
+        "baohao"
+      ],
+      "appearance": [
+        "spiked hair",
+        "short hair",
+        "blonde hair",
+        "freckles",
+        "red eyes"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/爆豪胜己"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "venti (genshin impact)",
+      "zh": "温迪",
+      "aliases": [
+        "温迪",
+        "巴巴托斯"
+      ],
+      "pinyin": [
+        "wen di",
+        "wendi",
+        "ba ba tuo si",
+        "babatuosi"
+      ],
+      "appearance": [
+        "braid",
+        "twin braids",
+        "multicolored hair",
+        "gradient hair",
+        "black hair",
+        "blue hair",
+        "hair between eyes"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/温迪"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "hirasawa yui",
+      "zh": "平泽唯",
+      "aliases": [
+        "平泽唯"
+      ],
+      "pinyin": [
+        "ping ze wei",
+        "pingzewei"
+      ],
+      "appearance": [
+        "brown eyes",
+        "brown hair",
+        "short hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/平泽唯"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "saihara shuichi",
+      "zh": "最原终一",
+      "aliases": [
+        "最原终一",
+        "最原"
+      ],
+      "pinyin": [
+        "zui yuan zhong yi",
+        "zuiyuanzhongyi",
+        "zui yuan",
+        "zuiyuan"
+      ],
+      "appearance": [
+        "ahoge",
+        "black hair",
+        "short hair",
+        "hair between eyes",
+        "purple eyes"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/最原终一"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "tojo nozomi",
+      "zh": "东条希",
+      "aliases": [
+        "东条希"
+      ],
+      "pinyin": [
+        "dong tiao xi",
+        "dongtiaoxi"
+      ],
+      "appearance": [
+        "purple hair",
+        "long hair",
+        "low twintails",
+        "green eyes"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/东条希"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "takamachi nanoha",
+      "zh": "高町奈叶",
+      "aliases": [
+        "高町奈叶",
+        "奈叶"
+      ],
+      "pinyin": [
+        "gao ting nai ye",
+        "gaotingnaiye",
+        "nai ye",
+        "naiye"
+      ],
+      "appearance": [
+        "blue eyes",
+        "brown hair",
+        "long hair",
+        "twintails"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/高町奈叶"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "toramaru shou",
+      "zh": "寅丸星",
+      "aliases": [
+        "寅丸星"
+      ],
+      "pinyin": [
+        "yin wan xing",
+        "yinwanxing"
+      ],
+      "appearance": [
+        "yellow eyes",
+        "blonde hair",
+        "short hair",
+        "two-tone hair",
+        "black hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/寅丸星"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "matoi ryuuko",
+      "zh": "缠流子",
+      "aliases": [
+        "缠流子"
+      ],
+      "pinyin": [
+        "chan liu zi",
+        "chanliuzi"
+      ],
+      "appearance": [
+        "blue eyes",
+        "black hair",
+        "short hair",
+        "red hair",
+        "two-tone hair",
+        "streaked hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/缠流子"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "serval (kemono friends)",
+      "zh": "薮猫",
+      "aliases": [
+        "薮猫",
+        "非洲山猫"
+      ],
+      "pinyin": [
+        "sou mao",
+        "soumao",
+        "fei zhou shan mao",
+        "feizhoushanmao"
+      ],
+      "appearance": [
+        "animal ears",
+        "extra ears",
+        "tail",
+        "yellow eyes",
+        "hair between eyes",
+        "short hair",
+        "blonde hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/兽娘动物园:薮猫"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "himekaidou hatate",
+      "zh": "姬海棠果",
+      "aliases": [
+        "姬海棠果",
+        "姬海棠"
+      ],
+      "pinyin": [
+        "ji hai tang guo",
+        "jihaitangguo",
+        "ji hai tang",
+        "jihaitang"
+      ],
+      "appearance": [
+        "pointy ears",
+        "purple eyes",
+        "brown hair",
+        "long hair",
+        "twintails"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/姬海棠果"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "nishikino maki",
+      "zh": "西木野真姬",
+      "aliases": [
+        "西木野真姬",
+        "真姬"
+      ],
+      "pinyin": [
+        "xi mu ye zhen ji",
+        "ximuyezhenji",
+        "zhen ji",
+        "zhenji"
+      ],
+      "appearance": [
+        "purple eyes",
+        "red hair",
+        "medium hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/西木野真姬"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "amatsukaze (kancolle)",
+      "zh": "天津风",
+      "aliases": [
+        "天津风"
+      ],
+      "pinyin": [
+        "tian jin feng",
+        "tianjinfeng"
+      ],
+      "appearance": [
+        "brown eyes",
+        "long hair",
+        "white hair",
+        "two side up"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/舰队Collection:天津风"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "yuzuki yukari",
+      "zh": "结月缘",
+      "aliases": [
+        "结月缘",
+        "结月"
+      ],
+      "pinyin": [
+        "jie yue yuan",
+        "jieyueyuan",
+        "jie yue",
+        "jieyue"
+      ],
+      "appearance": [
+        "purple eyes",
+        "purple hair",
+        "long hair",
+        "sidelocks",
+        "short hair with long locks"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/结月缘"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "murakumo (kancolle)",
+      "zh": "丛云",
+      "aliases": [
+        "丛云"
+      ],
+      "pinyin": [
+        "cong yun",
+        "congyun"
+      ],
+      "appearance": [
+        "orange eyes",
+        "long hair",
+        "grey hair",
+        "sidelocks",
+        "blunt bangs"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/丛云"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "ooyodo (kancolle)",
+      "zh": "大淀",
+      "aliases": [
+        "大淀"
+      ],
+      "pinyin": [
+        "da dian",
+        "dadian"
+      ],
+      "appearance": [
+        "blue eyes",
+        "glasses",
+        "under-rim eyewear",
+        "long hair",
+        "black hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/舰队Collection:大淀"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "tainaka ritsu",
+      "zh": "田井中律",
+      "aliases": [
+        "田井中律"
+      ],
+      "pinyin": [
+        "tian jing zhong lv",
+        "tianjingzhonglv"
+      ],
+      "appearance": [
+        "brown eyes",
+        "brown hair",
+        "short hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/田井中律"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "kaku seiga",
+      "zh": "霍青娥",
+      "aliases": [
+        "霍青娥",
+        "青娥"
+      ],
+      "pinyin": [
+        "huo qing e",
+        "huoqinge",
+        "qing e",
+        "qinge"
+      ],
+      "appearance": [
+        "blue eyes",
+        "blue hair",
+        "short hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/霍青娥"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "kafuu chino",
+      "zh": "香风智乃",
+      "aliases": [
+        "香风智乃",
+        "智乃"
+      ],
+      "pinyin": [
+        "xiang feng zhi nai",
+        "xiangfengzhinai",
+        "zhi nai",
+        "zhinai"
+      ],
+      "appearance": [
+        "blue eyes",
+        "blue hair",
+        "long hair",
+        "very long hair",
+        "hair between eyes"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/香风智乃"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "sonoda umi",
+      "zh": "园田海未",
+      "aliases": [
+        "园田海未",
+        "海未"
+      ],
+      "pinyin": [
+        "yuan tian hai wei",
+        "yuantianhaiwei",
+        "hai wei",
+        "haiwei"
+      ],
+      "appearance": [
+        "yellow eyes",
+        "long hair",
+        "blue hair",
+        "hair between eyes"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/园田海未"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "shibuya rin",
+      "zh": "涩谷凛",
+      "aliases": [
+        "涩谷凛"
+      ],
+      "pinyin": [
+        "se gu lin",
+        "segulin"
+      ],
+      "appearance": [
+        "green eyes",
+        "long hair",
+        "brown hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/涩谷凛"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "murasa minamitsu",
+      "zh": "村纱水蜜",
+      "aliases": [
+        "村纱水蜜"
+      ],
+      "pinyin": [
+        "cun sha shui mi",
+        "cunshashuimi"
+      ],
+      "appearance": [
+        "green eyes",
+        "short hair",
+        "black hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/村纱水蜜"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "kinomoto sakura",
+      "zh": "木之本樱",
+      "aliases": [
+        "木之本樱"
+      ],
+      "pinyin": [
+        "mu zhi ben ying",
+        "muzhibenying"
+      ],
+      "appearance": [
+        "green eyes",
+        "brown hair",
+        "short hair",
+        "antenna hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/木之本樱"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "yazawa nico",
+      "zh": "矢泽妮可",
+      "aliases": [
+        "矢泽妮可"
+      ],
+      "pinyin": [
+        "shi ze ni ke",
+        "shizenike"
+      ],
+      "appearance": [
+        "red eyes",
+        "black hair",
+        "long hair",
+        "twintails"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/矢泽妮可"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "northern ocean princess",
+      "zh": "北方栖姬",
+      "aliases": [
+        "北方栖姬"
+      ],
+      "pinyin": [
+        "bei fang qi ji",
+        "beifangqiji"
+      ],
+      "appearance": [
+        "pale skin",
+        "white hair",
+        "long hair",
+        "red eyes",
+        "horns",
+        "ahoge"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/舰队Collection:北方栖姬"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "ayase eli",
+      "zh": "绚濑绘里",
+      "aliases": [
+        "绚濑绘里",
+        "绘里"
+      ],
+      "pinyin": [
+        "xuan lai hui li",
+        "xuanlaihuili",
+        "hui li",
+        "huili"
+      ],
+      "appearance": [
+        "blue eyes",
+        "blonde hair",
+        "long hair",
+        "ponytail"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/绚濑绘里"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "hata no kokoro",
+      "zh": "秦心",
+      "aliases": [
+        "秦心"
+      ],
+      "pinyin": [
+        "qin xin",
+        "qinxin"
+      ],
+      "appearance": [
+        "pink eyes",
+        "pink hair",
+        "very long hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/秦心"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "nagae iku",
+      "zh": "永江衣玖",
+      "aliases": [
+        "永江衣玖",
+        "衣玖"
+      ],
+      "pinyin": [
+        "yong jiang yi jiu",
+        "yongjiangyijiu",
+        "yi jiu",
+        "yijiu"
+      ],
+      "appearance": [
+        "red eyes",
+        "short hair",
+        "blue hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/永江衣玖"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "ibaraki kasen",
+      "zh": "茨木华扇",
+      "aliases": [
+        "茨木华扇",
+        "华扇"
+      ],
+      "pinyin": [
+        "ci mu hua shan",
+        "cimuhuashan",
+        "hua shan",
+        "huashan"
+      ],
+      "appearance": [
+        "red eyes",
+        "pink hair",
+        "short hair",
+        "double bun"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/茨木华扇"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "shuten douji (fate)",
+      "zh": "酒吞童子",
+      "aliases": [
+        "酒吞童子",
+        "酒吞"
+      ],
+      "pinyin": [
+        "jiu tun tong zi",
+        "jiutuntongzi",
+        "jiu tun",
+        "jiutun"
+      ],
+      "appearance": [
+        "oni",
+        "skin-covered horns",
+        "fangs",
+        "purple eyes",
+        "short eyebrows",
+        "short hair",
+        "purple hair",
+        "bob cut"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/酒吞童子"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "watson amelia",
+      "zh": "华生·阿米莉亚",
+      "aliases": [
+        "华生·阿米莉亚",
+        "华生·艾米莉亚",
+        "阿梅"
+      ],
+      "pinyin": [
+        "hua sheng · a mi li ya",
+        "huasheng·amiliya",
+        "hua sheng · ai mi li ya",
+        "huasheng·aimiliya",
+        "a mei",
+        "amei"
+      ],
+      "appearance": [
+        "blue eyes",
+        "blonde hair",
+        "short hair",
+        "bob cut"
+      ],
+      "sources": [
+        "https://zh.wikipedia.org/wiki/%E8%8F%AF%E7%94%9F%C2%B7%E8%89%BE%E7%B1%B3%E8%8E%89%E4%BA%9E"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "hoshii miki",
+      "zh": "星井美希",
+      "aliases": [
+        "星井美希"
+      ],
+      "pinyin": [
+        "xing jing mei xi",
+        "xingjingmeixi"
+      ],
+      "appearance": [
+        "green eyes",
+        "blonde hair",
+        "long hair",
+        "ahoge"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/星井美希"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "hiiragi kagami",
+      "zh": "柊镜",
+      "aliases": [
+        "柊镜"
+      ],
+      "pinyin": [
+        "zhong jing",
+        "zhongjing"
+      ],
+      "appearance": [
+        "blue eyes",
+        "long hair",
+        "purple hair",
+        "twintails"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/柊镜"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "kijin seija",
+      "zh": "鬼人正邪",
+      "aliases": [
+        "鬼人正邪"
+      ],
+      "pinyin": [
+        "gui ren zheng xie",
+        "guirenzhengxie"
+      ],
+      "appearance": [
+        "small horns",
+        "grey horns",
+        "red eyes",
+        "streaked hair",
+        "black hair",
+        "red hair",
+        "white hair",
+        "short hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/鬼人正邪"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "mordred (fate)",
+      "zh": "莫德雷德",
+      "aliases": [
+        "莫德雷德"
+      ],
+      "pinyin": [
+        "mo de lei de",
+        "modeleide"
+      ],
+      "appearance": [
+        "green eyes",
+        "blonde hair",
+        "long hair",
+        "ponytail",
+        "sidelocks",
+        "parted bangs",
+        "french braid"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/莫德雷德"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "watanabe you",
+      "zh": "渡边曜",
+      "aliases": [
+        "渡边曜"
+      ],
+      "pinyin": [
+        "du bian yao",
+        "dubianyao"
+      ],
+      "appearance": [
+        "blue eyes",
+        "short hair",
+        "brown hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/渡边曜"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "nishizumi maho",
+      "zh": "西住真穗",
+      "aliases": [
+        "西住真穗"
+      ],
+      "pinyin": [
+        "xi zhu zhen sui",
+        "xizhuzhensui"
+      ],
+      "appearance": [
+        "brown eyes",
+        "short hair",
+        "brown hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/西住真穗"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "kotobuki tsumugi",
+      "zh": "琴吹紬",
+      "aliases": [
+        "琴吹紬"
+      ],
+      "pinyin": [
+        "qin chui chou",
+        "qinchuichou"
+      ],
+      "appearance": [
+        "blue eyes",
+        "thick eyebrows",
+        "blonde hair",
+        "long hair"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/琴吹紬"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "izumi konata",
+      "zh": "泉此方",
+      "aliases": [
+        "泉此方",
+        "此方"
+      ],
+      "pinyin": [
+        "quan ci fang",
+        "quancifang",
+        "ci fang",
+        "cifang"
+      ],
+      "appearance": [
+        "green eyes",
+        "mole under eye",
+        "blue hair",
+        "long hair",
+        "very long hair",
+        "ahoge"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/泉此方"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    },
+    {
+      "tag": "minami kotori",
+      "zh": "南小鸟",
+      "aliases": [
+        "南小鸟"
+      ],
+      "pinyin": [
+        "nan xiao niao",
+        "nanxiaoniao"
+      ],
+      "appearance": [
+        "yellow eyes",
+        "long hair",
+        "brown hair",
+        "one side up"
+      ],
+      "sources": [
+        "https://zh.moegirl.org.cn/南小鸟"
+      ],
+      "source_checked": "2026-12-23",
+      "appearance_basis": "curated from this built-in entry's existing tags; physical traits only; clothes/accessories removed"
+    }
+  ]
+}

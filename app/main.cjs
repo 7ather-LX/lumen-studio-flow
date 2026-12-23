@@ -924,6 +924,51 @@ function applyDigitAnatomyGuidance(prompt, negative) {
   return { prompt: p, negative: n };
 }
 
+// Realistic models need a different kind of reinforcement than anime models.
+// CFG-only was not enough; explicit natural-language anatomy helped ultrareal /
+// real-simulation, while semi-real-simulation already duplicated a second woman
+// when the long sentence was added. Keep the targeted sets separate.
+const REALISM_FOOT_ANATOMY_POS = "Realistic human foot anatomy. Both feet are fully covered by their own separate stockings. Each foot has exactly five individually shaped toes inside the hosiery: one large big toe followed by four progressively smaller toes, with visible toe separations, natural toe pads, a normal heel and a natural arch. There are exactly two feet and two legs in the image, both attached to the same woman.";
+const REALISM_FOOT_ANATOMY_NEG = "(fused toes:1.5), (missing toes:1.5), (extra toes:1.5), (webbed toes:1.4), (mitten feet:1.45), (featureless sole:1.4), (smooth featureless foot:1.35), (toes merged together:1.5), (toe buds:1.35), (blob foot:1.35), (malformed feet:1.4), (deformed foot structure:1.4), (cluster of toes:1.35), (extra toe:1.45), (missing toe:1.45), (polydactyly:1.4), (syndactyly:1.4), (duplicate foot:1.4), (extra foot:1.45), (third foot:1.45), (three feet:1.45), (four feet:1.45), (hand-foot:1.2)";
+const SEMI_FOOT_WEIGHTS_POS = "(five distinct toes on each foot:1.45), (five visible toes on both feet:1.4), (individually separated toes:1.4), (realistic toes:1.3), (visible toe gaps:1.35), (correct number of toes:1.35), (natural toe proportions:1.3), (each toe clearly defined:1.3)";
+const SEMI_FOOT_WEIGHTS_NEG = "(fused toes:1.6), (fused toe:1.55), (extra toes:1.55), (missing toes:1.55), (toe fusion:1.5), (toes merged together:1.55), (mitten feet:1.45), (webbed toes:1.4), (featureless sole:1.4), (toe buds:1.35), (fewer toes:1.45)";
+const REALISM_SINGLE_SUBJECT_POS = "one adult woman, only one woman in frame, single person, solo female";
+const REALISM_SINGLE_SUBJECT_NEG = "(two women:1.45), (two girls:1.45), (multiple women:1.45), (multiple girls:1.45), (duplicate woman:1.4), (cloned woman:1.35), (second woman:1.45), (extra person:1.4), (extra woman:1.4), (same woman shown twice:1.3), (twin women:1.35), (split screen:1.25), (mirrored people:1.25)";
+
+function promptRequestsSingleHuman(prompt) {
+  const text = String(prompt || "");
+  return /(^|,|\s)(solo|1girl|1boy)(,|\s|$)/i.test(text)
+    || /\b(?:one|1|single)\s+(?:adult\s+)?(?:woman|girl|man|boy|person)\b/i.test(text);
+}
+
+function applyRealismFootGuidance(prompt, negative, style, singleSubject = false) {
+  const id = String(style || "");
+  let p = String(prompt || "");
+  let n = String(negative || "");
+  if (!REALISTIC_STYLE_IDS.has(id)) return { prompt: p, negative: n };
+  const hosiery = footCoveringLegwearPieces(p);
+  const explicitFeet = /\b(?:feet|foot|toes?|soles?|barefoot|footwear)\b|脚趾|脚掌|脚底|足部|裸足/i.test(p);
+  // Renderer replaced 1girl/solo with one woman/alone. A tail-position natural
+  // sentence plus immediately-prefixed weighted negative was the combination
+  // that held single-subject on the hard seed for all three real models.
+  if (singleSubject && !p.includes("only one woman in frame")) {
+    p += ", " + REALISM_SINGLE_SUBJECT_POS;
+  }
+  const negativePrefixes = [];
+  if (hosiery.length && explicitFeet) {
+    if (id === "semi-real-simulation" && !p.includes("(five visible toes on both feet:1.4)")) {
+      p += ", " + SEMI_FOOT_WEIGHTS_POS;
+      negativePrefixes.push(SEMI_FOOT_WEIGHTS_NEG);
+    } else if (id !== "semi-real-simulation" && !p.includes("Realistic human foot anatomy.")) {
+      p += ", " + REALISM_FOOT_ANATOMY_POS;
+      negativePrefixes.push(REALISM_FOOT_ANATOMY_NEG);
+    }
+  }
+  if (singleSubject && !n.includes("(two women:1.45)")) negativePrefixes.push(REALISM_SINGLE_SUBJECT_NEG);
+  if (negativePrefixes.length) n = negativePrefixes.join(", ") + ", " + n;
+  return { prompt: p, negative: n };
+}
+
 const REALISTIC_STYLE_IDS = new Set(["real-simulation", "semi-real-simulation", "ultrareal"]);
 const REAL_ANATOMY_POS = "anatomically correct human body, natural human anatomy, exactly two arms, exactly two legs, exactly two hands, exactly two feet, five fingers per hand, five toes per foot, accurate limb count, coherent joints, natural joint articulation";
 const REAL_ANATOMY_NEG = "bad anatomy, bad hands, bad feet, extra fingers, missing fingers, fused fingers, extra toes, missing toes, fused toes, deformed hands, deformed feet, deformed limbs, extra limbs, extra hands, extra arms, extra legs, extra feet, multiple limbs, twisted limbs, fused limbs, missing limbs, malformed hands, malformed feet, polydactyly, duplicate feet, duplicate limbs";
@@ -1222,6 +1267,15 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     const footGuard = applyFootCloseupGuard(prompt, negative);
     prompt = footGuard.prompt;
     negative = footGuard.negative;
+  }
+  {
+    // Apply at the tail, after DEFAULT_STYLE and tag dedupe, exactly matching the
+    // controlled realism candidates. Earlier insertion diluted the single-subject
+    // sentence and let ultrareal/semi split back into two women on the same seed.
+    const realismSingle = !multiRequested && promptRequestsSingleHuman(prompt);
+    const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle);
+    prompt = realismGuide.prompt;
+    negative = realismGuide.negative;
   }
 
   // 反向词：压掉白边/重影/贴纸描边

@@ -18,7 +18,7 @@ function sliceBetween(source, from, to) {
 }
 
 const mainHelpers = sliceBetween(main, "const FOOT_COVERING_LEGWEAR_RE", "function buildWorkflow(");
-const { applyRealSimulationSafetyGuard } = new Function(`${mainHelpers}\nreturn { applyRealSimulationSafetyGuard };`)();
+const { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman } = new Function(`${mainHelpers}\nreturn { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman };`)();
 
 const appHelpers = sliceBetween(app, "  function guardRealSimulationPrompt(text) {", "  function cleanUltrarealPrompt(text) {");
 const cleanHelpers = sliceBetween(app, "  function cleanUltrarealPrompt(text) {", "  function composeFreePrompt(style) {");
@@ -106,6 +106,53 @@ add("真实系特殊镜头+过膝袜：不再强插 exactly two bare feet，而�
   const r = applyRealSimulationSafetyGuard(p, "blurry", "ultrareal");
   if (/exactly two bare feet/i.test(r.prompt)) throw new Error("仍强插裸足：" + r.prompt);
   if (!r.prompt.includes("exactly two hosiery-covered feet") || !r.negative.includes("exposed toes")) throw new Error("未改袜脚保护");
+});
+
+add("真实系默认参数：真实/半真实/插件现实 CFG 4.5→6（手动微调仍由用户控制）", () => {
+  for (const style of ["real-simulation", "semi-real-simulation", "ultrareal"]) {
+    const m = new RegExp(`"${style}":\\{"steps":30,"cfg":6,"denoise":[0-9.]+\\}`).exec(app);
+    if (!m) throw new Error("style cfg 未升到6：" + style);
+  }
+  if (!app.includes('if ($("#cfg")) { $("#cfg").value = String(autoParams.cfg);')) throw new Error("applyStyle未把新CFG写入控件");
+});
+
+add("真实系单人识别：one woman/alone/one adult person均视作单人，two women不算", () => {
+  for (const p of ["one woman, alone", "one adult woman, only one woman in frame", "single woman, a portrait", "1girl, solo", "solo female"]) if (!promptRequestsSingleHuman(p)) throw new Error("应识别单人：" + p);
+  for (const p of ["two women, sitting together", "multiple girls, crowd", "one of two women", "a group of women"]) if (promptRequestsSingleHuman(p)) throw new Error("不应识别单人：" + p);
+});
+
+add("真实/半现实简写保留 one woman/alone，主进程可恢复反群像负向；真实系两位候选文案分工正确", () => {
+  const simple = simplifyRealSimulationUserPrompt("masterpiece, 1girl, solo, one woman, alone, long hair, white thighhighs, barefoot, looking at viewer");
+  for (const key of ["one woman", "alone", "white thighhighs"]) if (!simple.toLowerCase().includes(key)) throw new Error("简写漏关键主体词：" + simple);
+  for (const style of ["real-simulation", "ultrareal"]) {
+    const p = "one adult woman, alone, white lace thighhighs, barefoot, soles facing viewer";
+    const r = applyRealismFootGuidance(p, "blurry", style);
+    if (!r.prompt.includes("Realistic human foot anatomy.") || !r.prompt.includes("Each foot has exactly five individually shaped toes")) throw new Error(style + "缺自然语言脚趾结构锚点");
+    if (!r.negative.startsWith("(fused toes:1.5)") || !r.negative.includes("(third foot:1.45)")) throw new Error(style + "缺加强脚趾负向");
+    const again = applyRealismFootGuidance(r.prompt, r.negative, style);
+    if (again.prompt !== r.prompt || again.negative !== r.negative) throw new Error(style + "重复调用不幂等");
+  }
+  const s = applyRealismFootGuidance("one adult woman, white lace thighhighs, barefoot, soles facing viewer", "blurry", "semi-real-simulation");
+  if (!s.prompt.includes("(five visible toes on both feet:1.4)") || s.prompt.includes("Realistic human foot anatomy.")) throw new Error("半现实应使用短加权而不是长句");
+  if (!s.negative.startsWith("(fused toes:1.6)")) throw new Error("半现实缺加权脚趾负向");
+  const plain = applyRealismFootGuidance("one adult woman, black sweater, portrait", "blurry", "ultrareal");
+  if (plain.prompt !== "one adult woman, black sweater, portrait" || plain.negative !== "blurry") throw new Error("普通不计脚部的人像被注入足部锚点");
+  const tailGuard = main.indexOf("const realismSingle = !multiRequested && promptRequestsSingleHuman(prompt);");
+  const tailCall = main.indexOf('const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle);');
+  const footGuardAt = main.indexOf("const footGuard = applyFootCloseupGuard(prompt, negative);");
+  const styleAppendAt = main.indexOf("if (missing.length) prompt = prompt + \", \" + missing.join(\", \");");
+  if (!(tailGuard > 0 && tailCall > tailGuard && footGuardAt > styleAppendAt && tailCall > footGuardAt)) throw new Error("真实系最终锚点必须在样例/去重/footGuard之后注入");
+  // 最终尾部顺序与成功候选一致：正向 single sentence → foot anatomy；负向 foot neg → single neg → base neg。
+  const single = applyRealismFootGuidance("one adult woman, alone, white thighhighs, barefoot, soles facing viewer", "base neg", "ultrareal", true);
+  if (!single.prompt.endsWith("solo female, Realistic human foot anatomy. Both feet are fully covered by their own separate stockings. Each foot has exactly five individually shaped toes inside the hosiery: one large big toe followed by four progressively smaller toes, with visible toe separations, natural toe pads, a normal heel and a natural arch. There are exactly two feet and two legs in the image, both attached to the same woman.")) throw new Error("真实系单句/足部自然句顺序错误");
+  const negOk = single.negative.startsWith("(fused toes:1.5)") && single.negative.indexOf("(two women:1.45)") > 0 && single.negative.indexOf("(two women:1.45)") < single.negative.indexOf("base neg") && single.negative.endsWith("base neg") && single.negative.includes("(third foot:1.45)") && single.negative.includes("(hand-foot:1.2), (two women:1.45)");
+  if (!negOk) throw new Error("真实系负向未按足部→单人→原负向前置：" + JSON.stringify({ start: single.negative.slice(0, 30), third: single.negative.includes("(third foot:1.45)"), boundary: single.negative.indexOf("(hand-foot:1.2), (two women:1.45)"), end: single.negative.slice(-30) }));
+  const singleAgain = applyRealismFootGuidance(single.prompt, single.negative, "ultrareal", true);
+  if (singleAgain.prompt !== single.prompt || singleAgain.negative !== single.negative) throw new Error("真实系单句+足部组合不幂等");
+  const semiSingle = applyRealismFootGuidance("one adult woman, alone, white thighhighs, barefoot, soles facing viewer", "base neg", "semi-real-simulation", true);
+  if (!semiSingle.prompt.includes("solo female, (five distinct toes on each foot:1.45)") || !semiSingle.negative.startsWith("(fused toes:1.6)") || semiSingle.negative.indexOf("(two women:1.45)") < 0 || semiSingle.negative.indexOf("(two women:1.45)") > semiSingle.negative.indexOf("base neg")) throw new Error("半现实单人/短权重顺序错误：" + JSON.stringify({ promptTail: semiSingle.prompt.slice(-230), negHead: semiSingle.negative.slice(0, 80), negTail: semiSingle.negative.slice(-80) }));
+  const oldStyle = applyRealismFootGuidance("1girl, solo, white thighhighs, barefoot", "base neg", "fine-texture", true);
+  if (oldStyle.prompt !== "1girl, solo, white thighhighs, barefoot" || oldStyle.negative !== "base neg") throw new Error("非真实系不应注入真实系尾部规则");
 });
 
 add("UltraReal 清理 symmetrical composition（该词保留会让单人仰躺变二联画）", () => {
