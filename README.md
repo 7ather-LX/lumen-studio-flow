@@ -2,6 +2,15 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.3.61 主要更新
+
+- **修正“袜腿+裸足/裸露脚趾”的语义冲突**：Danbooru 定义 `barefoot` 是脚完全裸露；穿着袜子/过膝袜/连裤袜但不穿鞋应写 `no shoes`。0.3.60 遇到 `barefoot + white lace thighhighs` 时两个词都留在正向，且足部规则追加 `detailed toes / five toes`、现实系镜头保护追加 `bare feet`，导致白丝包腿但脚趾/脚掌裸露。0.3.61 在预览与最终提交前统一归一：有包脚袜类证据时把 `barefoot` 换为 `no shoes`，追加 `hosiery covering both feet and toes / stocking-covered feet / hosiery fabric fully enclosing the feet` 等包脚锚点，并把 `barefoot, bare feet, bare toes, exposed toes, toeless legwear` 放入负向；正常裸足单用、`toeless/footless/unworn` 明确露趾/未穿例外不改。
+- **跨画风统一**：预览阶段28画风均检查。`real-simulation` / `semi-real-simulation` 的短词保留规则补上袜类，不再把 `white lace thighhighs / fishnet pantyhose / garter straps`等短tag简写掉而只剩 barefoot。现实系特殊镜头保护遇到包脚袜类时强制的脚部描述由 `exactly two bare feet...` 改为 `exactly two hosiery-covered feet...`；普通全裸足场景保持原样。
+- **扩展异色/异类袜理解**：内置中文提示词映射新增灰丝、灰色过膝袜、肉色丝袜、渔网袜/渔网过膝袜、白色蕾丝过膝袜、蕾丝连裤袜、透肉/条纹/彩色/双色/红蓝紫粉绿黄橙棕丝袜；英文常用 `tights/stockings/fishnets/kneehighs/socks` 及彩色 `pantyhose/thighhighs` 也由统一规则处理。肉色使用Danbooru可核实的 `brown pantyhose, see-through pantyhose`（有透明感不会写成不透明棕袜）。
+- **NSFW 标签设置 → 服装栏新增23个袜类选项**：白色/灰色连裤袜、黑色/灰色过膝袜、肉色丝袜、渔网袜/渔网过膝袜、白色蕾丝过膝袜、蕾丝/透肉/条纹/彩色/双色连裤袜及红蓝紫粉绿黄橙棕丝袜；保留原有黑丝/白丝/过膝袜/吊带袜/丝袜，无重复tag值。可搜索“灰”“肉色”“渔网”“蕾丝”等。
+- **顺带修复 PROMPT/NEGATIVE 粘贴包装**：复现用户原串时发现应用只把 `NEGATIVE:` 之后从正向截掉，却未写入负向；NEGATIVE段被静默丢弃，`PROMPT:` 还残留在正向。现在界面对这种普通粘贴自动拆入正/负两栏，主进程也兜底析出负向和去掉PROMPT标记。若已将 `no shoes` 写在负向，而正向归一后语义是袜脚不穿鞋，会配对移除该冲突负向词。
+- 0.3.57–0.3.60的识图/角色/解剖/脚部特写guard均保留；未改模型/LoRA/采样参数/metadata。
+
 ## 0.3.60 主要更新
 
 - **泛化测试后收紧通用规则**：用6张网上公开SFW动漫插画（战斗姿态、祭典人潮、遮挡拥抱、多人连环拥抱、餐桌POV、虚化伸手近景）实际跑通0.3.59识图与写词；发现并修正了“120标签预算仍截129标签图”的残余、POV提示文字对蛋糕场景的硬编码泄漏、以及多人标签冲突时助手仍擅自输出精确人数的问题。

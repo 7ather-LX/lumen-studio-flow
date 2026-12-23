@@ -52,6 +52,20 @@ const CASES = [
     negative: "",
     check: (out) => out.prompt.includes("2girls") && out.prompt.includes("k (nikke)"),
   },
+  {
+    name: "粘贴 PROMPT:/NEGATIVE: 包装 → 去掉PROMPT标记，负向并入negative（no shoes不再被忽略）",
+    prompt: "masterpiece, safe, PROMPT: 1girl, solo, white lace thighhighs, barefoot, smiling. NEGATIVE: worst quality, low quality, no shoes, blue hair",
+    negative: "worst quality, low quality, blurry",
+    check: (out) => out.prompt.includes("white lace thighhighs") && out.prompt.includes("barefoot") &&
+      !/PROMPT\s*:|NEGATIVE\s*:|worst quality|blue hair/i.test(out.prompt) &&
+      out.negative.includes("no shoes") && out.negative.includes("blue hair") && out.negative.includes("blurry"),
+  },
+  {
+    name: "NEGATIVE前的自然语言/质量词仍保留，中文负面提示词也能分拆",
+    prompt: "1girl, full body, 正向描述, 负面提示词： low quality, watermark",
+    negative: "",
+    check: (out) => out.prompt.includes("full body") && out.prompt.includes("正向描述") && !/watermark|负面提示词/.test(out.prompt) && out.negative.includes("watermark"),
+  },
 ];
 
 let pass = 0;

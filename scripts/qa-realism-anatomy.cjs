@@ -17,7 +17,7 @@ function sliceBetween(source, from, to) {
   return source.slice(i, j);
 }
 
-const mainHelpers = sliceBetween(main, "const REALISTIC_STYLE_IDS", "function buildWorkflow(");
+const mainHelpers = sliceBetween(main, "const FOOT_COVERING_LEGWEAR_RE", "function buildWorkflow(");
 const { applyRealSimulationSafetyGuard } = new Function(`${mainHelpers}\nreturn { applyRealSimulationSafetyGuard };`)();
 
 const appHelpers = sliceBetween(app, "  function guardRealSimulationPrompt(text) {", "  function cleanUltrarealPrompt(text) {");
@@ -92,6 +92,20 @@ add("角色/发色短 tag 不召回（不把 9BF 真人感拉回动漫）", () =
   if (out.toLowerCase().includes("short brown hair")) throw new Error("短角色 tag 被召回");
   if (out.toLowerCase().includes("solo")) throw new Error("solo 被召回");
   if (!out.includes("empty industrial alley") || !out.includes("deep shadows")) throw new Error("结构短词未召回");
+});
+
+add("现实/半现实简写保留袜子短tag（white lace thighhighs/fishnet pantyhose/garter straps）", () => {
+  for (const wear of ["white lace thighhighs", "fishnet pantyhose", "grey thighhighs", "see-through pantyhose", "garter straps"]) {
+    const out = simplifyRealSimulationUserPrompt(`masterpiece, 1girl, ${wear}, barefoot, lying on stomach, white background`);
+    if (!out.toLowerCase().includes(wear)) throw new Error("袜类短tag被简写丢掉：" + wear + " → " + out);
+  }
+});
+
+add("真实系特殊镜头+过膝袜：不再强插 exactly two bare feet，而写包脚袜脚", () => {
+  const p = "extreme high-angle fisheye close-up, a woman squatting, wearing white lace thighhighs, legs bent, feet on floor";
+  const r = applyRealSimulationSafetyGuard(p, "blurry", "ultrareal");
+  if (/exactly two bare feet/i.test(r.prompt)) throw new Error("仍强插裸足：" + r.prompt);
+  if (!r.prompt.includes("exactly two hosiery-covered feet") || !r.negative.includes("exposed toes")) throw new Error("未改袜脚保护");
 });
 
 add("UltraReal 清理 symmetrical composition（该词保留会让单人仰躺变二联画）", () => {

@@ -327,6 +327,25 @@
     { pattern: /和服|kimono/i, tags: ["kimono"] },
     { pattern: /黑丝|black pantyhose|black tights/i, tags: ["black pantyhose"] },
     { pattern: /白丝|white pantyhose|white tights/i, tags: ["white pantyhose"] },
+    { pattern: /白色过膝袜|白色长筒袜|white thighhighs/i, tags: ["white thighhighs"] },
+    { pattern: /黑色过膝袜|黑色长筒袜|black thighhighs/i, tags: ["black thighhighs"] },
+    { pattern: /灰丝|灰色丝袜|灰色连裤袜|灰色长袜|grey pantyhose|gray pantyhose|grey tights|gray tights/i, tags: ["grey pantyhose"] },
+    { pattern: /灰色过膝袜|灰色长筒袜|grey thighhighs|gray thighhighs/i, tags: ["grey thighhighs"] },
+    { pattern: /肉色丝袜|肤色丝袜|肉丝|裸色丝袜|肉色连裤袜|nude pantyhose|nude tights|flesh[- ]?colored pantyhose|skin[- ]?tone(?:d)? pantyhose|tan pantyhose/i, tags: ["brown pantyhose", "see-through pantyhose"] },
+    { pattern: /渔网连裤袜|渔网袜|fishnet pantyhose|fishnet tights/i, tags: ["fishnet pantyhose"] },
+    { pattern: /渔网过膝袜|fishnet thighhighs/i, tags: ["fishnet thighhighs"] },
+    { pattern: /白色蕾丝过膝袜|白色蕾丝长筒袜|white lace thighhighs/i, tags: ["white thighhighs", "lace-trimmed thighhighs"] },
+    { pattern: /蕾丝连裤袜|lace pantyhose/i, tags: ["lace pantyhose"] },
+    { pattern: /透肉丝袜|透明丝袜|see-through pantyhose|sheer pantyhose/i, tags: ["see-through pantyhose"] },
+    { pattern: /透肉过膝袜|see-through thighhighs/i, tags: ["see-through thighhighs"] },
+    { pattern: /条纹丝袜|striped pantyhose/i, tags: ["striped pantyhose"] },
+    { pattern: /条纹过膝袜|striped thighhighs/i, tags: ["striped thighhighs"] },
+    { pattern: /红色丝袜|红丝|red pantyhose/i, tags: ["red pantyhose"] },
+    { pattern: /蓝色丝袜|蓝丝|blue pantyhose/i, tags: ["blue pantyhose"] },
+    { pattern: /紫色丝袜|紫丝|purple pantyhose/i, tags: ["purple pantyhose"] },
+    { pattern: /粉色丝袜|pink pantyhose/i, tags: ["pink pantyhose"] },
+    { pattern: /彩色丝袜|multicolou?red pantyhose/i, tags: ["multicolored pantyhose"] },
+    { pattern: /双色丝袜|two[- ]tone pantyhose/i, tags: ["two-tone pantyhose"] },
     { pattern: /眼镜|glasses/i, tags: ["glasses"] },
     { pattern: /帽子|hat/i, tags: ["hat"] },
     { pattern: /围巾|scarf/i, tags: ["scarf"] },
@@ -400,6 +419,25 @@
     { pattern: /\u8d85\u4f4e\u89d2\u5ea6|\u4ef0\u62cd|from below|low angle/i, tags: ["from below", "extreme low angle"] },
     { pattern: /\u7279\u5199\u8db3\u90e8|\u8db3\u90e8\u7279\u5199|foot focus|feet close-up/i, tags: ["feet focus", "close-up on feet"] },
     { pattern: /\u767d\u8272\u4e1d\u889c|\u767d\u4e1d|white pantyhose|white stockings/i, tags: ["white pantyhose", "white stockings"] },
+    { pattern: /\u767d\u8272\u8fc7\u819d\u889c|\u767d\u8272\u957f\u7b52\u889c|white thighhighs/i, tags: ["white thighhighs"] },
+    { pattern: /\u9ed1\u8272\u8fc7\u819d\u889c|\u9ed1\u8272\u957f\u7b52\u889c|black thighhighs/i, tags: ["black thighhighs"] },
+    { pattern: /\u7070\u8272\u4e1d\u889c|\u7070\u8272\u8fde\u88e4\u889c|grey pantyhose|gray pantyhose/i, tags: ["grey pantyhose"] },
+    { pattern: /\u7070\u8272\u8fc7\u819d\u889c|grey thighhighs|gray thighhighs/i, tags: ["grey thighhighs"] },
+    { pattern: /\u8089\u8272\u4e1d\u889c|\u80a4\u8272\u4e1d\u889c|\u8089\u8272\u8fde\u88e4\u889c|nude pantyhose|nude tights|flesh[- ]?colored pantyhose|skin[- ]?tone(?:d)? pantyhose/i, tags: ["brown pantyhose", "see-through pantyhose"] },
+    { pattern: /\u6e14\u7f51\u8fde\u88e4\u889c|\u6e14\u7f51\u889c|fishnet pantyhose|fishnet tights/i, tags: ["fishnet pantyhose"] },
+    { pattern: /\u6e14\u7f51\u8fc7\u819d\u889c|fishnet thighhighs/i, tags: ["fishnet thighhighs"] },
+    { pattern: /\u767d\u8272\u857e\u4e1d\u8fc7\u819d\u889c|white lace thighhighs/i, tags: ["white thighhighs", "lace-trimmed thighhighs"] },
+    { pattern: /\u857e\u4e1d\u8fde\u88e4\u889c|lace pantyhose/i, tags: ["lace pantyhose"] },
+    { pattern: /\u900f\u8089\u4e1d\u889c|see-through pantyhose|sheer pantyhose/i, tags: ["see-through pantyhose"] },
+    { pattern: /\u900f\u8089\u8fc7\u819d\u889c|see-through thighhighs/i, tags: ["see-through thighhighs"] },
+    { pattern: /\u6761\u7eb9\u4e1d\u889c|striped pantyhose/i, tags: ["striped pantyhose"] },
+    { pattern: /\u6761\u7eb9\u8fc7\u819d\u889c|striped thighhighs/i, tags: ["striped thighhighs"] },
+    { pattern: /\u7ea2\u8272\u4e1d\u889c|red pantyhose/i, tags: ["red pantyhose"] },
+    { pattern: /\u7d2b\u8272\u4e1d\u889c|purple pantyhose/i, tags: ["purple pantyhose"] },
+    { pattern: /\u7c89\u8272\u4e1d\u889c|pink pantyhose/i, tags: ["pink pantyhose"] },
+    { pattern: /\u84dd\u8272\u4e1d\u889c|blue pantyhose/i, tags: ["blue pantyhose"] },
+    { pattern: /\u5f69\u8272\u4e1d\u889c|multicolou?red pantyhose/i, tags: ["multicolored pantyhose"] },
+    { pattern: /\u53cc\u8272\u4e1d\u889c|two[- ]tone pantyhose/i, tags: ["two-tone pantyhose"] },
     { pattern: /\u4e0d\u7a7f\u978b|no shoes|barefoot/i, tags: ["no shoes", "barefoot"] },
     { pattern: /\u6e29\u99a8\u6c1b\u56f4|cozy atmosphere|warm atmosphere/i, tags: ["cozy atmosphere", "warm background"] },
     { pattern: /\u8d85\u9ad8\u6e05|\u6781\u81f4\u7ec6\u8282/i, tags: ["ultra detailed", "cinematic rendering"] },
@@ -423,6 +461,21 @@
       if (entry) tags.push(entry.tag, entry.work, ...(entry.tags || []));
     }
     return [...new Set(tags)];
+  }
+
+  // External prompt helpers often copy "PROMPT: ... NEGATIVE: ..." as one block.
+  // Split that wrapper into the two real UI boxes instead of leaving NEGATIVE: in
+  // the positive prompt (or silently ignoring the user's negative list at send time).
+  function splitPastedPromptSections(text) {
+    let positive = String(text || "");
+    let negative = "";
+    const marker = /\bNEGATIVE(?:_PROMPT)?\s*[:：]|负面(?:提示词)?\s*[:：]/i.exec(positive);
+    if (marker && marker.index > 0) {
+      negative = positive.slice(marker.index + marker[0].length).trim();
+      positive = positive.slice(0, marker.index);
+    }
+    positive = positive.replace(/\bPROMPT\s*[:：]\s*/gi, "").replace(/^[\s,]+|[\s,]+$/g, "");
+    return { positive, negative };
   }
 
   function characterCandidates(idea) {
@@ -603,6 +656,22 @@
     return [...(style.artists || []), style.tags].filter(Boolean).join(", ");
   }
 
+  const FOOT_COVERING_LEGWEAR_RE = /\b(?:thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?|knee[-_ ]?highs?|over[-_ ]?knee\s+socks?|socks?)\b/i;
+  const LEGWEAR_NOT_WORN_OR_OPEN_RE = /\b(?:toeless|footless|open[- ]?toe(?:d)?|peep[- ]?toe|stirrup|unworn|removed|discarded)\b/i;
+  function normalizeFootwearInPrompt(text) {
+    const pieces = String(text || "").replace(/_/g, " ").split(",").map((part) => part.trim()).filter(Boolean);
+    if (!pieces.length || pieces.some((part) => LEGWEAR_NOT_WORN_OR_OPEN_RE.test(part))) return text;
+    if (!pieces.some((part) => FOOT_COVERING_LEGWEAR_RE.test(part))) return text;
+    if (!/\b(?:barefooted|barefoot|bare[ -](?:feet|foot|toes?))\b|裸足|赤脚|光脚|赤足|光着脚/i.test(text)) return text;
+    let next = String(text)
+      .replace(/\bbare\s+(?:feet|foot|toes?)\b/gi, "hosiery-covered feet")
+      .replace(/\bbarefooted\b/gi, "no shoes")
+      .replace(/\bbarefoot\b/gi, "no shoes")
+      .replace(/裸足|赤脚|光脚|赤足|光着脚/g, "不穿鞋");
+    if (!/\bno shoes\b/i.test(next)) next += ", no shoes";
+    return next + ", hosiery covering both feet and toes, legs and feet fully enclosed in legwear fabric, stocking-covered feet";
+  }
+
   function guardRealSimulationPrompt(text) {
     return String(text || "")
       .replace(/<lora:[^>]+>/gi, "")
@@ -633,7 +702,7 @@
       "perspective", "lens", "foreshorten\\w*", "depth of field", "deep focus", "sharp focus", "focus",
       "pose", "posing", "kneel\\w*", "crouch\\w*", "squat\\w*", "handstand", "bridge", "bending", "leaning", "twist\\w*",
       "arms?", "hands?", "fingers?", "thumbs?", "palms?", "wrists?", "elbows?", "legs?", "knees?", "ankles?",
-      "feet", "foot", "toes?", "soles?", "barefoot", "limbs?", "body", "anatomy",
+      "feet", "foot", "toes?", "soles?", "barefoot", "thigh[- ]?highs?", "pantyhose", "stockings?", "tights?", "fishnets?", "knee[- ]?highs?", "socks?", "hosiery", "legwear", "garter (?:belt|straps?)", "limbs?", "body", "anatomy",
       "alley", "streetlight", "street", "gym", "studio", "bedroom", "outdoor", "indoor",
       "night", "daylight", "sunlight", "shadows?", "lighting", "neon",
     ].join("|") + ")\\b",
@@ -683,6 +752,7 @@
     if (anchors) composed += ", " + anchors;
     const povAnchors = visionPovAnchors(state.visionContext, composed);
     if (povAnchors) composed += ", " + povAnchors;
+    composed = normalizeFootwearInPrompt(composed);
     return composed;
   }
 
@@ -734,6 +804,7 @@
     if (anchors) composed += ", " + anchors;
     const povAnchors = visionPovAnchors(state.visionContext, composed);
     if (povAnchors) composed += ", " + povAnchors;
+    composed = normalizeFootwearInPrompt(composed);
     return composed;
   }
 
@@ -5502,6 +5573,18 @@ async function characterFactsByTag(tag) {
         if (typeof updateAnimaPreview === "function") updateAnimaPreview();
         toast("识别到 AI JSON：已自动拆分为正向 / 负向提示词。");
       } catch {}
+    });
+    $("#prompt")?.addEventListener("paste", (event) => {
+      if (event.defaultPrevented) return;
+      const text = String(event.clipboardData?.getData("text") || "");
+      if (!/\b(?:PROMPT|NEGATIVE(?:_PROMPT)?)\s*[:：]|负面(?:提示词)?\s*[:：]/i.test(text)) return;
+      const sections = splitPastedPromptSections(text);
+      if (!sections.positive) return;
+      event.preventDefault();
+      $("#prompt").value = sections.positive;
+      if (sections.negative && $("#negative")) $("#negative").value = sections.negative;
+      if (typeof updateAnimaPreview === "function") updateAnimaPreview();
+      toast(sections.negative ? "已拆分 PROMPT / NEGATIVE：正向与负向分别填入。" : "已识别 PROMPT 包装并填入正向提示词。");
     });
 
     $("#appearanceSave")?.addEventListener("click", () => void saveAppearance());

@@ -1,0 +1,129 @@
+#!/usr/bin/env node
+/**
+ * 丝袜/袜类语义回归：barefoot 与包脚袜类冲突、异色/异类袜、真实画风与UI设置。
+ * 用法：node scripts/qa-legwear.cjs
+ */
+const fs = require("node:fs");
+const path = require("node:path");
+const L = path.resolve(__dirname, "..");
+const main = fs.readFileSync(path.join(L, "app", "main.cjs"), "utf8").replace(/\r\n/g, "\n");
+const renderer = fs.readFileSync(path.join(L, "app", "renderer", "app.js"), "utf8").replace(/\r\n/g, "\n");
+const nsfw = JSON.parse(fs.readFileSync(path.join(L, "app", "renderer", "nsfw-tags.json"), "utf8"));
+function sliceBetween(source, from, to, label) {
+  const i = source.indexOf(from);
+  const j = source.indexOf(to, i + from.length);
+  if (i < 0 || j < 0) throw new Error(`missing block ${label || from}`);
+  return source.slice(i, j);
+}
+const mainCode = sliceBetween(main, "const FOOT_COVERING_LEGWEAR_RE", "function applyFootCloseupGuard(", "main legwear");
+const mainApi = new Function(`${mainCode}\nreturn { normalizeFootwearLegwearConflict, footCoveringLegwearPieces, applyRealSimulationSafetyGuard };`)();
+const rendererCode = sliceBetween(renderer, "const FOOT_COVERING_LEGWEAR_RE", "function guardRealSimulationPrompt(", "renderer legwear");
+const rendererApi = new Function(`${rendererCode}\nreturn { normalizeFootwearInPrompt };`)();
+const splitCode = sliceBetween(renderer, "  function splitPastedPromptSections(text) {", "  function characterCandidates(idea) {", "paste wrapper split");
+const splitPaste = new Function(`${splitCode}\nreturn splitPastedPromptSections;`)();
+const checks = [];
+const add = (name, fn) => checks.push({ name, fn });
+const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+const bare = /\bbarefoot(?:ed)?\b|\bbare[ -](?:feet|foot|toes?)\b/i;
+
+add("用户原文关键冲突：white lace thighhighs + barefoot → no shoes，袜子保留，负向no shoes去除", () => {
+  const p = "masterpiece, 1girl, white lace thighhighs, garter straps, barefoot, lying on stomach, one leg raised, white background";
+  const r = mainApi.normalizeFootwearLegwearConflict(p, "worst quality, no shoes, blurry, blue hair");
+  assert(!bare.test(r.prompt) && !/裸足|赤脚|光脚/.test(r.prompt), `仍保留裸足词：${r.prompt}`);
+  assert(r.prompt.includes("white lace thighhighs") && r.prompt.includes("no shoes"), `未保留袜类/补no shoes：${r.prompt}`);
+  assert(r.prompt.includes("hosiery covering both feet and toes") && r.prompt.includes("stocking-covered feet"), "缺包脚袜锚点");
+  assert(!/(^|,\s*)no shoes(,|$)/i.test(r.negative) && r.negative.includes("worst quality") && r.negative.includes("blue hair"), `负向清理不当：${r.negative}`);
+  const pre = "1girl, white thighhighs, no shoes, hosiery covering both feet and toes";
+  const r2 = mainApi.normalizeFootwearLegwearConflict(pre, "blurry, no shoes, blue hair");
+  assert(r2.prompt === pre, "渲染器已归一的no shoes不应再被改坏");
+  assert(!/(^|,\s*)no shoes(,|$)/i.test(r2.negative) && r2.negative.includes("blue hair"), "已归一no shoes时未清掉负向冲突no shoes");
+});
+
+add("黑丝/白丝/灰丝/肉色/渔网/蕾丝/透肉/条纹及彩色过膝袜与连裤袜全部走同一规则", () => {
+  const terms = ["black pantyhose", "white thighhighs", "grey pantyhose", "grey thighhighs", "brown pantyhose", "see-through pantyhose", "fishnet pantyhose", "fishnet thighhighs", "lace-trimmed thighhighs", "lace pantyhose", "see-through thighhighs", "striped pantyhose", "striped thighhighs", "red pantyhose", "blue pantyhose", "purple pantyhose", "pink pantyhose", "multicolored pantyhose", "two-tone pantyhose", "black thighhighs", "white pantyhose", "stockings", "tights", "socks", "white_thighhighs"];
+  for (const t of terms) {
+    const p = `masterpiece, 1girl, ${t}, barefoot, full body`;
+    const r = mainApi.normalizeFootwearLegwearConflict(p, "blurry");
+    assert(!bare.test(r.prompt) && r.prompt.includes("no shoes") && r.prompt.includes(t), `${t} 未修复：${r.prompt}`);
+    assert(r.prompt.includes("hosiery covering both feet") && r.negative.includes("barefoot"), `${t} 缺包脚约束/负向：${r.prompt} || ${r.negative}`);
+  }
+});
+
+add("裸足/普通袜类单用不误改；toeless/footless/未穿/已脱袜保留原意", () => {
+  for (const p of ["1girl, solo, barefoot, sitting on bed", "1girl, solo, white thighhighs, standing", "1girl, solo, black pantyhose, from below"]) {
+    const n = "worst quality, no shoes";
+    const r = mainApi.normalizeFootwearLegwearConflict(p, n);
+    assert(r.prompt === p && r.negative === n, `不应改：${p} → ${r.prompt}`);
+  }
+  for (const p of ["1girl, toeless thighhighs, barefoot, sitting", "1girl, footless tights, barefoot, standing", "1girl, barefoot, unworn white thighhighs on bed", "1girl, barefoot, black open-toed stockings"]) {
+    const r = mainApi.normalizeFootwearLegwearConflict(p, "blurry");
+    assert(r.prompt === p, `例外被误伤：${p} → ${r.prompt}`);
+  }
+});
+
+add("bare feet/bare toes及中文裸足也能与袜类冲突归一，barefooted 不残留", () => {
+  const r = mainApi.normalizeFootwearLegwearConflict("1girl, barefooted, grey thighhighs, bare feet resting on floor, 肉色丝袜, 裸足", "blurry, no shoes");
+  assert(!/barefoot|bare feet|裸足|赤脚|光脚/i.test(r.prompt), `残留裸足：${r.prompt}`);
+  assert(r.prompt.includes("no shoes") && r.prompt.includes("不穿鞋") && r.prompt.includes("hosiery-covered feet"), `未对应替换：${r.prompt}`);
+  assert(r.prompt.includes("grey thighhighs") && r.prompt.includes("肉色丝袜"), "袜类原文被误删");
+  assert(!/(^|,\s*)no shoes(,|$)/i.test(r.negative), "负向no shoes未移除");
+});
+
+add("rendering预览管线同样归一：不再先显示 barefoot+thighhighs 冲突", () => {
+  const p = "masterpiece, 1girl, white lace thighhighs, barefoot, lying on stomach";
+  const r = rendererApi.normalizeFootwearInPrompt(p);
+  assert(!bare.test(r) && r.includes("white lace thighhighs") && r.includes("no shoes") && r.includes("hosiery covering both feet"), `渲染归一失败：${r}`);
+  assert(renderer.includes("composed = normalizeFootwearInPrompt(composed);") && (renderer.match(/composed = normalizeFootwearInPrompt\(composed\)/g) || []).length === 2, "Free/Anima两个compose出口未全接袜类归一");
+});
+
+add("现实模拟特殊镜头安全保护不再强插 bare feet，改包脚袜脚；普通裸足路径保持", () => {
+  const p = "extreme high-angle fisheye close-up, a young adult woman squatting, wearing white thighhighs, legs bent, feet on floor";
+  const covered = mainApi.applyRealSimulationSafetyGuard(p, "blurry", "ultrareal");
+  assert(!/exactly two bare feet/i.test(covered.prompt), `仍强插裸足：${covered.prompt}`);
+  assert(covered.prompt.includes("exactly two hosiery-covered feet") && covered.prompt.includes("toes enclosed by the stockings"), `缺包脚脚部锚点：${covered.prompt}`);
+  assert(/barefoot, bare feet, bare toes/.test(covered.negative), "缺反向裸足抑制");
+  const bareP = "extreme high-angle fisheye close-up, a young adult woman squatting, bare feet planted on the floor";
+  const bareN = mainApi.applyRealSimulationSafetyGuard(bareP, "blurry", "ultrareal");
+  assert(bareN.prompt.includes("exactly two bare feet resting flat"), "普通真实裸足场景误改");
+});
+
+add("真实/半现实简写保留袜子短tag，不再只剩 barefoot", () => {
+  const s = renderer.indexOf("  const REAL_SIM_STRUCTURE_RE = ");
+  const e = renderer.indexOf("  function simplifyRealSimulationUserPrompt(text) {", s);
+  assert(s >= 0 && e > s, "REAL_SIM_STRUCTURE_RE 缺失");
+  const reSrc = renderer.slice(s, e);
+  assert(/thigh\[- \]\?highs\?/.test(reSrc) && /pantyhose/.test(reSrc) && /fishnets\?/.test(reSrc) && /garter/.test(reSrc), "REAL_SIM_STRUCTURE_RE 未覆盖袜类");
+});
+
+add("NSFW服装栏已添加异色/异类袜选项，标签不重复且原选项保留", () => {
+  const g = nsfw.groups.find((x) => x.name === "服装");
+  assert(g && Array.isArray(g.items), "找不到NSFW服装组");
+  const need = ["白色连裤袜", "灰色连裤袜", "灰色过膝袜", "肉色丝袜", "渔网袜", "渔网过膝袜", "白色蕾丝过膝袜", "蕾丝连裤袜", "透肉连裤袜", "条纹连裤袜", "彩色连裤袜", "红色丝袜", "蓝色丝袜", "紫色丝袜", "粉色丝袜", "绿色丝袜", "黄色丝袜", "橙色丝袜", "棕色丝袜"];
+  const labels = g.items.map((x) => x.zh); const tags = g.items.map((x) => x.tag.toLowerCase());
+  for (const n of need) assert(labels.includes(n), `UI缺选项：${n}`);
+  for (const t of ["black pantyhose", "white thighhighs", "pantyhose", "garter belt, thighhighs", "brown pantyhose, see-through pantyhose", "fishnet pantyhose", "grey thighhighs"]) assert(tags.includes(t), `UI缺tag：${t}`);
+  for (const old of ["丝袜", "黑丝", "白丝", "过膝袜", "吊带袜"]) assert(labels.includes(old), `误删旧选项：${old}`);
+  assert(new Set(tags).size === tags.length, "服装items存在重复tag值，会让点击状态异常");
+});
+
+add("中文袜类扩展映射覆盖灰/肉色/渔网/蕾丝/透肉/条纹/彩色，不误伤粉丝", () => {
+  for (const needle of ["灰色丝袜", "灰色过膝袜", "肉色丝袜", "渔网袜", "渔网过膝袜", "白色蕾丝过膝袜", "蕾丝连裤袜", "透肉丝袜", "条纹丝袜", "彩色丝袜", "红色丝袜", "粉色丝袜"]) assert(renderer.includes(needle), `缺少中文映射：${needle}`);
+  assert(!renderer.includes("/粉色丝袜|粉丝|pink pantyhose/"), "粉丝误匹配仍在");
+});
+
+add("粘贴 PROMPT/NEGATIVE 包装在UI层可拆成两栏，负向不再被静默丢弃", () => {
+  const p = splitPaste("masterpiece, PROMPT: 1girl, white lace thighhighs, barefoot. NEGATIVE: worst quality, no shoes, blue hair");
+  assert(!/PROMPT\s*:|NEGATIVE\s*:/.test(p.positive) && p.positive.includes("white lace thighhighs") && p.positive.includes("barefoot"), `正向拆错：${p.positive}`);
+  assert(p.negative === "worst quality, no shoes, blue hair", `负向拆错：${p.negative}`);
+  assert(renderer.includes('addEventListener("paste", (event) => {') && renderer.includes("splitPastedPromptSections(text)") && renderer.includes('$("#negative").value = sections.negative'), "UI粘贴接线缺失");
+});
+
+(async () => {
+  let pass = 0;
+  for (const item of checks) {
+    try { await item.fn(); pass += 1; console.log("PASS  " + item.name); }
+    catch (error) { console.log("FAIL  " + item.name + "\n      → " + (error?.message || error)); }
+  }
+  console.log(`\n${pass}/${checks.length} 通过`);
+  process.exit(pass === checks.length ? 0 : 1);
+})();

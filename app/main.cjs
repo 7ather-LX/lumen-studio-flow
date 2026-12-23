@@ -786,7 +786,15 @@ function sanitizePromptText(prompt, negative) {
       neg = neg ? `${neg}, ${extracted.negative}` : extracted.negative;
     }
   }
+  // Plain "PROMPT: ... NEGATIVE: ..." pastes (common from external prompt
+  // generators) used to lose their negative half entirely. Move that tail into
+  // the negative field and drop the wrapper token from the positive prompt.
+  let inlineNegative = "";
+  const negativeMarker = /\bnegative(?:_prompt)?\s*[:：]|负面(?:提示词)?\s*[:：]/i.exec(text);
+  if (negativeMarker && negativeMarker.index > 0) inlineNegative = text.slice(negativeMarker.index + negativeMarker[0].length).trim();
   text = stripInlineNegative(text);
+  text = text.replace(/\bPROMPT\s*[:：]\s*/gi, "");
+  if (inlineNegative) neg = neg ? `${neg}, ${inlineNegative}` : inlineNegative;
   let tags = text.split(",").map((tag) => tag.trim()).filter(Boolean);
   const reconciled = reconcileHeadcount(tags, neg);
   tags = reconciled.promptTags;
@@ -843,6 +851,41 @@ function injectAppearance(prompt, tags) {
   return { prompt: parts.join(", "), added: missing };
 }
 
+// Legwear semantics (Danbooru): barefoot means the feet are completely uncovered;
+// "no shoes" means socks/thighhighs/pantyhose/tights are worn without shoes.
+// Barefoot + foot-covering legwear is therefore a real tag contradiction, not a
+// request for "stockings with naked toes". Explicit toeless/footless legwear is
+// the exception and must be left untouched.
+const FOOT_COVERING_LEGWEAR_RE = /\b(?:thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?|knee[-_ ]?highs?|over[-_ ]?knee\s+socks?|socks?)\b/i;
+const LEGWEAR_NOT_WORN_OR_OPEN_RE = /\b(?:toeless|footless|open[- ]?toe(?:d)?|peep[- ]?toe|stirrup|unworn|removed|discarded)\b/i;
+
+function footCoveringLegwearPieces(text) {
+  const pieces = String(text || "").replace(/_/g, " ").split(",").map((part) => part.trim()).filter(Boolean);
+  if (pieces.some((part) => LEGWEAR_NOT_WORN_OR_OPEN_RE.test(part))) return [];
+  return pieces.filter((part) => FOOT_COVERING_LEGWEAR_RE.test(part));
+}
+
+function normalizeFootwearLegwearConflict(prompt, negative) {
+  const text = String(prompt || "");
+  const covered = footCoveringLegwearPieces(text);
+  if (!covered.length) return { prompt, negative };
+  const bareClaim = /\b(?:barefooted|barefoot|bare[ -](?:feet|foot|toes?))\b|裸足|赤脚|光脚|赤足|光着脚/i;
+  const alreadyNoShoes = /\bno shoes\b/i.test(text);
+  if (!bareClaim.test(text) && !alreadyNoShoes) return { prompt, negative };
+  let next = text
+    .replace(/\bbare\s+(?:feet|foot|toes?)\b/gi, "hosiery-covered feet")
+    .replace(/\bbarefooted\b/gi, "no shoes")
+    .replace(/\bbarefoot\b/gi, "no shoes")
+    .replace(/裸足|赤脚|光脚|赤足|光着脚/g, "不穿鞋");
+  if (!/\bno shoes\b/i.test(next)) next += ", no shoes";
+  if (bareClaim.test(text)) next += ", hosiery covering both feet and toes, legs and feet fully enclosed in legwear fabric, stocking-covered feet";
+  // We explicitly requested no shoes (feet covered by hosiery). A stale "no shoes"
+  // in the negative would fight that corrected intent, so remove only that token.
+  let nextNeg = String(negative || "").split(",").map((part) => part.trim()).filter((part) => part && !/^(?:no shoes|shoeless|不穿鞋)$/i.test(part)).join(", ");
+  if (bareClaim.test(text) && !/\bbarefoot\b/i.test(nextNeg)) nextNeg += `${nextNeg ? ", " : ""}barefoot, bare feet, bare toes, exposed toes, toeless legwear, open-toe hosiery`;
+  return { prompt: next, negative: nextNeg };
+}
+
 const REALISTIC_STYLE_IDS = new Set(["real-simulation", "semi-real-simulation", "ultrareal"]);
 const REAL_ANATOMY_POS = "anatomically correct human body, natural human anatomy, exactly two arms, exactly two legs, exactly two hands, exactly two feet, five fingers per hand, five toes per foot, accurate limb count, coherent joints, natural joint articulation";
 const REAL_ANATOMY_NEG = "bad anatomy, bad hands, bad feet, extra fingers, missing fingers, fused fingers, extra toes, missing toes, fused toes, deformed hands, deformed feet, deformed limbs, extra limbs, extra hands, extra arms, extra legs, extra feet, multiple limbs, twisted limbs, fused limbs, missing limbs, malformed hands, malformed feet, polydactyly, duplicate feet, duplicate limbs";
@@ -858,6 +901,7 @@ function applyRealSimulationSafetyGuard(prompt, negative, style) {
     nextPrompt = nextPrompt.slice(0, -scoreTail.length);
   }
   const base = String(nextPrompt || "");
+  const coveredLegwear = footCoveringLegwearPieces(base).length > 0;
   const multiplePeople = /\b(?:2girls|2boys|3girls|3boys|two (?:women|girls|men|boys|people)|three (?:women|girls|men|boys|people)|multiple (?:girls|boys|women|men)|couple|group|duo|trio)\b/i.test(base);
   const unusualCamera = /\b(?:low[- ]angle|high[- ]angle|dutch|tilt(?:ed)?(?: angle)?|fisheye|wide[- ]angle|worm'?s[- ]eye|bird'?s[- ]eye|overhead|top[- ]down|bottom[- ]up|from below|from above|from behind|foreshorten\w*|extreme perspective|extreme angle)\b/i.test(base);
   const acrobaticPose = /\b(?:handstand|backbend|cartwheel|somersault|bridge|squat\w*|crouch\w*|kneel\w*|arched|twisted pose|lying on her back|arms raised|legs raised|legs spread)\b/i.test(base);
@@ -875,8 +919,12 @@ function applyRealSimulationSafetyGuard(prompt, negative, style) {
   if (unusualCamera && /\bclose[- ]?up\b/i.test(base)
       && /\b(?:squat\w*|crouch\w*|kneel\w*|handstand|bridge|feet|foot|toes|legs?|knees?|full[- ]body)\b/i.test(base)) {
     nextPrompt = nextPrompt.replace(/\bclose[- ]?up\b/gi, "full-body shot");
-    nextPrompt += ", full-body shot showing the entire body from head to toe, exactly two bare feet resting flat on the floor beneath her, legs naturally attached to her hips";
-    nextNegative += ", extra feet, extra legs, soles facing camera, feet lifted toward camera, feet in foreground";
+    nextPrompt += coveredLegwear
+      ? ", full-body shot showing the entire body from head to toe, exactly two hosiery-covered feet resting flat on the floor beneath her, toes enclosed by the stockings, legs naturally attached to her hips"
+      : ", full-body shot showing the entire body from head to toe, exactly two bare feet resting flat on the floor beneath her, legs naturally attached to her hips";
+    nextNegative += coveredLegwear
+      ? ", extra feet, extra legs, soles facing camera, feet lifted toward camera, feet in foreground, barefoot, bare feet, bare toes, exposed toes, toeless legwear"
+      : ", extra feet, extra legs, soles facing camera, feet lifted toward camera, feet in foreground";
   }
   return { prompt: nextPrompt + scoreTail, negative: nextNegative };
 }
@@ -975,6 +1023,15 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
   } catch {}
 
+  // ⓪b "barefoot + thighhighs/pantyhose/stockings" means no shoes with hosiery-covered
+  // toes, never stocking legs ending in naked feet. Normalize before anatomy guards
+  // and foot-detail additions (which would otherwise reinforce exposed toes).
+  {
+    const legwear = normalizeFootwearLegwearConflict(prompt, negative);
+    prompt = legwear.prompt;
+    negative = legwear.negative;
+  }
+
   // ① 用角色库里的外观强制纠正提示词（手写也能生效）
   try {
     const matched = analyzeCharacterTraits(prompt).rows || [];
@@ -1032,12 +1089,20 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     prompt = safety.prompt;
     negative = safety.negative;
   }
-  if (/feet|foot|toes|barefoot|footwear|足|脚|丝袜|裸足/i.test(prompt)) {
+  if (/feet|foot|toes|barefoot|footwear|足|脚|丝袜|裸足|thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?|socks?/i.test(prompt)) {
     // “脚踩地板/站立/深蹲”不该强塞 detailed soles，否则模型可能为了展示脚底另画一对脚。
     // 只有明确要 soles、脚底或“toes in foreground”时才加。
     const soleFocus = /\bsoles?\b|脚底|脚心|脚掌|脚板|plantar|toes? (?:in|near) (?:the )?(?:close |immediate )?foreground/i.test(prompt);
-    prompt += ", detailed toes, five toes per foot, accurate toe count, clean foot anatomy" + (soleFocus ? ", detailed soles" : "");
-    negative += ", missing toes, extra toes, fused toes, deformed feet, bad feet";
+    const coveredHosiery = footCoveringLegwearPieces(prompt);
+    if (coveredHosiery.length) {
+      // Stockings/thighhighs/pantyhose/tights/fishnets/socks cover the feet too.
+      // Reinforce fabric-covered feet instead of asking for naked "detailed toes".
+      prompt += ", hosiery covering both feet and toes, stocking-covered feet, hosiery fabric fully enclosing the feet, covered toes";
+      negative += ", barefoot, bare feet, bare toes, exposed toes, toeless legwear, open-toe hosiery, missing toes, extra toes, fused toes, deformed feet, bad feet";
+    } else {
+      prompt += ", detailed toes, five toes per foot, accurate toe count, clean foot anatomy" + (soleFocus ? ", detailed soles" : "");
+      negative += ", missing toes, extra toes, fused toes, deformed feet, bad feet";
+    }
   }
   // 场景一致性：室内请求不要出现户外光景（AI 偶尔会自作主张加树影阳光）
   {
