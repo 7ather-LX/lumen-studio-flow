@@ -1161,15 +1161,20 @@
     const hint = $("#sizeHint");
     const detail = $("#pixelHint");
     const hires = $("#hires");
+    const plan = resolvePixelPlan();
+    const performance = resolvePerformanceProfile();
+    // 让界面反映真实生效值：非自定义性能档由档位决定 Hires，低像素档始终关闭。
+    if (hires) {
+      hires.disabled = plan.tier === "low" || performance.mode !== "custom";
+      if (plan.tier === "low") hires.checked = false;
+      else if (performance.mode !== "custom") hires.checked = Boolean(performance.hires);
+    }
     if (state.initImage && state.referenceAutoSize && state.referenceSize) {
       if (hint) hint.textContent = "跟随参考图";
       if (detail) detail.textContent = "当前尺寸跟随参考图；低像素档仍会省略 Hires 的额外 10 步。";
-      if (hires) hires.disabled = resolvePixelPlan().tier === "low";
       return;
     }
-    const plan = resolvePixelPlan();
     if (hint) hint.textContent = `${plan.width} × ${plan.height}`;
-    if (hires) hires.disabled = plan.tier === "low";
     if (!detail) return;
     const who = plan.policy === "auto" ? `自动 · ${plan.reason}` : (plan.tier === "low" ? "手动低像素" : "手动高像素");
     const pixels = (plan.width * plan.height / 1e6).toFixed(2);
@@ -1210,6 +1215,7 @@
     const profile = resolvePerformanceProfile();
     const hint = $("#performanceHint");
     if (hint) hint.textContent = `${profile.label} · ${profile.unet.includes("2.9B") ? "2.9B" : "旧 Anima"}`;
+    updateFrameHint();
     return profile;
   }
 
@@ -5406,9 +5412,9 @@ async function characterFactsByTag(tag) {
     };
     $("#presetGear")?.addEventListener("change", () => applyGearPreset($("#presetGear").value));
     const COMPOSITION_PRESETS = {
-      closeup: { aspect: "3:4", denoise: "0.88", note: "特写：3:4（1152×1536）· 重绘 88%。低于 0.8 会残留原图发色。" },
-      half: { aspect: "2:3", denoise: "0.82", note: "半身：2:3（1024×1536）· 重绘 82%。实测 0.75–0.85 构图稳定，0.90 开始漂。" },
-      full: { aspect: "16:9", denoise: "0.75", note: "全身/全景：16:9（1216×688）· 重绘 75%。实测 0.85 以上会缩小人物、偏色。" },
+      closeup: { aspect: "3:4", denoise: "0.88", note: "特写：3:4 · 重绘 88%。低于 0.8 会残留原图发色；实际像素由画幅+像素档决定。" },
+      half: { aspect: "2:3", denoise: "0.82", note: "半身：2:3 · 重绘 82%。实测 0.75–0.85 构图稳定，0.90 开始漂；实际像素由画面面板决定。" },
+      full: { aspect: "16:9", denoise: "0.75", note: "全身/全景：16:9 · 重绘 75%。实测 0.85 以上会缩小人物、偏色；实际像素由画面面板决定。" },
     };
     const applyCompositionPreset = (mode) => {
       const preset = COMPOSITION_PRESETS[mode];
@@ -6027,6 +6033,9 @@ async function characterFactsByTag(tag) {
     $("#helpButton").addEventListener("click", () => $("#helpModal").classList.remove("hidden"));
     $("#closeHelp").addEventListener("click", () => $("#helpModal").classList.add("hidden"));
     $("#openTutorial")?.addEventListener("click", () => { bridge.openTutorial().catch((error) => toast(error?.message || String(error))); });
+    document.querySelectorAll("[data-guide-anchor]").forEach((node) => node.addEventListener("click", () => {
+      bridge.openTutorial(node.dataset.guideAnchor).catch((error) => toast(error?.message || String(error)));
+    }));
     $("#nsfwTagSearch")?.addEventListener("input", renderNsfwTags);
     $("#nsfwTagChevron")?.addEventListener("click", () => toggleNsfwCollapsed());
     $("#nsfwTagPanel")?.querySelector(".panel-head")?.addEventListener("click", (event) => {

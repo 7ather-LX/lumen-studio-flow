@@ -86,7 +86,7 @@
                     <span class="eyebrow">01 / PROMPT</span>
                     <h2>你想画什么？</h2>
                   </div>
-                  <span class="hint">自由提示词 · 结构化开启时以 ANIMA 区为准</span>
+                  <span class="hint">自由提示词始终参与；开启结构化时合并下方 ANIMA 六段字段</span>
                 </div>
                 <textarea id="prompt" rows="7" spellcheck="false" placeholder="例如：1girl, silver hair, red eyes, black sailor suit, cherry blossoms, soft cinematic light, anime cel shading"></textarea>
                 <div class="prompt-actions">
@@ -395,7 +395,7 @@
                     <option value="auto">自动识别</option>
                     <option value="fast">快速档 · 旧 Anima</option>
                     <option value="quality">质量档 · Anima 2.9B</option>
-                    <option value="low">低显存 · 512×768</option>
+                    <option value="low">低显存 · 旧 Anima / 无 Hires / 单张</option>
                     <option value="custom">自定义 · 用手动参数</option>
                   </select>
                 </label>
@@ -722,7 +722,7 @@
           <label class="field">
             <span>ComfyUI 目录</span>
             <div class="dir-row">
-              <input id="settingDir" type="text" placeholder="F:\LumenFlow\comfy\ComfyUI_windows_portable" />
+          <input id="settingDir" type="text" placeholder="例如 D:\LumenFlow\ComfyUI_windows_portable；留空自动发现" />
               <button class="mini-button" id="browseDir">选择</button>
             </div>
           </label>
@@ -832,7 +832,7 @@
           <button class="icon-button" id="closeTraining">×</button>
         </div>
         <div class="modal-body">
-          <p class="modal-note">拖入已经裁切好的安全素材。只写入本机 F 盘训练目录，不上传；露骨内容不要放入。</p>
+          <p class="modal-note">拖入已经裁切好的安全素材。只写入本机训练目录，不上传；露骨内容不要放入。</p>
           <div class="reference-drop" id="trainingDrop">
             <input id="trainingFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden />
             <div id="trainingEmpty">
@@ -862,7 +862,7 @@
           </div>
           <label class="field"><span>说明 / 词汇定义</span><input id="trainingDescription" type="text" placeholder="告诉软件这个词代表什么" /></label>
           <div class="training-grid" id="trainingGrid"></div>
-          <p class="modal-note" id="trainingPathHint">保存位置：F:\DSH WORKSPACE\lumen-flow\training\inbox</p>
+          <p class="modal-note" id="trainingPathHint">保存位置：本机训练目录（入库后显示实际路径）</p>
         </div>
         <div class="modal-footer">
           <button class="ghost-button" id="clearTraining">清空</button>
@@ -876,47 +876,139 @@
       <div class="modal help-modal">
         <div class="modal-head">
           <div>
-            <span class="eyebrow">GUIDE</span>
-            <h2>Lumen Studio Flow</h2>
+            <span class="eyebrow">GUIDE · v0.3.68</span>
+            <h2>Lumen Studio Flow 使用手册 · 速查版</h2>
           </div>
-          <button class="icon-button" id="closeHelp">×</button>
+          <button class="icon-button" id="closeHelp" title="关闭">×</button>
         </div>
         <div class="modal-body help-body">
-          <p class="hint">第一次用建议先看图文教程：从装好到调好每一个参数，全部配套实拍示例图。</p>
-          <p><button class="mini-button primary-mini" id="openTutorial">打开图文教程（含参数详解）</button></p>
-          <h3>1. 安装与启动</h3>
-          <ol>
-            <li>安装包默认创建桌面快捷方式，安装目录可以自己选择，建议放在 F 盘。</li>
-            <li>首次启动后在“设置”里确认 ComfyUI 目录、Python 路径和 F 盘输出目录。</li>
-            <li>本地模型放在：<code>models/diffusion_models</code>、<code>models/text_encoders</code>、<code>models/vae</code>、<code>models/loras</code>。</li>
-            <li>点左下角“启动本地引擎”，等到 ComfyUI 在线再生成。</li>
-          </ol>
-          <h3>2. 性能档</h3>
-          <p><b>自动识别</b>会读取可用显存；低于 3.5GB 自动切低显存。<b>快速档</b>用旧 Anima，<b>质量档</b>用 2.9B，<b>低显存</b>为 512×768、16 steps、batch 1。接入本地大模型后优先选低显存或在设置里勾选 <code>--lowvram</code>。</p>
-          <h3>3. 图生图 / 参考</h3>
-          <p>上方参考图负责构图和画风；下方角色参考负责锁角色。建议重绘幅度 40%–55%，角色引导 5–8。想让参考图画风直接进入结果时，把风格 LoRA 强度调到 0；需要某个画风时再单独提高。</p>
-          <p>“以当前图重绘”会继承 prompt、negative 和 seed；“借鉴这张”会切换为角色参考。参考图加载后画幅自动跟随，点画幅按钮可以覆盖。</p>
-          <h3>4. 训练素材</h3>
-          <p>在“训练素材”里拖入图片，选择常见类型或输入自定义类型。自定义类型只能用小写字母、数字、下划线或连字符；显示名称、触发词和说明会写入 <code>training/labels.json</code>，后续训练脚本可读取这个词汇定义。</p>
-          <h3>5. 作品管理</h3>
-          <p>“作品”页支持勾选、全选、收藏和批量再加工。批量再加工会把第一张选中作品载入创作页，再改参数重新生成；收藏保存在本机 localStorage。</p>
-          <h3>6. API 与本地生成</h3>
-          <p>本地生成没有次数限制。只有把引擎切到外部 API 时才会使用外部额度；外部额度不会锁住本地 ComfyUI。API 地址、模型和 Key 在设置里填写。</p>
-          <h3>7. 关闭与显存</h3>
-          <p>关闭软件时会结束由软件启动的 ComfyUI 进程树，释放显存和内存；外部启动的 ComfyUI 不会被误杀。若显存仍未释放，可在任务管理器确认 python.exe 是否退出。</p>
-          <h3>8. 参数说明（重要）</h3>
-          <p><b>重绘幅度（denoise）</b>：决定「保留多少参考图」。30% 只补细节；45% 换材质和光影、构图基本不变；70% 换角色但保动作；<b>85–90% 才是换角色 + 换质感的正区间</b>。低于 0.8 会残留参考图的发色与五官特征，2.5D 厚涂换角色请用 0.88。</p>
-          <p><b>风格 LoRA 强度</b>：0 表示不额外加载画风 LoRA，完全靠提示词和参考图；0.4–0.6 会明显带偏向；1.0 是满强度。2.5D 厚涂本身不需要 LoRA，保持 0–0.3 更干净。</p>
-          <p><b>步数</b>：每张图采样多少步。20 步够快、32 步细节更稳；低于 16 步容易糊。<b>CFG</b>：提示词服从度。3.5 更柔和、4.5 更贴提示词、6 以上容易过饱和和崩结构。</p>
-          <p><b>种子（seed）</b>：同 seed + 同参数 = 同构图，便于比较。想复现某张就填回那张的 seed；每次换 seed 才能得到新构图。</p>
-          <p><b>出图档位</b>：一次设好「重绘幅度 + 风格强度」的组合，省得手动试。选完仍可手动微调。</p>
-          <p><b>构图档位</b>：按你要的构图直接设好画幅和推荐重绘幅度。实测结论——特写用 3:4 + 88%，半身用 2:3 + 82%，全身/全景用 16:9 + 75%。<b>全景千万不要用 0.85 以上</b>：提示词会压过参考图，人物缩小、跑色，甚至把整张图重画成特写。另外提示词里的构图词（close-up / cowboy shot / full body）必须和你要的构图一致，否则再低的 denoise 也留不住构图。</p>
-          <h3>9. 常见问题</h3>
-          <p><b>找不到 ComfyUI：</b>目录要选到包含 <code>ComfyUI</code> 和 <code>python_embeded</code> 的那一层。</p>
-          <p><b>角色不像：</b>换复杂度更高的官方/立绘参考，角色引导提高到 6–8，并检查 negative 是否包含 hat / sunglasses / 错误发色。</p>
-          <p><b>黑帽/墨镜：</b>在 negative 加 <code>hat, cap, beret, top hat, sunglasses, goggles</code>，默认三张里筛一张。</p>
-          <p><b>床上蓝发污染：</b>不要用蓝发床图做构图参考，改用黑发床图。</p>
-          <p class="help-foot">完整说明与模型：GitHub <code>7ather-LX/lumen-studio-flow</code>。作者：Banan1ce_up；本软件完全免费，为爱发电。</p>
+          <div class="guide-hero">
+            <div>
+              <strong>第一次用？先看“三分钟上手”。</strong>
+              <p>这里是随查手册：每个按钮做什么、参数何时动。完整图文教程含实拍界面、参数对照图和专项路线。</p>
+            </div>
+            <button class="mini-button primary-mini" id="openTutorial">打开完整图文教程 ↗</button>
+          </div>
+          <div class="guide-jumps">
+            <button class="guide-link" data-guide-anchor="quickstart">三分钟上手</button>
+            <button class="guide-link" data-guide-anchor="low-spec">低配电脑路线</button>
+            <button class="guide-link" data-guide-anchor="realism">真实系怎么选</button>
+            <button class="guide-link" data-guide-anchor="upscale">高清化保纹理</button>
+            <button class="guide-link" data-guide-anchor="download">下载与部署</button>
+            <button class="guide-link" data-guide-anchor="trouble">出问题怎么查</button>
+          </div>
+
+          <details class="guide-details" open>
+            <summary><span>01</span> 三分钟上手：引擎 → 画什么 → 生成</summary>
+            <ol class="guide-steps">
+              <li><b>确认左下角 ENGINE：</b>“在线”或“CPU 模式”都能生成；离线先点“启动本地引擎”。首次缺运行环境时在部署窗口点“开始部署”。</li>
+              <li><b>选画风：</b>在提示词框下方点一个画风胶囊（默认“平面赛璐珞”）。只想要自己的描述可选“跟随提示词”；新手先用默认画风也能出图。</li>
+              <li><b>写画面：</b>直接在上方提示词框写英文 tag 或中文描述；不会写就展开“标准提示词顺序”，用“一句话描述”点“生成标准提示词”，或者点“AI 一起写”。</li>
+              <li><b>选画幅/像素：</b>画面面板里选比例；像素档保持“自动”。12GB 显存档会选高像素，8GB 及以下/CPU 会选低像素。</li>
+              <li><b>点“生成图片”：</b>等待结果出现在右侧“输出”。完成后可点“打开文件位置”“复用种子”“以当前图重绘”“借鉴这张”。</li>
+            </ol>
+            <p class="guide-tip">第一次建议：3:4、自动像素、自动性能档、数量保持默认；先确认能稳定出图，再调步数、参考图与 Hires。</p>
+          </details>
+
+          <details class="guide-details">
+            <summary><span>02</span> 安装、下载与部署：每个按钮</summary>
+            <p><b>下载：</b>GitHub Release 的 Setup 是安装版，另一个是免安装版；可同时下载 <code>SHA256SUMS_版本.txt</code> 校验。安装包未做付费签名，“更多信息 → 仍要运行”是 SmartScreen 提示。</p>
+            <p><b>部署完整运行环境：</b>只在缺少 ComfyUI/Python 时使用。安装目录留空即可：有可写 F 盘才用 <code>F:\LumenFlow</code>，否则用 <code>%APPDATA%\Lumen Studio Flow\runtime</code>。“浏览…”可改目录；“开始部署”下载约 7.8GB；“取消部署”保留已下载部分；“导入已下载的压缩包…”可离线导入 ComfyUI 包；“使用已有 ComfyUI…”接管现有安装。</p>
+            <p><b>下载可靠性：</b>GitHub 资源自动尝试多条加速线并回退直连；大文件支持断点续传，完成时校验固定大小与 SHA-256。自定义代理可在启动前设置 <code>LUMEN_GH_PROXY</code>。详细说明见完整教程“下载与部署”。</p>
+            <p><b>左侧 ENGINE 卡片：</b>绿点“在线”显示显卡/显存；“CPU 模式”较慢；“启动本地引擎”拉起 ComfyUI；左下角版本号可核对版本。</p>
+          </details>
+
+          <details class="guide-details">
+            <summary><span>03</span> 提示词、28 种画风、标签与随机灵感</summary>
+            <p><b>自由提示词：</b>始终参与生成。开启画风胶囊会追加该画风词块；“负向词 +”控制不想出现的质量差、畸形、多余手指、水印等内容。“自动识别提示词中的画风”只协助识别画风，手动点画风胶囊更可控。</p>
+            <p><b>画风：</b>共 28 种。新手推荐先试“平面赛璐珞 / Anima 基础 / 2.5D 柔光 / 精细质感 / 现实模拟 / 插件现实模拟 / 半现实模拟”；其余涵盖 2.5D、赛璐珞、萌系、水墨、黑白、复古、粉彩、电影感等。点胶囊会同时套入推荐步数/CFG/重绘/风格强度，之后仍可手动改；鼠标悬停可看说明。真实模拟四种画风的高清化适配见第 12 条与教程。</p>
+            <p><b>标准提示词顺序（结构化）：</b>把提示词拆成 01 质量/安全、02 人数与角色、03 作品、04 @画师、05 普通标签、06 自然语言，实时预览“最终提示词”。它不会丢掉上方自由提示词，两者会合并去重；“复制”复制最终词。</p>
+            <p><b>一句话生成：</b>在“一句话描述”里写画面，点“生成标准提示词”填进结构化字段；点“AI 一起写”打开露米对话专门补全角色/画风/画师。</p>
+            <p><b>随机灵感：</b>“🎲 随机灵感”按角色/动作/场景/表情/服装/画风抽一组，可切“普通 / NSFW”；抽到后“填入提示词”“交给 AI 写词”或“再抽一次”。</p>
+            <p><b>NSFW 标签面板：</b>143 个标签分 7 组（人数与关系、体型与特征、服装、动作与姿势、表情与状态、场景与光线、镜头与画质）。搜索框可按中文/英文找；只有手动点选才加入，再点取消，不会自动匹配。软件使用不主动打码的本地模型与清洗规则。</p>
+          </details>
+
+          <details class="guide-details">
+            <summary><span>04</span> 画面面板：画幅、像素、性能、预设、步数/Hires/种子</summary>
+            <p><b>画幅：</b>8 种，同时决定构图比例。右上角数字是当前所选档的底图尺寸。</p>
+            <div class="guide-scroll"><table class="guide-table"><thead><tr><th>画幅</th><th>高像素档</th><th>低像素档</th></tr></thead><tbody>
+              <tr><td>1:1</td><td>1280×1280</td><td>896×896</td></tr><tr><td>3:4</td><td>1152×1536</td><td>768×1024</td></tr>
+              <tr><td>2:3</td><td>1024×1536</td><td>768×1152</td></tr><tr><td>9:16</td><td>896×1600</td><td>576×1024</td></tr>
+              <tr><td>4:3</td><td>1536×1152</td><td>1024×768</td></tr><tr><td>3:2</td><td>1536×1024</td><td>1152×768</td></tr>
+              <tr><td>16:9</td><td>1600×896</td><td>1024×576</td></tr><tr><td>21:9</td><td>1792×768</td><td>1344×576</td></tr>
+            </tbody></table></div>
+            <p><b>像素档：</b>“自动”按显卡显存总量选：12GB 级高像素，其余/CPU/离线低像素；可手动覆盖并保存。低像素不是简单缩图：还会关闭 Hires 并省去额外 10 步。</p>
+            <p><b>性能档：</b>非自定义档会接管模型、Hires 和批量，滑杆步数/CFG仍手控。</p>
+            <ul>
+              <li><b>自动识别：</b>读取实际显卡/显存。CPU、离线、显存过紧或小显存时走低显存档；其余走质量档。</li>
+              <li><b>快速档：</b>旧 Anima、无 Hires、单张。</li>
+              <li><b>质量档：</b>Anima 2.9B、Hires 1.15×、单张。</li>
+              <li><b>低显存：</b>旧 Anima、无 Hires、单张；实际像素仍取决于画幅+像素档。</li>
+              <li><b>自定义：</b>不覆盖 Hires（可手勾），步数/CFG/数量按滑杆；不等于打开全部模型选项。</li>
+            </ul>
+            <p><b>出图档位：</b>轻修细节=重绘30%/风格0.35；保构图换质感=45%/0.55；换角色保构图=70%/0.75；换角色+2.5D厚涂=88%/1.0。只是快捷设置，可选“自定义”不干预。</p>
+            <p><b>构图档位：</b>特写=3:4/88%；半身=2:3/82%；全身或全景=16:9/75%。同时改画幅与重绘幅度，画风参数、提示词构图词要和它一致。</p>
+            <p><b>步数：</b>8–60，默认/画风预设常见28–32；步数太少易糊，32以后收益递减。“CFG”：1–10，步长0.5；Anima 常见4.5，真实系预设6；过高易硬、过饱和。“数量”：1–10；非自定义性能档实际会固定单张。</p>
+            <p><b>高清放大（Hires）：</b>先低分辨率采样，再放大latent并追加去噪采样。质量档默认开启1.15×并加10步；低像素档、低显存档和快速档关闭。界面会按真实生效状态显示勾选/禁用，自定义档才手控。详情页的“+10 高清修复”就是它。</p>
+            <p><b>种子：</b>-1或点🎲/↻随机；固定整数+同参数更易复现，但模型/画风/像素/Hires变化仍会改变画面。</p>
+          </details>
+
+          <details class="guide-details">
+            <summary><span>05</span> 三种参考图与重绘参数</summary>
+            <p><b>参考图（构图/画风，img2img）：</b>拖入或点选，本机处理。加载后默认自动跟随参考图比例，点画幅按钮可覆盖。快捷档：轻修=重绘25%；保风格=50%并切目标2.5D；保构图=40%；借构图=62%且不Hires；角色参考=40%并切Anima Ref Adapter。它们也会改Hires/CFG/步数/风格强度，之后可手调。</p>
+            <p><b>重绘幅度 denoise：</b>15%–30%只补细节；35%–50%保构图换质感；55%–90%借构图重画。越低越像参考，越高越听提示词。做角色替换通常70%以上，换角色并重画质感可到85%–90%。 “参考方式”选 img2img 借构图/画风，或 Anima Ref Adapter 锁角色；“角色引导强度”1–10（常用5–8）越高越贴参考。</p>
+            <p><b>角色参考：</b>在创作页下方的独立面板；只锁角色身份，场景仍按提示词；与上方构图参考可同时用。</p>
+            <p><b>质感/部位参考：</b>独立面板；可填“参考说明（自定义）”和“质感参考强度”0.1–1.5（默认0.65），用于丝袜、皮肤、手脚或材质，不作为构图主体。</p>
+            <p><b>风格 LoRA 强度：</b>0不追加当前画风LoRA权重，0.4–0.6有偏向，1.0满强度；各画风胶囊有自己的默认值。参考图里的画风与LoRA较强时可降低它。</p>
+            <p><b>精修部位/区域/范围/轮次：</b>这些下拉保留在界面中，但当前版本生成已取消自动 Face Detailer 精修调用；不能把它们当作一键修手脚。手脚问题优先换参考图、调整提示词/画风、重新抽卡或低重绘局部重画出图。</p>
+          </details>
+
+          <details class="guide-details">
+            <summary><span>06</span> 输出、作品、详情与批量按钮</summary>
+            <p><b>输出区：</b>顶部显示张数/seed；自动高清化勾选后生成成功会按所选引擎与2x/3x/4x自动放大（失败跳过），开启低清图自动清理属于有风险的便利功能，先保留原图更安全。底部“打开文件位置”“复用种子”“以当前图重绘”“借鉴这张”均针对当前结果；下方“简化工作流”可展开看节点说明。</p>
+            <p><b>作品页：</b>“刷新”重新扫描；“作品 / 隐藏作品 / ✎ 有笔记”筛选；每张左上/角有勾选与收藏星标。批量栏：“全选”“收藏选中”（本机保存）、“批量再加工”（只将第一张选中图载入创作页，以图重绘，其余不自动处理）、“批量高清化”（保留原图另存副本）、“隐藏选中/取消隐藏”（隐藏不是删除，可切隐藏页恢复）、“删除选中”（确认后不可恢复）。</p>
+            <p><b>点开作品详情：</b>大图可−/+/适应、滚轮缩放、拖动；“⛶”放大详情窗；“复制”复制提示词；“★收藏”；“✨高清化”直接用当前高清设置出副本；“隐藏此作品”；“↓下载”另存当前图；“保存笔记”与星级存到本机磁盘备份；“复用参数”回填原提示词/负向/seed；“以当前图重绘”；“作为角色参考”；“打开文件位置”；“删除作品”。只查看大图不会自动改参数，需手点复用或重绘。</p>
+            <p><b>历史与笔记：</b>生成元数据随PNG同名JSON保存，详情可看尺寸、步数、CFG、种子、模型、高/低像素；笔记/评分按文件名落盘到应用数据目录，清缓存仍能从备份恢复。元数据随文件移动/改名可能对不上，备份时建议连PNG+JSON+work-notes一起。</p>
+          </details>
+
+          <details class="guide-details">
+            <summary><span>07</span> 高清化加工：倍数、引擎、保纹理与导入</summary>
+            <p><b>它做什么：</b>只放大既有图片，不经过采样器、不重绘角色/构图；原图保留，另存为 <code>名字-hd2x/3x/4x.png</code>，同名已存在时按原流程更新该高清副本。右侧“刷新来源”重扫；点一张作品或“导入本机图片”（PNG/JPG/WebP）选择来源；“开始高清化”执行，下方显示结果与所用模型/模式。</p>
+            <p><b>放大倍数：</b>2×/3×/4×，越大越慢越吃显存/内存。默认2×最常用。</p>
+            <p><b>放大引擎：</b>默认“自动”。现实模拟、插件现实模拟、半现实模拟、精细质感（含旧作品指纹识别）2×优先通用 <b>RealESRGAN_x2plus</b>，3×/4×优先通用 <b>x4plus</b>；动漫/2.5D等其他画风优先动漫6B；也可手动指定 x2plus/x4plus/anime6B/Lanczos。Lanczos只做插值、不增细节；缺AI模型会显示约145MB安装按钮与打开模型目录。</p>
+            <p><b>保纹理：</b>关闭=不追加；标准=推荐；强=增强更明显。二次元走经典高频回叠+适度锐化保留线稿/网点；四种真实系走自然照片级微纹理，只恢复亮度域亮斑并压低暗边与过度USM，专门解决水珠、水渍、湿皮肤被描成硬黑线的问题。真实系关闭时保留纯AI输出。</p>
+            <p><b>导入图限制：</b>自动引擎依赖作品元数据识别画风；完全无元数据的本机导入图按原有默认动漫路径保守处理，重要真实系水景建议从作品库选原始生成图。</p>
+          </details>
+
+          <details class="guide-details">
+            <summary><span>08</span> 姿势服装、参考库、提示词库、训练素材</summary>
+            <p><b>姿势 / 服装：</b>内置元数据目录可搜姿势/服装/人像关键词并筛类型、分类；缩略图不随安装包分发，仅在自行导入参考图后本地显示。它是素材索引，不是生图模型。</p>
+            <p><b>参考库：</b>按角色/手部/脚部/足部写实/丝袜布料/画风/构图/未分类管理本机参考；“选择图片”可多选添加；“自定义分类+分类说明+添加分类”建自己的分类，“改用内置分类”重置当前自定义；“显示全部”在最近列表展开全部；“打开参考库文件夹”定位本地文件。图片只在本机，备份请打开该文件夹。</p>
+            <p><b>优质提示词：</b>内置旧版 Studio 提示词可搜索；每项“套用”写回创作区提示词，“编辑”载入编辑区。自己写的正向/负向/名称可“保存提示词”或“更新提示词”；自定义可删除，内置可另存自定义。自定义保存在本机浏览器localStorage，清缓存前可自行抄存。</p>
+            <p><b>训练素材：</b>拖入或选择已裁切的安全图片（可多选）。风格标签可选清透赛璐珞、柔和萌系、2.5D半写实、人体/手部/脚部、足部正确5趾、丝袜/布料纹理、手部五指结构、角色参考、画风参考或自定义。自定义类型只允许小写英文/数字/_/-；“显示名称”“触发词”“说明/词汇定义”一起入库。“清空/取消”放弃当前队列；“入库”复制到本机训练目录并写labels.json清单。它只做素材收集，不自动开始训练，更不是生图必需步骤。</p>
+          </details>
+
+          <details class="guide-details">
+            <summary><span>09</span> 设置、工作流与 AI 写词：按钮怎么用</summary>
+            <p><b>设置：</b>“运行方式”本地ComfyUI或外部API；外部API可选预设、地址、模型、仅存本机的Key，额度由第三方计费。AI关键词模式可本地AI/外部OpenAI兼容API/关闭；本地AI可选GPU加速（和ComfyUI错峰占显存）或CPU、GGUF/llama-server路径、上下文长度；“下载/安装本地AI”约520MB；“一键部署完整环境”部署约8GB运行时。ComfyUI API地址默认127.0.0.1:8188；Python/ComfyUI目录可手填或选择，输出目录留空用默认；“刷新模型列表”读取模型。模型模式Anima用UNET/CLIP/VAE，标准Checkpoint用Checkpoint+LoRA；勾“低显存启动”给ComfyUI加--lowvram（下次启动生效）；字号缩放0.8–1.4。“角色外观库”保存/批量导入/导出外貌标签，只写长相不写衣服。“取消”不改配置，“保存设置”写盘。</p>
+            <p><b>工作流：</b>显示当前默认ComfyUI图；“刷新默认工作流”读取最新默认JSON；“恢复默认”清除自定义；“应用”保存；“取消”关闭。勾“使用自定义工作流”后生成直接提交这段JSON，此时不会自动叠加高清放大、参考图或已取消的面部精修等上层步骤；不熟悉ComfyUI节点不建议开启。</p>
+            <p><b>和 AI 一起写关键词（露米）：</b>文字框写需求后点“发送”；📷选参考图可读图写词，📄附加TXT/MD/JSON等文本参考资料；“停止当前输出”只停本次回答，“重复输出一遍”重来，“清空对话”清历史，“释放本地AI”关本地进程腾显存，“填入创作区”把最终提示词写回创作页。没有明确要求的角色/画师不会乱猜；模型驻留时占用由设置决定，生图前软件会释放GPU侧重。</p>
+          </details>
+
+          <details class="guide-details">
+            <summary><span>10</span> 常见问题：先分清“下载失败 / 显存不足 / 提示词问题”</summary>
+            <ul>
+              <li><b>部署失败：</b>看部署日志里是下载/校验失败还是目录不可写；保留目录重试会续传，也可导入官方ComfyUI压缩包。不要先归罪于笔记本不能跑高像素。</li>
+              <li><b>显存不足/OOM：</b>像素档选自动或低像素，确认低像素时Hires已灰显关闭；性能档用自动/低显存；数量1；关掉其他占显存程序；在设置勾--lowvram并重启引擎。</li>
+              <li><b>生成慢：</b>确认左上ENGINE实际显卡或CPU；CPU模式很慢属正常；低像素+低显存档最快。高像素/Hires/数量/参考图都会增加耗时。</li>
+              <li><b>角色不像/构图跑偏：</b>用干净角色参考，角色引导5–8；构图参考与提示词方向一致；降重绘到合适范围，减少冲突服装/画风词；多抽几张筛选。</li>
+              <li><b>多手/多脚/手脚糊：</b>重抽、简化姿势、避免多人；负面加多余手指/融合指/畸形的对应英文词；用正确手脚参考和合适的低重绘或高分辨率重画。没有保证每seed都解剖完美的参数。</li>
+              <li><b>高清后水渍变硬线/油画脸：</b>确认真实模拟四画风自动选通用超分且保纹理标准/强；不要强制动漫6B再叠强纹理。若已更新0.3.66+，重新对原图高清化而非继续处理旧高清副本。</li>
+              <li><b>笔记/作品不见了：</b>先查“隐藏作品”“✎ 有笔记”和“加载更多”；旧版本分页不显眼。升级前备份%APPDATA%\Lumen Studio Flow（作品、配置、笔记、模型路径）。</li>
+            </ul>
+          </details>
+
+          <p class="help-foot">本页是 v0.3.68 的界面速查；完整步骤、实拍截图、专项路线见“打开完整图文教程”。项目：GitHub <code>7ather-LX/lumen-studio-flow</code>；作者：Banan1ce_up。软件完全免费，全部生成本机完成。</p>
         </div>
       </div>
     </div>
@@ -931,7 +1023,7 @@
           <button class="icon-button" id="closeReference">×</button>
         </div>
         <div class="modal-body">
-          <p class="modal-note">按角色 / 手部 / 脚部 / 画风分类保存参考图。文件只在本机 F 盘。</p>
+          <p class="modal-note">按角色 / 手部 / 脚部 / 画风分类保存参考图。文件只在本机；可通过“打开参考库文件夹”查看或备份。</p>
           <div class="field-row">
             <label class="field"><span>分类</span>
               <select id="referenceCategory" class="setting-select">

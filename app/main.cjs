@@ -1920,9 +1920,16 @@ function tutorialPath() {
     : path.join(__dirname, "..", "docs", "tutorial", "index.html");
 }
 
-async function openTutorial() {
+async function openTutorial(anchor) {
   const file = tutorialPath();
   if (!fs.existsSync(file)) throw new Error("教程文件缺失，请重新安装应用");
+  const section = String(anchor || "").trim().replace(/^#/, "").toLowerCase();
+  if (section && /^[a-z0-9-]{1,64}$/.test(section)) {
+    try {
+      await shell.openExternal(`${pathToFileURL(file).href}#${section}`);
+      return { ok: true, file, anchor: section };
+    } catch {}
+  }
   await shell.openPath(file);
   return { ok: true, file };
 }
@@ -3155,7 +3162,7 @@ ipcMain.handle("flow:references:remove", (_event, payload) => {
 });
 ipcMain.handle("flow:references:open", () => shell.openPath(referenceLibraryRoot()));
 ipcMain.handle("flow:references:crop-single", (_event, payload) => cropReferenceToSingle(payload));
-ipcMain.handle("flow:tutorial:open", () => openTutorial());
+ipcMain.handle("flow:tutorial:open", (_event, anchor) => openTutorial(anchor));
 ipcMain.handle("flow:start", async () => startComfy());
 ipcMain.handle("flow:generate", async (_event, payload) => {
   const config = readConfig();

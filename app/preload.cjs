@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld("flow", {
   setReferenceCategory: (payload) => ipcRenderer.invoke("flow:references:set-category", payload),
   openReferences: () => ipcRenderer.invoke("flow:references:open"),
   cropReferenceSingle: (payload) => ipcRenderer.invoke("flow:references:crop-single", payload),
-  openTutorial: () => ipcRenderer.invoke("flow:tutorial:open"),
+  openTutorial: (anchor) => ipcRenderer.invoke("flow:tutorial:open", anchor),
   start: () => ipcRenderer.invoke("flow:start"),
   llmStatus: () => ipcRenderer.invoke("flow:llm:status"),
   startLlm: () => ipcRenderer.invoke("flow:llm:start"),

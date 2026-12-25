@@ -3,319 +3,642 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Lumen Studio Flow 图文教程</title>
+<title>Lumen Studio Flow 图文手册 · v0.3.68</title>
 <style>
-  :root { color-scheme: dark; }
+  :root { color-scheme: dark; --bg:#0c100d; --panel:#111711; --panel2:#151c15; --line:#2a3329; --text:#e7ece3; --muted:#aebbaa; --dim:#7d8c7e; --lime:#d6ff79; --lime-dim:#b0d667; --gold:#e2c27a; --blue:#8bddff; --danger:#ff9c9c; }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; background: #0d0d0f; color: #e6e6e6;
-    font: 15px/1.85 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
-  }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: 48px 28px 120px; }
-  header { border-bottom: 1px solid #24242a; padding-bottom: 26px; margin-bottom: 40px; }
-  .eyebrow { letter-spacing: .22em; font-size: 11px; color: #8a8a92; text-transform: uppercase; }
-  h1 { font-size: 30px; margin: 10px 0 8px; letter-spacing: .01em; }
-  h2 {
-    font-size: 21px; margin: 56px 0 16px; padding-left: 12px;
-    border-left: 3px solid #d8b76a; color: #f2e6c8;
-  }
-  h3 { font-size: 16px; margin: 30px 0 10px; color: #d8b76a; }
-  p, li { color: #cfcfd4; }
-  code, .mono {
-    font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px;
-    background: #181820; border: 1px solid #26262e; border-radius: 5px;
-    padding: 1px 6px; color: #e8d9a8;
-  }
-  pre {
-    background: #12121a; border: 1px solid #26262e; border-radius: 10px;
-    padding: 16px 18px; overflow: auto; line-height: 1.7;
-  }
-  pre code { background: none; border: 0; padding: 0; color: #d8d8de; }
-  figure { margin: 26px 0; }
-  figure img { width: 100%; border-radius: 10px; border: 1px solid #26262e; display: block; }
-  figcaption { font-size: 13px; color: #8f8f98; margin-top: 10px; }
-  table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 14px; }
-  th, td { border: 1px solid #26262e; padding: 9px 12px; text-align: left; vertical-align: top; }
-  th { background: #17171f; color: #e8d9a8; font-weight: 600; }
-  tr:nth-child(even) td { background: #111117; }
-  .note {
-    border-left: 3px solid #4b7bec; background: #101724; padding: 12px 16px;
-    border-radius: 0 8px 8px 0; margin: 18px 0; font-size: 14px;
-  }
-  .warn { border-left-color: #d8b76a; background: #1a1710; }
-  .toc { background: #12121a; border: 1px solid #26262e; border-radius: 10px; padding: 18px 22px; }
-  .toc ol { margin: 8px 0 0; padding-left: 22px; }
-  .toc a { color: #cfcfd4; text-decoration: none; }
-  .toc a:hover { color: #d8b76a; }
-  .tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid #3a3a44; color: #9a9aa4; margin-right: 6px; }
-  footer { margin-top: 80px; border-top: 1px solid #24242a; padding-top: 22px; font-size: 13px; color: #7a7a84; }
+  html { scroll-behavior: smooth; scroll-padding-top: 22px; }
+  body { margin:0; background:radial-gradient(circle at 18% -10%, rgba(214,255,121,.065), transparent 38%), var(--bg); color:var(--text); font:15px/1.86 "Microsoft YaHei","PingFang SC",system-ui,sans-serif; }
+  a { color:#c7e893; text-decoration:none; }
+  a:hover { color:var(--lime); text-decoration:underline; }
+  .layout { display:grid; grid-template-columns:278px minmax(0,1fr); max-width:1540px; margin:0 auto; }
+  aside { position:sticky; top:0; height:100vh; overflow:auto; padding:30px 20px 40px 28px; border-right:1px solid var(--line); background:rgba(8,12,9,.7); }
+  .brand { display:flex; align-items:center; gap:10px; margin-bottom:22px; }
+  .brand i { width:27px; height:27px; border-radius:50%; border:2px solid var(--lime); display:inline-block; box-shadow:0 0 16px rgba(214,255,121,.25); }
+  .brand b { font-size:15px; letter-spacing:.02em; }
+  .brand small { display:block; color:var(--dim); font-size:9px; letter-spacing:.22em; }
+  .search { width:100%; padding:9px 11px; margin-bottom:14px; border:1px solid var(--line); border-radius:8px; background:#0a0e0a; color:var(--text); outline:none; }
+  .search:focus { border-color:rgba(214,255,121,.45); }
+  .toc-title { color:var(--dim); font-size:10px; letter-spacing:.2em; text-transform:uppercase; margin:18px 0 6px; }
+  .toc a { display:block; padding:4px 8px; border-left:2px solid transparent; border-radius:0 5px 5px 0; color:#aebbaa; font-size:12px; line-height:1.55; }
+  .toc a:hover,.toc a.active { color:var(--lime); border-left-color:var(--lime); background:rgba(214,255,121,.055); text-decoration:none; }
+  .toc a.hide { display:none; }
+  main { min-width:0; padding:40px clamp(22px,4.4vw,74px) 130px; }
+  header.hero { border-bottom:1px solid var(--line); padding-bottom:28px; margin-bottom:28px; }
+  .eyebrow { letter-spacing:.24em; font-size:10px; color:var(--lime-dim); text-transform:uppercase; }
+  h1 { font-size:clamp(29px,3.4vw,44px); line-height:1.25; margin:10px 0 12px; letter-spacing:-.025em; font-weight:600; }
+  .lead { color:var(--muted); max-width:850px; font-size:16px; margin:0; }
+  .badges { display:flex; flex-wrap:wrap; gap:7px; margin-top:16px; }
+  .badge { font-size:11px; color:#b8c6b4; border:1px solid var(--line); background:rgba(255,255,255,.025); border-radius:999px; padding:3px 9px; }
+  .badge.hot { color:var(--lime-dim); border-color:rgba(214,255,121,.25); }
+  .quick-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:20px 0 30px; }
+  .quick-card { display:block; padding:15px 16px; border:1px solid var(--line); border-radius:11px; background:linear-gradient(145deg, rgba(214,255,121,.045), rgba(255,255,255,.012)); color:var(--text); }
+  .quick-card:hover { text-decoration:none; border-color:rgba(214,255,121,.4); transform:translateY(-1px); }
+  .quick-card b { display:block; font-size:14px; color:var(--lime-dim); margin-bottom:3px; }
+  .quick-card span { color:var(--dim); font-size:12px; }
+  section { margin:50px 0 0; }
+  h2 { display:flex; align-items:center; gap:10px; font-size:24px; line-height:1.35; margin:0 0 14px; color:#f0e7ca; letter-spacing:-.01em; scroll-margin-top:18px; }
+  h2 .num { color:var(--gold); font:12px/1.4 Consolas,monospace; padding:3px 7px; border:1px solid rgba(226,194,122,.35); border-radius:5px; background:rgba(226,194,122,.06); }
+  h3 { font-size:17px; margin:28px 0 8px; color:var(--lime-dim); }
+  h4 { font-size:15px; color:#dce6d5; margin:20px 0 6px; }
+  p, li { color:#ced7cb; }
+  p { margin:8px 0; }
+  ul,ol { padding-left:22px; margin:8px 0 12px; }
+  li { margin:4px 0; }
+  strong,b { color:#f0f4eb; font-weight:600; }
+  code { font-family:Consolas,"Cascadia Mono",monospace; font-size:.88em; background:#182018; border:1px solid #2a3429; border-radius:5px; padding:1px 5px; color:#e9ddb3; overflow-wrap:anywhere; }
+  pre { background:#0c130e; border:1px solid var(--line); border-radius:9px; padding:13px 15px; overflow:auto; color:#dce6d5; line-height:1.7; }
+  pre code { background:none; border:0; padding:0; }
+  .callout { border-left:3px solid #74a7e8; background:rgba(64,112,180,.11); padding:11px 15px; border-radius:0 8px 8px 0; margin:14px 0; font-size:14px; }
+  .callout.tip { border-left-color:var(--lime); background:rgba(214,255,121,.065); }
+  .callout.warn { border-left-color:var(--gold); background:rgba(226,194,122,.07); }
+  .callout.danger { border-left-color:#e78383; background:rgba(210,84,84,.085); }
+  .callout b:first-child { margin-right:4px; }
+  .grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; margin:12px 0; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:13px 15px; background:rgba(255,255,255,.022); }
+  .card h4 { margin:0 0 4px; color:#e3eccf; }
+  .card p { margin:3px 0; color:var(--muted); font-size:14px; }
+  figure { margin:22px 0; }
+  figure img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:11px; box-shadow:0 18px 48px rgba(0,0,0,.32); }
+  figcaption { color:var(--dim); font-size:12px; margin-top:8px; line-height:1.65; }
+  figcaption b { color:var(--muted); }
+  .table-wrap { overflow-x:auto; margin:12px 0 18px; border:1px solid var(--line); border-radius:9px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th,td { padding:8px 11px; border-bottom:1px solid #222b22; text-align:left; vertical-align:top; }
+  th { background:#172018; color:#e7ddb5; font-weight:600; white-space:nowrap; }
+  tr:last-child td { border-bottom:0; }
+  td code { white-space:nowrap; }
+  .steps { counter-reset:step; list-style:none; padding:0; }
+  .steps > li { counter-increment:step; position:relative; padding:9px 12px 9px 46px; margin:7px 0; border:1px solid var(--line); border-radius:9px; background:rgba(255,255,255,.018); }
+  .steps > li::before { content:counter(step); position:absolute; left:12px; top:10px; width:23px; height:23px; border-radius:50%; display:grid; place-items:center; color:#11170f; background:var(--lime); font:700 12px/1 Consolas,monospace; }
+  .tracks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:13px; }
+  .track { border:1px solid var(--line); border-radius:11px; padding:14px 16px; background:#101610; }
+  .track h3 { margin:0 0 4px; font-size:16px; }
+  .track p { color:var(--muted); font-size:13.5px; }
+  .tag { display:inline-block; color:#aab99f; font-size:11px; padding:1px 7px; border:1px solid #33402f; border-radius:999px; margin:0 5px 4px 0; background:#121912; white-space:nowrap; }
+  .checklist { list-style:none; padding:0; }
+  .checklist li { padding:6px 0 6px 27px; position:relative; }
+  .checklist li::before { content:"□"; position:absolute; left:2px; color:var(--lime-dim); font-size:17px; }
+  details { border:1px solid var(--line); border-radius:9px; background:rgba(255,255,255,.018); margin:8px 0; }
+  summary { cursor:pointer; padding:10px 13px; color:#e4eddb; font-weight:600; font-size:14px; }
+  details[open] summary { border-bottom:1px solid var(--line); color:var(--lime-dim); }
+  details .detail-body { padding:6px 14px 12px; }
+  .pill-list { display:flex; flex-wrap:wrap; gap:5px; margin:7px 0; }
+  .pill-list span { padding:2px 8px; border:1px solid var(--line); border-radius:999px; color:#c2ceb9; background:#111811; font-size:12px; }
+  .shot-pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .shot-pair figure { margin:10px 0; }
+  .muted { color:var(--dim); font-size:13px; }
+  .divider { height:1px; background:var(--line); margin:34px 0; }
+  .up { position:fixed; right:22px; bottom:22px; width:40px; height:40px; border:1px solid var(--line); border-radius:50%; background:#141d15; color:var(--lime-dim); font-size:18px; cursor:pointer; opacity:.35; transition:.15s; }
+  .up:hover { opacity:1; border-color:var(--lime-dim); }
+  .no-result { display:none; color:var(--dim); font-size:12px; padding:8px; }
+  footer { border-top:1px solid var(--line); margin-top:64px; padding-top:20px; color:var(--dim); font-size:12px; }
+  @media (max-width:1020px) { .layout{display:block}aside{display:none}.quick-grid{grid-template-columns:1fr 1fr}.up{display:none} }
+  @media (max-width:700px) { .quick-grid,.grid2,.tracks,.shot-pair{grid-template-columns:1fr} main{padding:25px 16px 70px}.search{display:none} }
+  @media print { aside,.up{display:none}.layout{display:block}body{background:#fff;color:#111}main{padding:0}p,li,td{color:#222}h2,h3,h4,strong,b{color:#111}.card,.track,figure img,details,table{box-shadow:none} }
 </style>
 </head>
 <body>
-<div class="wrap">
-<header>
-  <div class="eyebrow">Lumen Studio Flow · Tutorial</div>
-  <h1>本地 AI 绘画图文教程</h1>
-  <p>从装好软件到调好每一个参数。所有示例图都是本软件在本机生成的，种子与参数写在图注里，可以照着重现。</p>
+<div class="layout">
+<aside>
+  <div class="brand"><i></i><div><b>Lumen Studio Flow</b><small>FIELD HANDBOOK</small></div></div>
+  <input id="tocSearch" class="search" type="search" placeholder="筛选目录：像素 / 高清化 / 参考图…" aria-label="筛选目录" />
+  <nav class="toc" aria-label="目录">
+    <div class="toc-title">新手起步</div>
+    <a href="#quickstart">0. 拿到就能用：快速路线</a>
+    <a href="#install">1. 下载、安装与首次部署</a>
+    <a href="#download">2. GitHub 下载与故障恢复</a>
+    <div class="toc-title">创作页面逐项说明</div>
+    <a href="#create">3. 创作页全景：三栏怎么读</a>
+    <a href="#prompt">4. 提示词：自由词、结构化与负向词</a>
+    <a href="#styles">5. 28 种画风逐类速查</a>
+    <a href="#tags">6. 标签面板、随机灵感与一句话成词</a>
+    <a href="#frame">7. 画面：八画幅与高/低像素档</a>
+    <a href="#parameters">8. 性能档、预设、步数、CFG、Hires、种子</a>
+    <a href="#refs">9. 三种参考图：构图 / 角色 / 质感</a>
+    <a href="#output">10. 输出区按钮与自动高清化</a>
+    <div class="toc-title">作品与后处理</div>
+    <a href="#gallery">11. 作品页：筛选、批量操作、详情每个按钮</a>
+    <a href="#upscale">12. 高清化：引擎、保纹理、导入</a>
+    <div class="toc-title">工具页面</div>
+    <a href="#libraries">13. 姿势服装、参考库、提示词库、训练素材</a>
+    <a href="#ai">14. 和 AI 一起写关键词（露米）</a>
+    <a href="#settings">15. 设置、角色外观库与工作流</a>
+    <div class="toc-title">专项路线</div>
+    <a href="#low-spec">16. 低配电脑与显存不足自救</a>
+    <a href="#realism">17. 真实系与精细质感专题</a>
+    <a href="#hands-feet">18. 手脚、角色与构图稳定</a>
+    <a href="#trouble">19. 故障排查：按现象找原因</a>
+    <a href="#cheatsheet">20. 参数速查、备份与隐私</a>
+    <div class="no-result" id="tocEmpty">没有匹配的目录</div>
+  </nav>
+</aside>
+<main>
+<header class="hero">
+  <div class="eyebrow">Lumen Studio Flow · Local-first AI Image Studio</div>
+  <h1>本地 AI 绘画图文手册</h1>
+  <p class="lead">从下载安装、第一张图，到每个按钮、每组参数和故障排查。对应 <b>v0.3.68</b>：包含高低像素档、显存自动分档、Hires 省 10 步、照片级自然保纹理与 GitHub 部署加固。</p>
+  <div class="badges"><span class="badge hot">v0.3.68</span><span class="badge">全部本机生成</span><span class="badge">离线可查</span><span class="badge">新手路线</span><span class="badge">逐按钮说明</span><span class="badge">专项排查</span></div>
 </header>
 
-<div class="toc">
-  <strong>目录</strong>
-  <ol>
-    <li><a href="#start">第一次启动</a></li>
-    <li><a href="#tour">界面导览：六个页面分别干什么</a></li>
-    <li><a href="#first">五分钟出第一张图</a></li>
-    <li><a href="#prompt">提示词怎么写（六段式）</a></li>
-    <li><a href="#steps">步数：画多少笔</a></li>
-    <li><a href="#cfg">CFG：听不听话</a></li>
-    <li><a href="#denoise">重绘幅度：改多少</a></li>
-    <li><a href="#seed">种子：能不能复现</a></li>
-    <li><a href="#sampler">采样器与调度器</a></li>
-    <li><a href="#size">分辨率与批量</a></li>
-    <li><a href="#hires">高清修复</a></li>
-    <li><a href="#lora">LoRA：风格与角色插件</a></li>
-    <li><a href="#ref">参考图：构图 / 角色 / 质感</a></li>
-    <li><a href="#repair">局部修正：修复与擦除</a></li>
-    <li><a href="#upscale">高清化</a></li>
-    <li><a href="#ai">AI 编译器：一句话出提示词</a></li>
-    <li><a href="#workflow">工作流全景：每个环节都能开关</a></li>
-    <li><a href="#trouble">出问题怎么查</a></li>
-    <li><a href="#cheat">参数速查表</a></li>
+<div class="quick-grid">
+  <a class="quick-card" href="#quickstart"><b>第一次打开？</b><span>从这里开始：选画风 → 描述 → 生成。</span></a>
+  <a class="quick-card" href="#low-spec"><b>笔记本 / 小显存？</b><span>自动像素怎么选、为什么低档会快很多。</span></a>
+  <a class="quick-card" href="#download"><b>下载部署失败？</b><span>多线路、续传、校验和离线导入指南。</span></a>
+  <a class="quick-card" href="#realism"><b>想画真实系？</b><span>四种真实画风的区别、提示词与高清化。</span></a>
+  <a class="quick-card" href="#upscale"><b>想把图变高清？</b><span>通用/动漫超分与标准、强保纹理怎么选。</span></a>
+  <a class="quick-card" href="#trouble"><b>结果不对 / 报错？</b><span>按现象查显存、提示词、参考图与下载。</span></a>
+</div>
+
+<section id="quickstart">
+  <h2><span class="num">00</span> 拿到就能用：第一次出图</h2>
+  <p>软件把重点放在“提示词 → 画面”，首页只有三个主要栏目：左侧 <b>01 / PROMPT</b>（写什么）、中下 <b>02 / FRAME</b>（画多大、怎么算）、右侧 <b>03 / RESULT</b>（输出）。左侧导航其余入口管理作品与素材。</p>
+  <ol class="steps">
+    <li><b>确认引擎。</b>看左下 ENGINE：绿色“在线”最好；显示“CPU 模式”也能生成，只是慢。离线点“启动本地引擎”。首次缺环境，在“部署完整运行环境”里点“开始部署”，等日志完成后返回。</li>
+    <li><b>选一个画风。</b>在提示词框下方点画风胶囊。第一次推荐“平面赛璐珞”或“Anima 基础”。想完全按自己的词，选“跟随提示词”。选错再点别的即可；画风胶囊会带入该画风推荐的步数、CFG 等。</li>
+    <li><b>写一句话也可出图。</b>直接在上方大提示词框输入中文或英文，例如：“1girl, solo, silver hair, red eyes, standing, cherry blossoms, soft cinematic light”。不会写就展开下方“标准提示词顺序”，在“一句话描述”写“樱花树下的银发红瞳少女”，点“生成标准提示词”。</li>
+    <li><b>先用自动设置。</b>画幅点 3:4（半身）或 1:1；<b>像素档=自动</b>，<b>性能档=自动识别</b>；数量保持默认/设为 1 先试一张。第一次不必开参考图或改高级参数。</li>
+    <li><b>点“生成图片”。</b>进度条显示加载/采样/高清（如启用 Hires）/保存。完成后右侧出现画面；点“打开文件位置”找到 PNG 与同名 JSON；想抽一张新的点“复用种子”旁的随机或改 seed。</li>
   </ol>
+  <div class="callout tip"><b>建议：</b>先在默认设置确认能稳定生成，再一次只改一个变量。记下每张图的种子与设置，才能判断变化来自哪里。</div>
+</section>
+
+<section id="install">
+  <h2><span class="num">01</span> 下载、安装与首次部署</h2>
+  <h3>1.1 两个安装文件选哪个</h3>
+  <div class="table-wrap"><table><thead><tr><th>文件</th><th>用途</th><th>说明</th></tr></thead><tbody>
+    <tr><td><code>Lumen-Studio-Flow-Setup-x.y.z.exe</code></td><td>安装版（推荐）</td><td>可选安装目录，创建桌面/开始菜单快捷方式，可卸载；应用数据仍保存在用户目录。</td></tr>
+    <tr><td><code>Lumen-Studio-Flow-x.y.z.exe</code></td><td>免安装版</td><td>单文件便携，适U盘或不想安装；运行时/作品仍写应用数据目录。</td></tr>
+    <tr><td><code>SHA256SUMS_x.y.z.txt</code></td><td>校验清单</td><td>PowerShell：<code>Get-FileHash .\文件名.exe -Algorithm SHA256</code>，对照清单哈希。</td></tr>
+  </tbody></table></div>
+  <p>安装包未做付费代码签名。Windows SmartScreen 可能提示“未知发布者”：确认来源为该 GitHub 仓库并核对 SHA-256 后，可按正常流程点“更多信息 → 仍要运行”。不要从陌生网盘下载改包。</p>
+  <h3>1.2 运行环境是什么</h3>
+  <p>安装包只有程序本体（约一百多 MB）。生图还需要约 7.8 GB 下载内容：ComfyUI 便携运行时（约2.0GB）、Anima主模型（约4.2GB）、Qwen3文本编码器（约1.2GB）、VAE（约0.25GB）。解压后还要文件空间，建议目标磁盘至少留12GB余量；另需考虑作品、参考图和可选本地AI。</p>
+  <h3>1.3 “部署完整运行环境”窗口</h3>
+  <div class="table-wrap"><table><thead><tr><th>控件</th><th>作用 / 怎么用</th></tr></thead><tbody>
+    <tr><td>安装目录 + 浏览…</td><td>留空自动选：只有 F盘存在且可写才用 <code>F:\LumenFlow</code>，其他电脑默认 <code>%APPDATA%\Lumen Studio Flow\runtime</code>。也可选择其他有写权限、空间充足的目录。</td></tr>
+    <tr><td>开始部署</td><td>下载并校验运行时/三个模型，解压 ComfyUI，复制节点，安装依赖，最后写配置。日志实时显示下载进度、速度、校验与解压。</td></tr>
+    <tr><td>取消部署</td><td>停止本次部署；已下载部分保留，下次尽量断点续传/复用，不必清空目录。</td></tr>
+    <tr><td>导入已下载的压缩包…</td><td>已手动下载官方 <code>ComfyUI_windows_portable_nvidia.7z</code> 时选它，仍会验证大小/SHA-256再解压；适合网络总被阻断时。</td></tr>
+    <tr><td>使用已有 ComfyUI…</td><td>指向自己已装好的环境，读取配置就绪状态；不会覆盖原 ComfyUI。</td></tr>
+  </tbody></table></div>
+  <h3>1.4 ENGINE 卡片与启动</h3>
+  <p>左下角绿点“在线”显示显卡型号/总显存；CPU 模式显示无CUDA。离线时点“启动本地引擎”，软件会等待 ComfyUI 初始化并加载页面模型列表。软件启动的 ComfyUI 在退出主程序时会结束其进程树；你自己外部启动的服务不会被误杀。设置里的“低显存启动（--lowvram）”要保存并重启引擎生效。</p>
+</section>
+
+<section id="download">
+  <h2><span class="num">02</span> GitHub 下载与首次部署的可靠性</h2>
+  <p>下载失败与“显卡跑不动高像素”是两类不同问题。v0.3.67 起部署和下载失败会明确显示“下载或校验未完成”，并提示续传或导入压缩包。</p>
+  <h3>2.1 软件本体</h3>
+  <p>从 <a href="https://github.com/7ather-LX/lumen-studio-flow/releases/latest">GitHub Releases 最新页</a>下载。如果该设备访问 GitHub 页面不稳定，可换网络；Release 文件也可使用可信 GitHub 文件加速前缀临时加速。第三方代理只应视为传输，下载后必须核对随发布提供的 SHA-256 清单。</p>
+  <h3>2.2 运行时下载链</h3>
+  <ul>
+    <li><b>GitHub 资源</b>（ComfyUI便携包、可选放大模型、本地AI运行时）会先尝试多条可用加速线（如 ghproxy.net、gh-proxy.org、gh-proxy.com、gh.gh-proxy.cn/github），最后回退官方GitHub直连。</li>
+    <li><b>Hugging Face 模型</b>优先 hf-mirror.com，再回退 huggingface.co。</li>
+    <li>所有关键文件有固定字节大小与 SHA-256；即使代理返回 HTTP 200 登录页、短文件或大小相同但内容错误，也会拒绝并换下一线路，不会把坏数据当部署完成。</li>
+    <li>curl 连接超时20秒、低于约1KB/s持续90秒会换线；已存在完整文件复用，半文件在重试/换线时尝试 Range 续传。</li>
+  </ul>
+  <div class="callout tip"><b>自定义线路：</b>启动前可设环境变量 <code>LUMEN_GH_PROXY</code>，多个前缀用分号或逗号分隔，例如 <code>$env:LUMEN_GH_PROXY = "https://你的代理前缀/;https://第二个/"</code>。自定义排在自动线路前，官方URL保留兜底。只用自己信任的代理。</div>
+  <h3>2.3 手动导入 ComfyUI 包</h3>
+  <p>官方版本 v0.46.0、文件名 <code>ComfyUI_windows_portable_nvidia.7z</code>、大小 2,085,169,944 字节；可在部署窗口点“导入已下载的压缩包…”选择。三个模型和7zr也按清单校验。下载日志若报校验失败，不要改用重命名坏文件的办法绕过。</p>
+</section>
+
+<section id="create">
+  <h2><span class="num">03</span> 创作页全景：三个栏目与左侧栏</h2>
+  <figure><img src="assets/ui-create-overview.png" alt="Lumen Studio Flow 创作页全景截图" /><figcaption><b>创作页：</b>左侧是固定导航与 ENGINE 状态；主栏自上而下是提示词、可选标签/参考、画面设置和生成按钮；右侧是输出。</figcaption></figure>
+  <div class="table-wrap"><table><thead><tr><th>侧栏入口</th><th>是什么</th></tr></thead><tbody>
+    <tr><td>01 创作</td><td>写提示词、选画风/画幅/像素、上传参考、生成与看图。主要工作区。</td></tr>
+    <tr><td>02 作品</td><td>本机历史作品，筛选、详情、收藏、隐藏、笔记评分、批量处理。</td></tr>
+    <tr><td>03 姿势 / 服装</td><td>可搜索的姿势、服装、人像元数据目录；本地自行导入的缩略图才显示图片。</td></tr>
+    <tr><td>04 参考库</td><td>管理角色/手部/脚部/丝袜布料/画风/构图等参考图片，自定义分类。</td></tr>
+    <tr><td>05 提示词</td><td>内置提示词配方与自定义提示词，搜索、套用、编辑、保存。</td></tr>
+    <tr><td>06 设置</td><td>本地/外部API、AI关键词、运行时、ComfyUI目录、模型、字号、外观库。</td></tr>
+    <tr><td>07 训练素材</td><td>把裁切素材整理进本机训练目录及标签清单；不会自动训练。</td></tr>
+    <tr><td>08 工作流</td><td>查看默认简化图；高级用户可编辑/应用自定义ComfyUI API JSON。</td></tr>
+    <tr><td>09 使用说明</td><td>内置速查手册；可跳转本图文教程对应专项。</td></tr>
+    <tr><td>10 高清化</td><td>独立放大图片、保留原图；自动选超分模型并按画风保纹理。</td></tr>
+  </tbody></table></div>
+</section>
+
+<section id="prompt">
+  <h2><span class="num">04</span> 提示词：自由词、结构化与负向词</h2>
+  <figure><img src="assets/ui-prompt-panel.png" alt="提示词面板与画风胶囊" /><figcaption><b>提示词面板：</b>上方大白框是自由提示词；下方是画风胶囊、负向词开关；点画风会显示说明和推荐参数。</figcaption></figure>
+  <h3>4.1 自由提示词框（大文本区）</h3>
+  <p>中英文都可写，应用会把能识别的中文词转成英文tag。自由提示词<b>始终参与</b>合成，不是关闭结构化就没用。建议按“主体与人数 → 长相/发色/瞳色 → 服装 → 动作/视角 → 场景/光线 → 画风/画质”组织，通常1–3行即可，不必堆几十个重复近义词。单人明确写 <code>1girl, solo</code>（或对应 boy）；画面里有几人由你明确告诉软件。</p>
+  <h3>4.2 画风胶囊与自动识别</h3>
+  <p>28种画风见下一节。选中画风会附带词块、推荐步数/CFG/重绘和部分画风专属LoRA；你仍可手改滑杆。鼠标悬停显示简短说明，下方小字显示当前预设。“自动识别提示词中的画风”勾选时会根据描述辅助切换，但你手动点某个画风时自动识别会关闭；想要确定画风，请直接点胶囊。</p>
+  <div class="callout"><b>自由 vs 结构化：</b>“标准提示词顺序”是可选增强。打开“启用结构化”（默认）时，最终词会把质量词、画风词块、自由提示词及翻译词、六段字段、参考说明合并并去重；关闭后只用画风词块+自由提示词（真实系仍会做安全适配）。不必因为开了结构化就清空自由词。</div>
+  <h3>4.3 标准提示词顺序：六个字段</h3>
+  <div class="table-wrap"><table><thead><tr><th>序号/字段</th><th>写什么</th><th>例子 / 提示</th></tr></thead><tbody>
+    <tr><td>01 质量 / 安全</td><td>质量、审美、安全前缀</td><td>默认 <code>masterpiece, best quality, score_7, safe</code>；不要堆冗长无意义词。</td></tr>
+    <tr><td>02 人数与角色</td><td>人数、角色canonical tag</td><td><code>1girl, solo, 角色名</code>；随机角色只在完全未写角色/自由词时可能被自动补，写了原创描述通常不会被覆盖。</td></tr>
+    <tr><td>03 作品</td><td>角色出处作品tag</td><td>如角色识别成功会自动填；原创可留空或填自己的作品名。</td></tr>
+    <tr><td>04 @画师</td><td>风格画师触发词</td><td><code>@画师名</code>；漏@会警告，软件会补@用于提示，但建议写对。</td></tr>
+    <tr><td>05 普通标签</td><td>外观、服装、动作、场景英文tag</td><td>用逗号分隔，避免同义词重复。</td></tr>
+    <tr><td>06 自然语言</td><td>较长的关系、构图、材质说明</td><td>真实系/UltraReal尤其适合清楚自然语言；简洁描述即可。</td></tr>
+  </tbody></table></div>
+  <p>底部“最终提示词”实时显示实际会提交的文本；“复制”复制它。检查行会提示缺质量词、缺@或重复短tag；这是辅助，不是必须全绿的硬限制。画师 @ 需按实际可用画风/模型使用，乱写不一定有效。</p>
+  <h3>4.4 负向词</h3>
+  <p>点“负向词 + / −”展开隐藏框。默认含 <code>worst quality, low quality, blurry, jpeg artifacts, text, watermark, bad anatomy, extra fingers</code> 等。负向词表示不希望出现的内容；过多冲突词可能让画面僵硬。不要写想看到的主体。真实系画风自身还带反塑料/反CGI等负向，软件按画风追加。</p>
+</section>
+
+<section id="styles">
+  <h2><span class="num">05</span> 28 种画风逐类速查</h2>
+  <p>点选画风后预设值会自动填入，但可手动微调。常见基准步数28–32、CFG4.5–6；真实系/特殊微调有差异。以下为界面预设摘要，“重绘”只有在图生图/重绘时主要生效。</p>
+  <h3>5.1 基础、二次元与通用插画（9）</h3>
+  <div class="table-wrap"><table><thead><tr><th>画风</th><th>定位 / 什么时候选</th><th>预设步数 / CFG / 重绘</th></tr></thead><tbody>
+    <tr><td>跟随提示词</td><td>不追加画风词块/LoRA，完全靠提示词与模型；你已有完整风格描述时用。</td><td>30 / 3.5 / 50%</td></tr>
+    <tr><td>Anima 基础</td><td>不加载画风LoRA，保留原生动漫插画质感；通用稳妥起点。</td><td>30 / 4.5 / 50%</td></tr>
+    <tr><td>平面赛璐珞</td><td>平涂色块、干净线稿、清晰外轮廓，日系动画感；新手默认推荐。</td><td>28 / 5 / 50%</td></tr>
+    <tr><td>2.5D 半写实</td><td>柔和渐变、细腻皮肤、干净渲染；不是重厚涂油画。</td><td>30 / 4.5 / 50%</td></tr>
+    <tr><td>黑白日漫</td><td>网点纸、高对比墨线、分镜漫画感。</td><td>28 / 5 / 40%</td></tr>
+    <tr><td>水墨</td><td>墨色晕染、留白、纸纹，东方水墨风。</td><td>30 / 5 / 45%</td></tr>
+    <tr><td>柔和粉彩</td><td>低饱和、空气感、轻水彩，温柔浅色。</td><td>30 / 4.5 / 45%</td></tr>
+    <tr><td>精细线稿</td><td>细密排线、干净轮廓、概念设定稿感；适合草稿/设定。</td><td>28 / 4.5 / 35%</td></tr>
+    <tr><td>浮世绘</td><td>木版画平视、传统配色、装饰性波纹。</td><td>30 / 5 / 45%</td></tr>
+  </tbody></table></div>
+  <h3>5.2 2.5D、3D、萌系与B站精选（10）</h3>
+  <div class="table-wrap"><table><thead><tr><th>画风</th><th>定位 / 什么时候选</th><th>预设步数 / CFG / 重绘 / 风格强度</th></tr></thead><tbody>
+    <tr><td>2.5D 厚涂</td><td>伪3D体积光、遮蔽、次表面与镜面感，不是油画笔触；重绘时推荐85–90%换角色保质感。</td><td>32 / 4.5 / 88% / 0</td></tr>
+    <tr><td>2.5D 柔光</td><td>身体漫反射+发丝去塑料感、柔和光泽、自然发流；常用CFG4.5、重绘75–80%。</td><td>30 / 4.5 / 78% / 0</td></tr>
+    <tr><td>Galgame 3D</td><td>美少女游戏3DCG半写实，使用make25d风格LoRA/Checkpoint路线；偏经典galgame。</td><td>30 / 5 / 50% / 0.55</td></tr>
+    <tr><td>清透赛璐珞</td><td>明亮通透赛璐珞，Anima+清透LoRA，颜色清快。</td><td>28 / 5 / 45% / 0.80</td></tr>
+    <tr><td>柔和萌系</td><td>柔和上色、萌系比例、明亮配色。</td><td>28 / 4.5 / 45% / 0.80</td></tr>
+    <tr><td>2.5D LoRA</td><td>Anima+25d_anima_v1，公共2.5D参考质感，半写实。</td><td>30 / 4.5 / 50% / 0.75</td></tr>
+    <tr><td>目标2.5D</td><td>25d_anima_v5，柔光皮肤与半写实质感；参考图“保风格”会切到它。</td><td>30 / 4.5 / 55% / 0.45</td></tr>
+    <tr><td>B站精选赛璐珞</td><td>B站精选平涂赛璐珞LoRA，画面清亮、轮廓明确。</td><td>28 / 5 / 45% / 0.75</td></tr>
+    <tr><td>B站精选2.5D</td><td>B站精选的2.5D柔光质感。</td><td>30 / 4.5 / 50% / 0.75</td></tr>
+    <tr><td>B站精选萌系</td><td>B站精选的萌系配色，甜而轻快。</td><td>28 / 4.5 / 45% / 0.75</td></tr>
+  </tbody></table></div>
+  <h3>5.3 氛围与特殊风格（5）</h3>
+  <div class="table-wrap"><table><thead><tr><th>画风</th><th>定位</th><th>预设步数 / CFG / 重绘</th></tr></thead><tbody>
+    <tr><td>Q 版</td><td>大头小身、简化造型、粗轮廓，适合头像/表情。</td><td>28 / 5 / 45%</td></tr>
+    <tr><td>电影光影</td><td>体积光、强明暗、电影镜头感，场景/氛围优先。</td><td>32 / 5 / 50%</td></tr>
+    <tr><td>日系插画</td><td>柔和上色、精细眼睛、华丽构图。</td><td>30 / 4.5 / 45%</td></tr>
+    <tr><td>赛博霓虹</td><td>霓虹灯、高对比、未来都市。</td><td>32 / 5 / 55%</td></tr>
+    <tr><td>复古赛璐珞</td><td>90年代动画色调、颗粒、手绘背景。</td><td>30 / 5 / 50%</td></tr>
+  </tbody></table></div>
+  <h3>5.4 真实模拟四画风（4）</h3>
+  <p><span class="tag">精细质感 fine-texture</span><span class="tag">现实模拟 real-simulation</span><span class="tag">插件现实模拟 ultrareal</span><span class="tag">半现实模拟 semi-real-simulation</span></p>
+  <p>这四种将触发专门的自然照片级纹理保护，定位、CFG、提示词与高清化选择详见<a href="#realism">第17节真实系专题</a>。计数：9 + 10 + 5 + 4 = 28。遇到互相矛盾画风词（例如同时写水墨、赛璐珞、照片）模型会摇摆，建议一次只保留一个主画风。</p>
+</section>
+
+<section id="tags">
+  <h2><span class="num">06</span> 标签面板、随机灵感与一句话成词</h2>
+  <h3>6.1 NSFW 标签面板</h3>
+  <figure><img src="assets/ui-tags.png" alt="NSFW标签面板分组与搜索" /><figcaption><b>标签面板：</b>虽然标题叫 NSFW，实际也包含服装、姿势、光线、镜头等普通创作词。只有手动点击才会追加，适合快速拼词而非必须步骤。</figcaption></figure>
+  <p>面板共143个标签，分7组：人数与关系、体型与特征、服装、动作与姿势、表情与状态、场景与光线、镜头与画质。顶部搜索可按“猫耳/束缚/浴室/俯视…”筛选；点击标签切换选中，追加到提示词（不会自动重复匹配）。面板右上“收起/展开”折叠。状态显示当前使用始终开启、不打码的本地工作流，生成前还会剔除法令或模型自带打码标签；是否生成成人内容由提示词和画风决定，请遵守当地法律并勿生成真实未成年人或非自愿内容。</p>
+  <div class="callout warn"><b>新手建议：</b>先手动写清1–2个主体/服装/场景即可；一次堆20+标签容易互抢注意力，出现部位冲突或构图漂移。</div>
+  <h3>6.2 一句话生成标准提示词</h3>
+  <p>展开“标准提示词顺序”，在“一句话描述”写自然语言（例：“银发红瞳少女，黑色水手服，樱花树下的长椅，春天柔和光线”）。点“生成标准提示词”：内置规则/词典把画面拆入人数角色、作品、普通标签等；能识别部分角色，中文场景词也尽量翻译。它是离线规则生成器，不需要登录，生成后请检查修改，不满意可换说法重试。若匹配多个角色候选，会在下方让你选择；不会强猜。</p>
+  <h3>6.3 随机灵感</h3>
+  <p>点“🎲 随机灵感”按规则抽角色/动作/场景/表情/服装/画风等组合；旁边可切“普通 / NSFW”。抽中显示标签胶囊和一句描述，可“填入提示词”“交给 AI 写词”“再抽一次”。这是打破脑洞空白，不是直接生图；抽到不合适可再抽或手改。</p>
+  <h3>6.4 AI 一起写</h3>
+  <p>“AI 一起写”打开独立的露米对话窗口，用更自然的方式补全提示词/画师/说明；详见<a href="#ai">第14节</a>。</p>
+</section>
+
+<section id="frame">
+  <h2><span class="num">07</span> 画面：八种画幅与高/低像素档</h2>
+  <figure><img src="assets/ui-frame.png" alt="画面面板：画幅、像素档、性能档、出图档位、滑杆与Hires" /><figcaption><b>画面面板：</b>上半部分决定比例、像素与档位；下半部分是可微调的步数、CFG、数量、Hires、种子。画面面板下方的独立大按钮是“生成图片”。图中自动质量档已启用 Hires，勾选框同步显示并灰显。</figcaption></figure>
+  <h3>7.1 八画幅与高低像素</h3>
+  <p>画幅只决定宽高比与构图基调；像素档决定同一比例下底图的实际像素。切画幅会立即更新右上尺寸。所有低档都是64倍数，面积约为高档41%–56%。</p>
+  <div class="table-wrap"><table><thead><tr><th>画幅（界面小字）</th><th>高像素档（保留原尺寸）</th><th>低像素档（同画幅）</th><th>适合</th></tr></thead><tbody>
+    <tr><td>1:1 头像/方图</td><td>1280×1280</td><td>896×896</td><td>头像、方图、居中半身</td></tr>
+    <tr><td>3:4 半身</td><td>1152×1536</td><td>768×1024</td><td>竖幅半身、立绘、默认稳妥</td></tr>
+    <tr><td>2:3 立绘</td><td>1024×1536</td><td>768×1152</td><td>更修长的全身/立绘</td></tr>
+    <tr><td>9:16 竖屏</td><td>896×1600</td><td>576×1024</td><td>手机壁纸、高瘦构图</td></tr>
+    <tr><td>4:3 横图</td><td>1536×1152</td><td>1024×768</td><td>经典横构图、双人</td></tr>
+    <tr><td>3:2 照片</td><td>1536×1024</td><td>1152×768</td><td>相机画幅、场景/生活照</td></tr>
+    <tr><td>16:9 场景</td><td>1600×896</td><td>1024×576</td><td>宽银幕场景、全身/全景</td></tr>
+    <tr><td>21:9 宽银幕</td><td>1792×768</td><td>1344×576</td><td>电影宽银幕、横向环境</td></tr>
+  </tbody></table></div>
+  <h3>7.2 像素档的三个选项</h3>
+  <div class="grid2">
+    <div class="card"><h4>自动（默认）</h4><p>按本机实际 CUDA 显存总量选：本机 RTX 4070 SUPER 报 vram_total≈12GB → 高像素；8GB/6GB等小显存、CPU或引擎离线 → 低像素保底。界面小字显示判定原因。</p></div>
+    <div class="card"><h4>高像素 · 保留原尺寸</h4><p>沿用旧版高分辨率尺寸，可与 Hires 搭配。画质上限更高，但更吃显存；低配机强行选择可能变慢或OOM。</p></div>
+    <div class="card"><h4>低像素 · 省显存</h4><p>同画幅缩到表中低档，并<b>强制关闭 Hires、省略额外10步</b>。界面Hires会灰显未勾选，详情元数据 pixelTier=low。适合8GB以下笔记本、CPU、显存紧张。</p></div>
+    <div class="card"><h4>保存与灰显</h4><p>改变像素档立即写入本机配置，下次打开仍生效。Hires复选框在非自定义性能档或低像素档下灰显，显示的是实际生效值；切“自定义”且高像素时才可手控。</p></div>
+  </div>
+  <div class="callout warn"><b>别把“低像素”当唯一省资源办法：</b>还要看<a href="#low-spec">低配路线</a>的显存启动、批量、参考图与后台程序。</div>
+</section>
+
+<section id="parameters">
+  <h2><span class="num">08</span> 性能档、预设、步数、CFG、Hires与种子</h2>
+  <figure><img src="assets/steps-compare.png" alt="同一提示词不同步数的生成对照" /><figcaption><b>步数对照（原教程实拍）：</b>步数太少细节不足，达到合理范围后增加步数只小幅改善，不是越高越无限变好。</figcaption></figure>
+  <h3>8.1 性能档：自动、快速、质量、低显存、自定义</h3>
+  <div class="table-wrap"><table><thead><tr><th>档位</th><th>模型（无画风专属模型时）</th><th>Hires</th><th>数量</th><th>适用</th></tr></thead><tbody>
+    <tr><td>自动识别</td><td>可用显存足够 → 质量档 Anima 2.9B；CPU/离线/总显存&lt;6GiB/可用&lt;3.5GiB → 低显存档</td><td>质量档开1.15×；低档关</td><td>1</td><td>多数人默认；弱机自动保守</td></tr>
+    <tr><td>快速档 · 旧 Anima</td><td>旧 Anima（画风胶囊若有专属模型仍优先）</td><td>关</td><td>1</td><td>想快、显存小、先验证流程</td></tr>
+    <tr><td>质量档 · Anima 2.9B</td><td>Anima 2.9B（约更高显存需求）</td><td>开1.15× +10步</td><td>1</td><td>12GB级显卡，追求默认质量</td></tr>
+    <tr><td>低显存</td><td>旧 Anima / 更保守</td><td>关</td><td>1</td><td>4–6GB级、自动落到低档</td></tr>
+    <tr><td>自定义</td><td>不替你强制Hires/数量；用滑杆决定</td><td>可手控（低像素档仍强制关）</td><td>手控</td><td>知道自己在调什么的高级用户</td></tr>
+  </tbody></table></div>
+  <p class="muted">注：画风胶囊绑定的专用模型/LoRA（如现实系、UltraReal、半现实）优先于通用2.9B/旧Anima回退。性能档主要控制回退模型、Hires与批量策略；CFG/步数仍以界面滑杆为准。</p>
+  <h3>8.2 出图档位（快捷组合）</h3>
+  <div class="table-wrap"><table><thead><tr><th>档位</th><th>重绘幅度</th><th>风格强度</th><th>适用</th></tr></thead><tbody>
+    <tr><td>自定义（不干预）</td><td colspan="2">不改滑杆</td><td>自己完全手控</td></tr>
+    <tr><td>轻修细节</td><td>30%</td><td>0.35</td><td>只补细节，不动构图/配色</td></tr>
+    <tr><td>保构图换质感</td><td>45%</td><td>0.55</td><td>构图基本不变，材质光影重画</td></tr>
+    <tr><td>换角色保构图</td><td>70%</td><td>0.75</td><td>保留动作机位，角色可换</td></tr>
+    <tr><td>换角色+2.5D 厚涂</td><td>88%</td><td>1.0</td><td>参考图只当构图/动作；低于0.8常残留原发色</td></tr>
+  </tbody></table></div>
+  <h3>8.3 构图档位</h3>
+  <p>特写/脸与局部：切3:4并重绘88%；半身：切2:3并重绘82%；全身/全景：切16:9并重绘75%。它同时改画幅和重绘；实际输出像素仍由当前像素档决定，提示词里的 close-up / upper body / full body 要与档位一致。全景重绘不要轻易高过0.85，否则提示词可能把场景重画成特写或缩小人物。</p>
+  <h3>8.4 步数、CFG、数量</h3>
+  <ul>
+    <li><b>步数（8–60）：</b>每张图采样步数。常用28–32；想快速草测可降到约20（不足16容易糊，低至8只适合验证或风格简化）。50+收益通常很小。Anima画风预设大多28/30/32。</li>
+    <li><b>CFG（1–10，步长0.5）：</b>提示词引导强度。Anima常见4.5；真实/半现实/插件现实预设6；太低松散，太高可能僵硬、过饱和、崩结构或细节烤糊。</li>
+    <li><b>数量（1–10）：</b>一次出几张不同随机图。非自定义性能档实际固定单张（上面会覆盖）；想多张筛选需自定义档手控，但注意显存与耗时成倍增加。批量抽卡也可多生成几次挑一张。</li>
+  </ul>
+  <figure><img src="assets/cfg-compare.png" alt="同一提示词不同 CFG 的生成对照" /><figcaption><b>CFG 对照（原教程实拍）：</b>CFG 过低时提示词约束弱、画面可能松散；适中更平衡；过高时颜色/对比变硬、细节反而可能崩。不同画风与模型的最佳值不同，先按画风预设。</figcaption></figure>
+  <h3>8.5 Hires 高清放大（不是“高清化”页）</h3>
+  <p>Hires是生成过程里的二次采样：先按底图采样，再把latent放大（质量档1.15×，默认去噪强度0.32）并追加额外10步重绘。质量档默认开启；低像素档、低显存/快速档关闭；界面的勾选框会同步灰显真实状态。详情页的“步数 30 (+10 高清修复)”表示基础30步+Hires10步，最终尺寸会因放大与VAE对齐略有取整。新手想省资源选低像素/自动即可；不要把Hires和独立页的“高清化加工”混为一谈：前者是生成内再次采样，后者只对既有成品放大、不重绘。</p>
+  <h3>8.6 种子</h3>
+  <p>-1表示随机；点种子右侧↻重新随机。固定同一整数、同模型/画风/步数/CFG/像素/提示词/seed有利复现；换任一关键设置都会变图。作品详情“复用参数/复用种子”方便做对照实验。</p>
+</section>
+
+<section id="refs">
+  <h2><span class="num">09</span> 三种参考图：构图、角色与质感</h2>
+  <figure><img src="assets/ui-reference-panel.png" alt="参考图面板含快捷档与重绘幅度" /><figcaption><b>构图/风格参考：</b>拖入或点击选择，加载后可点快捷档，也可手动调重绘、参考方式与LoRA强度。</figcaption></figure>
+  <p>参考图全部只在本机处理。三类参考可以分工叠加，不要指望一张图同时包办所有任务。</p>
+  <h3>9.1 上方“参考图（可选）”：img2img构图/画风</h3>
+  <p>拖图或点击选择；加载后默认让画幅自动跟随参考图（点画幅按钮可改为自己的比例）。面板中的快捷胶囊：</p>
+  <div class="table-wrap"><table><thead><tr><th>快捷档</th><th>自动设置</th><th>典型用途</th></tr></thead><tbody>
+    <tr><td>轻修</td><td>重绘25%、img2img、Hires开、CFG3.5、步数30、风格强度0.5</td><td>只补细节，尽量不改构图配色</td></tr>
+    <tr><td>保风格</td><td>重绘50%、img2img、Hires开、CFG3.5、步数30、风格强度0；同时切“目标2.5D”</td><td>保留参考图2.5D质感，主要换角色/内容</td></tr>
+    <tr><td>保构图</td><td>重绘40%、img2img、Hires开、CFG3.5、步数30、风格强度0.5</td><td>保持布局，重画材质细节</td></tr>
+    <tr><td>借构图</td><td>重绘62%、img2img、Hires关、CFG3.5、步数30、风格强度0.6</td><td>借姿势/构图，允许较大变化</td></tr>
+    <tr><td>角色参考快捷</td><td>重绘40%、切Anima Ref Adapter、Hires开、CFG3.5、步数30、风格强度0.5</td><td>用参考图锁角色，场景听提示词</td></tr>
+  </tbody></table></div>
+  <p>快捷档只是设置起点，仍可手调。下方“重绘幅度”滑杆（0.15–0.90，显示15%–90%）越低越像参考图、越高越听提示词；“参考方式”可手动选 img2img（借构图/画风）或 Anima Ref Adapter（锁角色、场景听提示词）；选适配器后出现“角色引导强度”1–10（默认4.5，常试5–8）。移除按钮清掉图；“取消构图参考”关闭参考关系。</p>
+  <figure><img src="assets/denoise-compare.png" alt="同一参考图不同重绘幅度的生成对照" /><figcaption><b>重绘幅度对照（原教程实拍）：</b>低值主要修细节、靠近参考图；中值换材质光影仍大致保布局；高值更听新提示词。它是“保留参考多少”的旋钮，不是越高越好。</figcaption></figure>
+  <h3>9.2 角色参考（可选）</h3>
+  <p>独立面板在下方，默认折叠，点标题展开。拖入/点选干净角色立绘，用于锁定发色、瞳色、脸型、服装身份等；“角色锁定强度”1–10（默认5.0）越高越保守。和上方构图参考一起用时：上方负责姿势构图，下方负责谁。可从作品详情点“作为角色参考”一键载入。</p>
+  <h3>9.3 质感/部位参考（可选）</h3>
+  <p>只参考材质、皮肤、丝袜、手/脚等局部，不作为构图主体。可填“参考说明（自定义）”例如“黑色丝袜质感，脚趾结构清晰”；“质感参考强度”0.1–1.5默认0.65。质感词也会参与最终提示词。它不能保证每seed手脚解剖完美，复杂姿势仍需筛选。</p>
+  <div class="callout tip"><b>LoRA强度与参考图：</b>风格LoRA强度0=尽量不加当前画风权重，完全靠提示词/参考图；0.4–0.6开始明显；1.0满强度。2.5D厚涂等原本不依赖LoRA的画风保持低值通常更干净。若参考图和所选画风打架，可先降LoRA或换画风。</div>
+  <div class="callout warn"><b>关于精修下拉：</b>“精修部位/区域/范围/轮次”控件仍保留，但当前版本的自动 Face Detailer/局部修正流程已取消，正常生成不会因它们自动跑手脚精修。别把希望寄托在这些下拉上；手脚稳定方法见<a href="#hands-feet">第18节</a>。</div>
+</section>
+
+<section id="output">
+  <h2><span class="num">10</span> 输出区按钮与自动高清化</h2>
+  <figure><img src="assets/ui-result-actions.png" alt="生成后的右侧输出区：结果、自动高清化与操作按钮" /><figcaption><b>输出区：</b>显示生成结果、张数/seed；上方为可选的自动高清化，下方按钮针对当前结果。</figcaption></figure>
+  <ul>
+    <li><b>自动高清化：</b>生成成功后自动调用高清化，把结果放大2×/3×/4×。旁边引擎“自动”会像高清化页一样按画风选通用/动漫模型与保纹理；也可手动指定。勾选会明显增加生成后处理时间；“低清图自动删除”意味着成功后低清原图不再保留为普通画廊项，重要作品不建议首次就开或请先备份。默认关闭较安全。</li>
+    <li><b>打开文件位置：</b>在资源管理器中定位当前输出PNG。</li>
+    <li><b>复用种子：</b>把当前结果的seed填回种子框，方便微调对照。</li>
+    <li><b>以当前图重绘：</b>把当前结果放入上方构图参考，回填提示词/负向/seed，设重绘40%等，回到创作区继续改。适合低重绘精修或追画。</li>
+    <li><b>借鉴这张：</b>把当前图当角色参考，切Anima Ref Adapter模式并隐藏无关控件，用于保留角色换场景。</li>
+    <li><b>简化工作流：</b>可展开看从UNET/CLIP/KSampler/VAE到输出的节点简图；ComfyUI负责执行，Lumen包一层简洁操作。</li>
+  </ul>
+</section>
+
+<section id="gallery">
+  <h2><span class="num">11</span> 作品页：筛选、批量操作、详情每个按钮</h2>
+  <figure><img src="assets/ui-gallery.png" alt="作品页截图：筛选栏与批量按钮" /><figcaption><b>作品页：</b>上方切作品/隐藏/有笔记并批量处理，点击卡片打开大图详情。截图来自隔离演示目录。</figcaption></figure>
+  <h3>11.1 顶部模式与批量栏</h3>
+  <div class="table-wrap"><table><thead><tr><th>按钮</th><th>实际作用 / 注意</th></tr></thead><tbody>
+    <tr><td>刷新</td><td>重新读取输出目录与元数据。</td></tr>
+    <tr><td>作品 / 隐藏作品 / ✎ 有笔记</td><td>可见作品、被隐藏的作品、全部带笔记或星级（跨可见+隐藏自动扫描）；“加载更多”每次取下一批，右下/旁显示计数。</td></tr>
+    <tr><td>全选</td><td>勾选当前列表已加载的所有作品。</td></tr>
+    <tr><td>收藏选中</td><td>给选中项加星；收藏标记存本机localStorage，不移动文件。详情里可单张收藏/取消。</td></tr>
+    <tr><td>批量再加工</td><td><b>只把第一张选中作品</b>载入创作页做“以当前图重绘”，并不会自动逐张处理全部。用于从一组结果挑最好那张继续改。</td></tr>
+    <tr><td>批量高清化</td><td>对勾选项逐张用当前高清化设置生成副本，原图保留；隐藏页发起副本也会保持隐藏标记。过程中看状态/失败提示。</td></tr>
+    <tr><td>隐藏选中 / 取消隐藏</td><td>隐藏不删文件，可恢复；隐藏作品在隐藏页/有笔记中出现。</td></tr>
+    <tr><td>删除选中</td><td>确认后永久删除选中图片及对应数据，不可恢复；先取消选择不想要的文件或备份。</td></tr>
+  </tbody></table></div>
+  <h3>11.2 点开一张作品的“作品详情”</h3>
+  <figure><img src="assets/ui-detail.png" alt="作品详情弹窗：大图、提示词、元数据、评分笔记与操作" /><figcaption><b>作品详情：</b>左边大图工具与缩放，右边提示词/负向/尺寸步数CFG种子模型、星级与笔记、复用与删除等。点击缩略图只查看，不会自动改当前创作参数。</figcaption></figure>
+  <div class="grid2">
+    <div class="card"><h4>图片区工具</h4><p><b>☆ 收藏</b>切换收藏；<b>✨ 高清化</b>直接用当前高清设置；<b>隐藏此作品</b>移到隐藏页；<b>↓ 下载</b>另存当前图片。下方 <b>− / 100% / ＋ / 适应</b>缩放，滚轮缩放、拖动平移、双击恢复；右上<b>⛶</b>展开/还原详情大窗。</p></div>
+    <div class="card"><h4>信息与笔记</h4><p>复制提示词；查看负面词、尺寸（含高/低像素）、步数（含Hires+10标识或低像素免10步）、CFG、种子、文件名、模型。<b>你的评价☆</b>点第几颗给1–5星；文本框写灵感/问题/下一步；<b>保存笔记</b>写入本机持久备份。</p></div>
+    <div class="card"><h4>继续加工按钮</h4><p><b>复用参数</b>回填原提示词/负向/seed并回创作页（不自动载入参考图）。<b>以当前图重绘</b>同时载入当前图并回填。<b>作为角色参考</b>把该图设角色锁定。<b>打开文件位置</b>定位PNG。<b>删除作品</b>确认后永久删。</p></div>
+    <div class="card"><h4>笔记/评分为何还有磁盘备份</h4><p>除旧localStorage兼容缓存，还以文件名保存到应用数据目录的work-notes.json，并轮换work-notes.backup.json。清缓存/换设备复制数据时可恢复；隐藏的笔记作品用“✎ 有笔记”找。若改了文件名，按basename的笔记可能对不上。</p></div>
+  </div>
+</section>
+
+<section id="upscale">
+  <h2><span class="num">12</span> 高清化：放大不重绘，按画风保自然纹理</h2>
+  <figure><img src="assets/ui-upscale.png" alt="高清化加工页：放大倍数、自动引擎、保纹理与来源" /><figcaption><b>高清化页：</b>上方选倍数/引擎/保纹理或导入本机图；下方选作品，开始后显示结果与所用模型/模式。</figcaption></figure>
+  <ol class="steps">
+    <li>在左侧点“10 高清化”；“刷新来源”更新列表。点下方任意作品缩略图，或点“导入本机图片”选PNG/JPG/WEBP。</li>
+    <li>选放大倍数：2x/3x/4x。默认2x适合绝大多数；4x尺寸最大、时间与内存需求最高。</li>
+    <li>引擎保持“自动（写实作品用通用模型，二次元用动漫模型）”；保纹理保持“标准（推荐）”。</li>
+    <li>点“开始高清化”，状态提示进行中；完成后结果图与信息行显示名字、源→目标尺寸、模型与保纹理模式。原图保留，副本保存回作品栏。</li>
+  </ol>
+  <h3>12.1 引擎怎么选</h3>
+  <div class="table-wrap"><table><thead><tr><th>引擎</th><th>特点</th><th>适用</th></tr></thead><tbody>
+    <tr><td>自动</td><td>读取生成元数据画风。真实系四种 → 2x通用 RealESRGAN_x2plus，3x/4x通用x4plus；其他 → 动漫6B优先。旧作品无style字段会用模型/提示词指纹识别；无元数据导入图走旧默认动漫。</td><td>建议默认</td></tr>
+    <tr><td>RealESRGAN_x2plus.pth</td><td>通用真实场景2倍模型，输出2x较自然，真实系默认2x采用。</td><td>真实系/照片2x</td></tr>
+    <tr><td>RealESRGAN_x4plus.pth</td><td>通用4倍模型，真实系默认3x/4x采用，边缘保真通常比动漫6B适合真实素材。</td><td>真实系高倍、照片</td></tr>
+    <tr><td>RealESRGAN_x4plus_anime_6B.pth</td><td>动漫专用6B，线稿/色块更锐但容易把真实皮肤、水珠、泳装亮面描成硬线；真实系不建议手动强选。</td><td>动漫、2.5D、插画</td></tr>
+    <tr><td>Lanczos</td><td>纯插值快速放大，不补纹理、不加AI细节；没装模型时的后备。</td><td>快速轻微放大/保原始像素</td></tr>
+  </tbody></table></div>
+  <p>缺AI模型时下方显示“安装放大模型（约145MB）”与“打开模型目录”；安装请求多线路+固定SHA-256校验并显示失败数。模型目录中的放大文件会列在手动引擎选项。</p>
+  <h3>12.2 保纹理：关闭 / 标准 / 强</h3>
+  <p><b>动漫/普通画风：</b>把原图Lanczos高频（网点、渔网、发丝、线稿）限幅叠回AI结果，再适度USM；标准适合多数，强更适合细密网点/渔网，关闭=不追加纹理。旧版对动漫很有效。</p>
+  <p><b>四种真实模拟（v0.3.66+专门适配）：</b>旧法会把水珠亮心与暗环反复加强成黑线/过亮小刺，所以改用“自然照片级”收尾：以65% AI结果+35%原图Lanczos混合，只恢复原图亮度域微对比，亮斑正常、暗边只少量保留，最后轻量亮度USM，不走全图线稿锐化；标准/强控制强度，关闭输出纯AI。它不是重绘，不更改角色/构图的语义，但任何AI超分都可能对极小纹理主观改画—先看局部裁切再决定。</p>
+  <figure><img src="assets/upscale-before-after.png" alt="真实系泳池作品旧版与0.3.66新版水渍细节对比" /><figcaption><b>保纹理适配对照（2x默认，原始像素裁切）：</b>旧版（左）水珠被描成硬暗线、皮肤偏脆；新版（右）保留柔和亮斑与湿润过渡。详细指标见随版本报告。</figcaption></figure>
+  <div class="callout warn"><b>旧高清副本不会自动重算：</b>升级后请重新对原图点高清化。已处理的旧hd文件仅是你的历史成品，不会自动变新版；官方真实系样张原图与输出未被升级改写。</div>
+</section>
+
+<section id="libraries">
+  <h2><span class="num">13</span> 姿势服装、参考库、提示词库与训练素材</h2>
+  <figure><img src="assets/ui-libraries.png" alt="姿势服装、参考库、提示词与训练素材面板截图拼图" /><figcaption><b>四个侧栏工具：</b>姿势/服装目录、参考库、优质提示词、训练素材。它们是素材管理，不是开启后才能生图的必选项。</figcaption></figure>
+  <h3>13.1 姿势 / 服装参考</h3>
+  <p>点左侧“03 姿势/服装”打开浏览器式目录：搜索框（如坐姿、夏季、泳装、短发…），类型下拉全部/姿势/服装/人像，分类下拉细化。元数据来自开源 anhao/ai-pose-gallery-zh；图片不随安装包分发，本地缩略图只在你自行导入后显示。适合找提示词/构图灵感，不会自动把条目塞进提示词。</p>
+  <h3>13.2 参考库</h3>
+  <figure><img src="assets/ui-reference-library.png" alt="参考库管理界面" /><figcaption><b>参考库：</b>分类、选择图片、自定义分类、显示范围与打开文件夹。</figcaption></figure>
+  <ul>
+    <li><b>分类：</b>内置角色、手部、脚部、足部写实、丝袜/布料、画风、构图、未分类；用下拉切换当前查看/添加类别。</li>
+    <li><b>添加：选择图片</b>可多选本机图（PNG/JPG/WEBP）复制入参考目录；“自定义分类/分类说明/添加分类”可新增带说明的自定义类型；“改用内置分类”取消当前自定义。</li>
+    <li><b>显示范围：</b>默认最近若干张，底部显示“显示最近 x/y”，点“显示全部”展开；“打开参考库文件夹”打开实际目录便于备份/清理。</li>
+    <li>参考库仅本机文件，不上传。移除参考只删库中副本，是否影响作品由原保存位置决定。</li>
+  </ul>
+  <h3>13.3 优质提示词库</h3>
+  <p>点“05 提示词”打开。上半区：名称（如“夜景街头”）、正向提示词、负向提示词（可选）和“保存提示词”。下半区可搜索名称/正向/负向；每项有“套用”写回创作区自由提示词框、“编辑”载入上方、自定义配方还有“删除”。内置配方来自旧版Studio的安全示例，只能改后“另存为自定义/更新”；自定义存本机localStorage，浏览器缓存清理可能丢失，珍贵词请另存文本。</p>
+  <h3>13.4 训练素材</h3>
+  <figure><img src="assets/ui-training.png" alt="训练素材收集面板" /><figcaption><b>训练素材：</b>拖入多张裁切素材，选类型、填名称/触发词/说明，再入库；只收集文献，不自动开始训练。</figcaption></figure>
+  <ul>
+    <li>拖入或点击选择已裁切好的安全素材（支持多选），下方生成缩略图；“清空”清空当前待入队列，“取消”关闭。</li>
+    <li>风格标签可选清透赛璐珞(flat_cel)、柔和萌系(moe_2d)、2.5D半写实(2_5d_semi)、人体/手部/脚部(anatomy_study)、足部正确5趾(foot_study)、丝袜/布料(fabric_study)、手部五指(hand_study)、角色参考、画风参考、自定义。</li>
+    <li>自定义类型需小写英文/数字/_/-，如my_style_v1；可填显示名称、触发词、说明/词汇定义，写入labels.json标签词典；“入库”复制到本机训练目录并输出实际路径提示。它不等同训练脚本，也不会修改当前模型权重；隐私素材不要上传/放进不合适内容。</li>
+  </ul>
+</section>
+
+<section id="ai">
+  <h2><span class="num">14</span> 和 AI 一起写关键词（露米）</h2>
+  <figure><img src="assets/ui-ai.png" alt="露米AI提示词对话窗口截图" /><figcaption><b>AI关键词助手：</b>可纯文字、读图、附文档；右侧按钮可停止、重生成、清空、释放本地AI或填回创作区。</figcaption></figure>
+  <h3>14.1 打开与输入</h3>
+  <p>在创作页点“AI 一起写”，或从随机灵感点“交给 AI 写词”。标题栏显示当前模式（本地CPU/GPU或外部）。在文本框描述你想要的原创画面、角色、作品、画风、画师、服装场景等；例：“画一个待在卧室里的动漫女孩，紫色灯光，半身像，柔和胶片感”。没有明确要求的角色/作品/画师会尽量留空不乱猜。</p>
+  <div class="grid2">
+    <div class="card"><h4>📷 参考图/读图写词</h4><p>点相机选择PNG/JPG/WEBP，或把图拖入窗口；本地视觉读取后会提取描述辅助写提示词。读取需要相应模型/服务可用；不是所有电脑首次就已下载视觉组件，失败可用纯文字。“移除”清除参考图。</p></div>
+    <div class="card"><h4>📄 文本参考文档</h4><p>可选 TXT/MD/JSON/CSV/TSV/日志/代码等文本；完整送入本轮上下文，长文档需在设置提高上下文（更大显存/内存）。不属于训练、不上传；清理按钮移除。</p></div>
+  </div>
+  <h3>14.2 对话区按钮</h3>
+  <ul>
+    <li><b>发送：</b>提交当前消息，流式显示回答；输出结构含角色/作品/画风/画师/提示词/说明等。</li>
+    <li><b>停止当前输出：</b>只中止当前这次生成，不清空会话，也不释放本地AI。</li>
+    <li><b>重复输出一遍：</b>用上一条用户请求重生成本次回答，不清空更早对话。</li>
+    <li><b>清空对话：</b>清除聊天上下文，便于换主题。</li>
+    <li><b>释放本地 AI：</b>结束本地llama-server释放内存/显存；下次再调用会重新加载。回归生成前软件会自动腾显存。</li>
+    <li><b>填入创作区：</b>把最后一次结果写回创作页提示词；建议回填后仍检查角色/画风/negative与所选画风是否一致。</li>
+  </ul>
+  <p>角色名优先用英文/罗马字（如 keqing / souryuu asuka langley）；内置中文映射数千角色，但日文音译或原创名可能识别不到。模型设置见下节。</p>
+</section>
+
+<section id="settings">
+  <h2><span class="num">15</span> 设置、角色外观库与工作流</h2>
+  <figure><img src="assets/ui-settings.png" alt="本地引擎设置弹窗" /><figcaption><b>设置：</b>从上到下是运行方式/外部API、AI关键词、运行时部署、ComfyUI连接与模型、角色外观库；最后“保存设置”才写盘。</figcaption></figure>
+  <h3>15.1 运行方式与外部 API</h3>
+  <p><b>本地 ComfyUI（默认）：</b>本机免费生成；“外部 API（没有本地模型时使用）”：切换后选预设（OpenAI Images/硅基流动/智谱CogView/火山方舟Seedream/MiniMax image-01/自定义）、API地址、模型、API Key（密码框仅本机保存，留空保持已有密钥）。外部API由平台计费且图片协议可能不同；本地运行选项仍保留，不被外部额度锁定。</p>
+  <h3>15.2 AI 关键词模式</h3>
+  <p>可选本地AI、外部OpenAI兼容API、关闭AI关键词。本地AI：推理设备可选GPU加速（需时暂让ComfyUI释放显存）或CPU（完全不占显存但慢）；本地模型GGUF与llama-server路径可手填，也可点“下载 / 安装本地AI”（首次约520MB，模型+运行时带校验，下载后自动填入）。本地模型上下文4096/8192/16384/32768/65536/131072 tokens：越大越能吞长参考文档，也更吃显存/内存。外部API填地址、模型、密钥即可，不下载本地模型。</p>
+  <h3>15.3 运行时、目录与模型</h3>
+  <ul>
+    <li><b>一键部署完整环境：</b>打开运行时下载流程；旁边状态显示是否已就绪与实际目录。</li>
+    <li><b>ComfyUI API：</b>默认 <code>http://127.0.0.1:8188</code>，除非你懂外部服务否则不用改。</li>
+    <li><b>Python（源码部署时可选）：</b>留空按ComfyUI目录下 python_embeded 等自动找；“ComfyUI 目录”可输入或“选择”，应指向含 ComfyUI/main.py 的环境（便携包通常在ComfyUI_windows_portable下）。留空/旧路径失效会按默认位置自动发现。</li>
+    <li><b>输出目录/浏览输出目录：</b>留空用默认应用数据 outputs；可自定义到有权限且有空间的磁盘。改输出目录后旧画廊路径不会自动迁移，先备份/移动文件并确认。</li>
+    <li><b>界面字号缩放：</b>80%–140% 改变整个界面的缩放。</li>
+    <li><b>模型模式：</b>Anima(UNET+CLIP+VAE) 或 标准Checkpoint(SD1.5/SDXL)。低显存启动勾选给ComfyUI <code>--lowvram</code>（重启引擎生效）。</li>
+    <li><b>UNET/CLIP/VAE、Checkpoint、LoRA与强度：</b>显示ComfyUI目录识别到的模型；点“刷新模型列表”重新读取。LoRA权重0–1.5（步长0.05）。模型文件要放在对应models目录或Comfy配置的模型路径里。当前画风胶囊有自己专用模型时优先于这里的回退选项。</li>
+  </ul>
+  <h3>15.4 角色外观库（角色一致性）</h3>
+  <p>在设置下半区。“角色名（中文或英文tag）”例如战列舰厌战英文tag；外观标签写长期稳定的长相：发色、发型、瞳色、体型、兽耳尾巴等，不写会换的衣服。“保存外观”更新/创建本机覆盖；“批量导入”每行“角色tag, 外观标签”或粘贴JSON；“导出全部”备份。“留空表示不写”。生成匹配到角色时会把外貌注入提示词，真实系还注重自然语言/权重。原创角色如澜灯等已内置专门条目；角色库更新并不删除你自己的覆盖。</p>
+  <h3>15.5 工作流高级面板</h3>
+  <figure><img src="assets/ui-workflow.png" alt="ComfyUI工作流JSON编辑面板" /><figcaption><b>工作流：</b>显示默认图与API JSON；勾选自定义后可直接编辑。</figcaption></figure>
+  <ul>
+    <li>“刷新默认工作流”重新生成对应当前提示词/设置预览；下方节点列表与JSON就是实际默认图。</li>
+    <li>勾“使用自定义工作流”后，生成直接提交你给的ComfyUI API格式JSON；此时不走默认上层步骤（参考图适配、Hires、自动高清化等附加逻辑不一定叠加），请自行保证节点/输入有效。</li>
+    <li>“应用”保存自定义与开关；“取消”不改；“恢复默认”清除自定义并恢复内置。新手不建议动JSON，改坏可能生成失败，先备份整段文本。</li>
+  </ul>
+</section>
+
+<section id="low-spec">
+  <h2><span class="num">16</span> 专项：低配电脑 / 笔记本 / CPU 如何跑得动</h2>
+  <div class="tracks">
+    <div class="track"><h3>路线A：安全自动（推荐）</h3><p>像素档自动 + 性能档自动 + 数量默认1。12GB级显卡走高质量+高像素+Hires；8GB及以下/CPU自动低像素并取消Hires。<br><a href="#quickstart">先确认能出一张 →</a></p></div>
+    <div class="track"><h3>路线B：手动最省</h3><p>像素档选“低像素” → Hires灰显关闭 → 性能档自动/低显存（弱机）或快速档 → 先单张 → 减少参考图/高步数 → 必要时设置勾--lowvram并重启。<br><a href="#trouble">还慢看排查 →</a></p></div>
+  </div>
+  <h3>16.1 为什么低像素档真的省</h3>
+  <p>低档同时做两件事：底图缩到同比例更少像素；取消Hires放大与追加10步。以3:4、8基础步实测：低像素输出768×1024且总步数8；当前12GB机自动档输出约1328×1768且总步数18（8+10）。高、低像素面积约差3倍，Hires又在更大latent上多跑10步，所以省的是主要成本，不只是文件小一点。元数据pixelTier/pixelProfile可见，详情里低档明确标注。</p>
+  <h3>16.2 不同硬件怎么起步</h3>
+  <div class="table-wrap"><table><thead><tr><th>设备</th><th>建议</th></tr></thead><tbody>
+    <tr><td>12GB及以上NVIDIA（本机RTX4070 SUPER）</td><td>像素自动/高，性能自动（2.9B质量档+Hires），可正常3:4高像素；注意后台占显存。</td></tr>
+    <tr><td>8GB NVIDIA笔记本</td><td>像素自动/低，Hires会关；性能自动可能质量档，若仍OOM手动切低显存档并勾--lowvram；单张。</td></tr>
+    <tr><td>4–6GB NVIDIA</td><td>自动像素低+性能自动低显存档；必要时显式低显存启动、图像更小。避免4x并行与多张。</td></tr>
+    <tr><td>AMD/Intel核显或无独显/CPU</td><td>自动像素低+性能自动低档；CPU推理很慢（可能数分钟一张）但不能因此说不能生成。首次CPU版PyTorch安装较久。</td></tr>
+    <tr><td>只有集成显卡/显存被其他程序占满</td><td>关浏览器硬件加速/游戏/其他AI进程；关闭软件再打开；确认是软件启动的ComfyUI。检查任务管理器python.exe是否残留。</td></tr>
+  </tbody></table></div>
+  <h3>16.3 显存不足（OOM）排查顺序</h3>
+  <ol>
+    <li>看“像素档”是否自动/低；低档Hires必须灰显未勾。若被手动改成高，先切回自动或低。</li>
+    <li>性能档切“自动”或“低显存”；非自定义固定单张，若用自定义把数量设1。</li>
+    <li>退出其他占显存程序；参考图/角色适配会额外占内存，先去掉再试。</li>
+    <li>设置勾“低显存启动（--lowvram）”，保存，停止自己启动的引擎后再点启动（必须重启才生效）。</li>
+    <li>仍不足：降低图像像素/换更小画幅，或使用快速档；查看log定位确实是显存不足而非下载/模型缺失。</li>
+  </ol>
+</section>
+
+<section id="realism">
+  <h2><span class="num">17</span> 专项：真实系与精细质感四画风</h2>
+  <p>这四个画风都会触发 v0.3.66+ 的高清化自然保纹理，但生成定位不同。共同点：预设步数30；适合皮肤纹理、湿润高光、织物、发丝、写实光影。真实系并不等于每次五官解剖完美，仍受seed和模型影响。</p>
+  <div class="table-wrap"><table><thead><tr><th>界面名称（内部ID）</th><th>方向</th><th>CFG / 重绘</th><th>提示/使用</th></tr></thead><tbody>
+    <tr><td>精细质感（fine-texture）</td><td>Anima基础 + 艺术家触发词@anifr/@Semi2realisti + 多层材质增强LoRA；细发丝、皮肤、织物、窗光、写实背景，保留插画/2.5D底子。</td><td>4.5 / 45% / 风格强度1.0</td><td>用户泳池水珠样例属于此类。避免同时堆平面赛璐珞等互相冲突风格词。</td></tr>
+    <tr><td>现实模拟（real-simulation）</td><td>把角色还原成真实人物摄影/Cosplay质感，保留真实兽耳尾巴等设定；自然皮肤毛孔、织物、35mm纪实光。</td><td>6 / 85% / 1.0</td><td>提示适度自然语言；强负向反动漫/塑料/玩偶。推荐12GB高像素+HQ。</td></tr>
+    <tr><td>插件现实模拟（ultrareal）</td><td>社区 UltraReal 微调，真实感最强但审美/结构更不稳定；更依赖完整自然语言；风格预设CFG6、重绘50%、强度1.0。</td><td>6 / 50% /1.0</td><td>先完整句式再精简；不适合只丢几个tag期待稳定；手脚/多余人问题更需筛选。</td></tr>
+    <tr><td>半现实模拟（semi-real-simulation）</td><td>Anima2.9B半写实真实摄影，介于二次元与真人；真实兽耳尾巴保留为角色本人，不是道具；更柔美。</td><td>6 / 50% /1.0</td><td>比纯现实更像半写实；显存模型较大。</td></tr>
+  </tbody></table></div>
+  <h3>17.1 真实系提示词建议</h3>
+  <ul>
+    <li>先写清：成年角色（如 adult woman）、外貌、动作、服装、环境光、材质；用正常语言描述皮肤/水/布料，不要指望仅写“真实”二字。</li>
+    <li>别同时混“anime cel shading/平面线稿/粗轮廓”和真实Skin/film等冲突词；精细质感里可保留插画感但要克制。</li>
+    <li>真实系对光源和曝光敏感：natural daylight/wet skin/subtle highlights等比夸张光效更自然。</li>
+    <li>手脚/复杂多人姿势：先单人、简单机位、清楚肢体关系；必要时参考正确结构图，多抽。</li>
+  </ul>
+  <h3>17.2 真实系为什么要用新版高清化</h3>
+  <p>旧版默认把真实系也交给动漫超分再全图强锐化，容易把皮肤磨平、水珠描成黑圈。v0.3.66+自动选通用模型+自然照片级微纹理；v0.3.67默认自动像素让高配保持原尺寸、低配自动减负。升级后请对原图重新高清化，而不是再处理旧HD副本。若仍有局部不自然，先把保纹理从强降标准/关闭比较，或降低放大倍数，而不是叠更多锐化。</p>
+</section>
+
+<section id="hands-feet">
+  <h2><span class="num">18</span> 专项：角色不像 / 构图跑偏 / 手脚不好看</h2>
+  <h3>18.1 固定角色</h3>
+  <p>优先在“角色参考”放干净立绘或高质量角色图，锁定强度先从5开始试6–8；也可从详情“作为角色参考”。确认角色tag准确（英文/罗马字优先）、作品名正确；避免冲突服装（帽子、墨镜、遮眼发）或写清允许变化。角色外观库填写稳定发色/瞳色/体型；但它是提示词注入，不是硬性像素锁定，不能保证完全不漂。固定seed仅帮助对照，换seed可能更像。</p>
+  <h3>18.2 保持姿势/构图</h3>
+  <p>用上方构图参考，选合适重绘档（轻修/保构图/借构图），重绘越低越像但变化越少；提示词里的机位（full body/upper body/close-up）、动作、朝向要与参考一致，别一边写full body一边用特写参考。全景不要重绘过高；如果参考图风格也影响结果，降风格LoRA强度或换更干净构图参考。角色和构图可同时用：上方构图参考负责布局，下方角色参考负责身份。</p>
+  <h3>18.3 多手多脚、手指脚趾融合</h3>
+  <p>这是扩散模型/模型的解剖难点，当前版本没有可依赖的一键局部修正；以下按成功率尝试：</p>
+  <ul>
+    <li>减少人数与交叠（单人、不复杂抱举/交叉肢体）；手脚清楚入镜；用更明确的姿势和视角；成人设定清晰避免幼态比例混淆。</li>
+    <li>提示词明确“five fingers/正确手部”“five toes each foot”等适量，不要堆几十个；负向增加 extra fingers, fused fingers, missing fingers, extra limbs, extra feet 等，出现多余手再加 multiple arms/hands。</li>
+    <li>选适合模型/画风；真实系可用正确手脚结构参考作为质感/角色辅助，不要放扭曲样例；降低重绘做轻修可能保住参考的解剖。</li>
+    <li>保留最好结果当构图参考，用中低重绘继续优化或换seed抽卡；重生比一直加高CFG更有效。没有保证每个seed都完美解剖的参数。</li>
+  </ul>
+</section>
+
+<section id="trouble">
+  <h2><span class="num">19</span> 故障排查：按现象找原因</h2>
+  <details open><summary>部署/下载报错（不是显卡性能问题）</summary><div class="detail-body"><ul>
+    <li>看日志：若是 <b>下载或校验未完成</b> / curl失败 / SHA-256不符 / mirrors无法连接，先确认网络、磁盘≥12GB，保留安装目录重试；可换网络或用“导入已下载的压缩包”。</li>
+    <li>日志若显示“目录不可写”，换有写权限路径；留空会自动选位置，不再要求必须有F盘。不要直接删用户数据。</li>
+    <li>已下载半文件会保留尽量续传；坏文件会被验证拒绝。重试前不用手动清空有效缓存。</li>
+  </ul></div></details>
+  <details><summary>引擎离线 / 找不到ComfyUI / 模型缺失</summary><div class="detail-body"><ul>
+    <li>左下点“启动本地引擎”。设置里的ComfyUI目录应包含 <code>ComfyUI/main.py</code> 与 Python（便携包在ComfyUI_windows_portable）；不确定就留空或重新运行一键部署。</li>
+    <li>模型名称要与设置及实际文件对应；刷新模型列表确认。自定义工作流缺节点会失败，先取消自定义恢复默认。</li>
+    <li>关软件时软件自启的ComfyUI会结束；外部的不会被误杀。端口8188被占可改设置/释放端口。</li>
+  </ul></div></details>
+  <details><summary>报CUDA out of memory / 显存不足</summary><div class="detail-body"><p>切像素自动/低（确认Hires灰显关闭）→低显存档或自动→数量1→关闭其它占显存程序→设置--lowvram保存重启→减少参考图/选更小画幅。详见<a href="#low-spec">低配路线</a>。</p></div></details>
+  <details><summary>生成很慢 / 卡很久</summary><div class="detail-body"><p>先看ENGINE是实际NVIDIA在线、还是CPU模式。CPU很慢；高像素+Hires比低像素无Hires重很多；数量、高步数、3x/4x高清化、参考适配都会增负。首次加载/下载模型也会久。若日志报HTTP失败/节点错误，是异常不是正常慢。</p></div></details>
+  <details><summary>图模糊、过锐、过饱和、塑料感</summary><div class="detail-body"><ul><li>糊：步数太低、Hires关、模型/画风不稳或期望大图直接高像素；可合理增加步数/用高清化，但不要无限加CFG。</li><li>过饱和/僵硬/焦糊：CFG过高（真实系虽预设6但别随意推高）、风格词冲突、过强LoRA/参考。降CFG或强度，一次只改一个。</li><li>塑料/油画：动漫风选到写实词互相冲突；真实系避免强锐化旧高清；2.5D注意柔光预设与LoRA强度。</li></ul></div></details>
+  <details><summary>高清化效果不自然 / 对真实图描边</summary><div class="detail-body"><p>确认0.3.66+并让真实系自动引擎（x2plus/x4plus通用）生效；保纹理标准或强按需，不要把动漫6B强行用于真实系后叠加EDGE锐化。新版对水珠、湿皮肤、织物亮斑做了专门保护。旧生成图可以重新高清化，不用删旧hd对照。</p></div></details>
+  <details><summary>AI写词失败 / 很久没回复</summary><div class="detail-body"><p>检查设置AI关键词模式；本地AI首次需下载约520MB并启动llama-server，CPU较慢；GPU模式会和ComfyUI错峰。长文档提高上下文但更吃资源；外部API检查地址/模型/额度。可在“和AI一起写”点“释放本地AI”后重试。</p></div></details>
+  <details><summary>作品/收藏/笔记找不到或想搬电脑</summary><div class="detail-body"><p>作品先看输出目录，隐藏作品用“隐藏作品”，“有笔记”跨两者扫描并自动翻页。笔记/评分有磁盘备份work-notes.json；收藏星标存localStorage。迁移：退出软件，备份%APPDATA%\Lumen Studio Flow（以及你改过的输出/Comfy目录），新机同版本/更新版本安装后还原数据再设目录。不要只复制安装包而忘模型/配置。</p></div></details>
+</section>
+
+<section id="cheatsheet">
+  <h2><span class="num">20</span> 参数速查、备份与隐私</h2>
+  <div class="table-wrap"><table><thead><tr><th>项目</th><th>默认 / 常用</th><th>怎么调</th></tr></thead><tbody>
+    <tr><td>画风</td><td>平面赛璐珞（初始）</td><td>新手看风格图/胶囊；真实系读专题；一次一个主画风。</td></tr>
+    <tr><td>画幅</td><td>3:4 竖半身</td><td>1:1头像/3:4半身/2:3立绘/16:9场景/9:16竖屏/4:3横图/3:2照片/21:9宽幕。</td></tr>
+    <tr><td>像素档</td><td>自动（12GB级→高，小显存/CPU→低）</td><td>低档省约一半以上像素并免Hires10步；可手选并保存。</td></tr>
+    <tr><td>性能档</td><td>自动识别</td><td>质量=2.9B+Hires1.15×单张；快速/低显存=旧Anima无Hires单张；自定义手控Hires。</td></tr>
+    <tr><td>步数</td><td>随画风28–32，滑杆范围8–60</td><td>20左右快测，28–32常用，50+收益少；低至8仅草测。</td></tr>
+    <tr><td>CFG</td><td>动漫约4.5；真实系预设6；范围1–10</td><td>太高硬/过饱和，太低松散跑题。</td></tr>
+    <tr><td>数量</td><td>非自定义单张；自定义1–10</td><td>多张筛选但线性吃显存时间。</td></tr>
+    <tr><td>重绘 denoise</td><td>仅参考图/重绘时；范围15%–90%</td><td>15–30%轻修；35–50%保构图换材质；55–90%借图重画；换角色常70%+，厚涂换角色88–90%。</td></tr>
+    <tr><td>Hires</td><td>质量档开；小资源关</td><td>额外10步；低像素/快速/低显存档强制关；详情会显示生效状态。</td></tr>
+    <tr><td>种子</td><td>-1随机</td><td>固定整数做对照；同设置+seed更可复现。</td></tr>
+    <tr><td>角色锁定强度</td><td>1–10，常用5–8</td><td>越高越像参考，过高可能僵硬/复制参考姿势；与构图参考分工。</td></tr>
+    <tr><td>质感参考强度</td><td>0.1–1.5，默认0.65</td><td>局部材质参考时适量，冲突可降低。</td></tr>
+    <tr><td>高清化</td><td>2×自动引擎+标准保纹理</td><td>3×/4×更慢；真实系通用模型、自然亮度微纹理；动漫经典高频；导入无元数据按旧默认。</td></tr>
+  </tbody></table></div>
+  <h3>20.1 文件在哪、怎么备份</h3>
+  <ul>
+    <li><b>应用数据：</b><code>%APPDATA%\Lumen Studio Flow</code>（配置、默认输出、隐藏标记、笔记备份、runtime默认位置等；Lite/其他产品线独立目录）。程序本体在安装目录或便携exe。</li>
+    <li><b>作品：</b>默认输出目录下PNG+同名JSON元数据（可能包括工作流参数/提示词/seed/像素tier）。要保留可复现性，复制时PNG与JSON一起；隐藏/笔记索引在应用数据里也一起备份。</li>
+    <li><b>参考图/训练素材：</b>参考库与本地训练目录可自定义；训练素材只是收集复制到本机，不上传。</li>
+    <li><b>升级/搬机：</b>退出软件→复制应用数据+输出/参考/训练等自定义目录→新机安装对应或更新版本→还原并检查设置目录。不要删除原数据来“清理”；首次模型/runtime下载量较大，备份模型可省重下。</li>
+  </ul>
+  <h3>20.2 隐私与安全边界</h3>
+  <p>生成、放大、阅读参考图/文档、训练素材收集都在本机完成；只有你主动配置外部API/本地AI外部模式时相关请求才发外部。API Key仅存本机（密码框），不要把密钥或含敏感内容的日志发公开Issue。成人内容遵守当地法律与平台规则，不生成真实未成年人性化内容；AI解剖/手部并非完美，重要用途请人工审核。</p>
+  <h3>20.3 发布/帮助版本</h3>
+  <p>本手册随 Lumen Studio Flow v0.3.68 更新；与 v0.3.67 的像素档/自动显存分档/部署加固和 v0.3.66 的真实系高清化保持同步。软件更新后界面标签可能精进，以应用实际控件为准；可从应用“使用说明”再次跳转各专项。</p>
+</section>
+
+<footer><p>Lumen Studio Flow · 本地优先 AI 绘画工作台 · 项目 GitHub：7ather-LX/lumen-studio-flow · 作者：Banan1ce_up。本教程为离线文件，所有样式、脚本与截图均在安装包内，不加载外部统计或广告。</p></footer>
+</main>
 </div>
-
-<h2 id="start">1. 第一次启动</h2>
-<p>双击桌面图标后，软件会检查运行环境（ComfyUI、Python、Anima 基础模型、Qwen3 文本编码器、VAE）。缺失时在“部署完整运行环境”窗口点“开始部署”。安装目录可以留空：只有存在且可写的 F 盘才用 <code>F:\LumenFlow</code>，其他电脑默认放应用数据目录。下载会尝试多条 GitHub 加速线路并回退官方/模型镜像，大文件支持断点续传，完成时校验固定 SHA-256；失败时保留已下载部分，可重试或导入预先下载的 ComfyUI 压缩包。首次视网络约 5–30 分钟。</p>
-<div class="note">
-  <strong>硬盘要求：</strong>模型本体约 20 GB，加上临时文件建议留 40 GB 以上。显卡不是必需——没有独显时会用 CPU，速度慢但能出图（一张 1024×1024 约 2–6 分钟）。
-</div>
-<p>启动完成后左下角会显示版本号。<strong>所有生成都在本机完成，不联网、不上传</strong>；断网也能用。</p>
-<p><strong>电脑性能与像素：</strong>“画面”面板的像素档默认自动。12 GB 及以上显存用原高像素尺寸并保留 Hires；8 GB 及以下或 CPU 自动用同画幅低像素并省略 Hires 额外 10 步。也可在同一画幅手动选高/低像素。部署下载失败与生成时显存不足是两件事，界面会分别提示。</p>
-
-<h2 id="tour">2. 界面导览</h2>
-<table>
-  <tr><th>页面</th><th>用途</th><th>什么时候用</th></tr>
-  <tr><td>01 创作</td><td>主界面：提示词、参数、参考图、生成</td><td>90% 的时间在这</td></tr>
-  <tr><td>作品</td><td>历史结果、放大查看、隐藏、批量高清化</td><td>挑图、找回旧图</td></tr>
-  <tr><td>高清化</td><td>把任意图片放大变清晰</td><td>出图满意但要更大更清楚</td></tr>
-  <tr><td>参考库</td><td>你导入的姿势 / 服装 / 角色参考</td><td>想要特定动作或穿搭</td></tr>
-  <tr><td>LoRA</td><td>风格与角色插件管理</td><td>想要固定画风或特定角色</td></tr>
-  <tr><td>设置</td><td>模型路径、性能、LLM 开关</td><td>换模型、调显存策略</td></tr>
-</table>
-
-<h2 id="first">3. 五分钟出第一张图</h2>
-<ol>
-  <li>打开「创作」，在提示词框输入：<code>1girl, silver hair, red eyes, black sailor dress, standing, simple white background</code></li>
-  <li>分辨率选 <strong>竖图 832×1216</strong>，步数 <strong>24</strong>，CFG <strong>4.5</strong>，其余不动。</li>
-  <li>点「生成」，等待进度条走完。</li>
-  <li>结果出现在右侧；点图可看大图，点「保存/高清化」继续加工。</li>
-</ol>
-<div class="note warn">
-  <strong>第一次一定要看这一条：</strong>提示词里写 <code>1girl, solo</code> 才是单人。软件会自动加单人约束并在出图后数人，但你自己写上最稳。
-</div>
-
-<h2 id="prompt">4. 提示词怎么写（六段式）</h2>
-<p>按这个顺序写，模型最容易理解：</p>
-<pre><code>质量前缀 → 人数与主体 → 角色特征 → 动作/表情 → 服装 → 镜头与场景 → 光线 → 画风</code></pre>
-<p>示例：</p>
-<pre><code>masterpiece, best quality, ultra detailed, very aesthetic,
-1girl, solo, silver hair, long hair, red eyes,
-standing, hands behind back, gentle smile, looking at viewer,
-black sailor dress, white collar, red ribbon,
-full body, vertical composition, from front,
-simple white background, soft studio lighting,
-clean lineart, detailed eyes</code></pre>
-<ul>
-  <li><code>1girl, solo</code>：人形单人必写；非人形（宝可梦、怪物）只写 <code>solo</code> + 对象名，<strong>不要写 1girl</strong>。</li>
-  <li>颜色顺序是「颜色 + 部位」：<code>silver hair</code>、<code>red eyes</code>，不要写成 <code>hair silver</code>。</li>
-  <li>负面提示词写「不想要的东西」：<code>worst quality, low quality, blurry, bad anatomy, bad hands, extra fingers, 2girls, multiple girls</code>。</li>
-  <li>不会写就用「AI 编译器」：用中文描述，它负责翻译成标签并自动补全（见第 16 节）。</li>
-</ul>
-
-<h2 id="steps">5. 步数：画多少笔</h2>
-<p>步数是去噪迭代次数。步数太少，细节来不及成型；到一定程度再加就只是浪费时间。</p>
-<figure>
-  <img src="steps-compare.png" alt="步数对照" />
-  <figcaption>同种子 777001 / CFG 4.5 / 768×1024。8 步时水手领的条纹和裙摆饰边根本没画出来；20 步结构完整；40 步饰边、袜口、发丝最清晰。</figcaption>
-</figure>
-<table>
-  <tr><th>步数</th><th>效果</th><th>耗时</th><th>建议</th></tr>
-  <tr><td>6–10</td><td>构图验证，细节缺失</td><td>最快</td><td>试提示词、试构图</td></tr>
-  <tr><td>18–24</td><td>细节基本到位</td><td>中</td><td><strong>日常主力</strong></td></tr>
-  <tr><td>30–40</td><td>纹理、边缘更干净</td><td>约 1.5–2 倍</td><td>成图、放大前的底图</td></tr>
-  <tr><td>50+</td><td>提升极小</td><td>很慢</td><td>不建议</td></tr>
-</table>
-
-<h2 id="cfg">6. CFG：听不听话</h2>
-<p>CFG（Classifier-Free Guidance）控制「多听提示词」。太低不听指挥，太高会为了满足提示词而硬凑，导致过饱和、脏色、崩坏。</p>
-<figure>
-  <img src="cfg-compare.png" alt="CFG 对照" />
-  <figcaption>同种子 888002 / 24 步 / 768×1024。CFG 1.5 颜色发白像没上色；5.0 颜色与线条平衡；8.0 对比过硬、肤色开始偏；12.0 过饱和到头发发黑、肤色发橙。</figcaption>
-</figure>
-<table>
-  <tr><th>CFG</th><th>表现</th><th>适用</th></tr>
-  <tr><td>1.0–2.5</td><td>画面柔和、发灰，提示词约束弱</td><td>几乎不用</td></tr>
-  <tr><td>3.5–5.5</td><td>忠实且自然</td><td><strong>推荐区间</strong>（Anima 默认 4.5）</td></tr>
-  <tr><td>6–8</td><td>对比强、颜色硬</td><td>想要浓烈风格时</td></tr>
-  <tr><td>9+</td><td>过曝、脏色、崩细节</td><td>避免</td></tr>
-</table>
-
-<h2 id="denoise">7. 重绘幅度：改多少</h2>
-<p>只在「以图生图」时有意义（参考图、局部修正、高清修复的重绘幅度都是它）。0 = 完全不动，1 = 完全重画。</p>
-<figure>
-  <img src="denoise-compare.png" alt="重绘幅度对照" />
-  <figcaption>同一张原图 + 同一句「坐在公园长椅上」。0.35 几乎不变；0.55 只多一点细节（颈链、落叶）；0.75 出现长椅、构图开始变；0.95 完全重画成坐姿侧脸。</figcaption>
-</figure>
-<table>
-  <tr><th>重绘幅度</th><th>用途</th></tr>
-  <tr><td>0.20–0.40</td><td>修纹理、加细节，构图与角色完全保留</td></tr>
-  <tr><td>0.45–0.60</td><td>换衣服 / 换表情 / 换背景，人物还是那个人</td></tr>
-  <tr><td>0.65–0.80</td><td>换动作 / 换镜头</td></tr>
-  <tr><td>0.85–0.95</td><td>只借构图，角色重画</td></tr>
-</table>
-
-<h2 id="seed">8. 种子：能不能复现</h2>
-<p>种子决定「随机数起点」。同一提示词 + 同一参数 + 同一种子 = 同一张图。</p>
-<ul>
-  <li><code>-1</code> / 留空：每张都随机。</li>
-  <li>固定数字：复现、微调参数做对比（本教程所有对照图都是同种子）。</li>
-  <li>技巧：出到一张 80 分满意的图，把种子固定，只改一个小参数（比如 CFG 从 4.5 到 5.0）多试几次。</li>
-</ul>
-
-<h2 id="sampler">9. 采样器与调度器</h2>
-<table>
-  <tr><th>项</th><th>含义</th><th>建议</th></tr>
-  <tr><td>采样器</td><td>去噪的算法</td><td>默认 <code>er_sde</code>（Anima 最稳）；想要更锐利可试 <code>euler_a</code></td></tr>
-  <tr><td>调度器</td><td>每步去噪强度的安排</td><td>默认 <code>simple</code>；<code>karras</code> 细节更多但更慢</td></tr>
-</table>
-<p>不确定就别动。这两个更多影响「手感」，不如 CFG 和步数影响直观。</p>
-
-<h2 id="size">10. 分辨率与批量</h2>
-<ul>
-  <li>竖图 <strong>832×1216</strong>：全身人像最稳。</li>
-  <li>方图 <strong>1024×1024</strong>：半身、头像、多角色。</li>
-  <li>横图 <strong>1216×832</strong>：场景、双人、环境。</li>
-  <li>批量：一次出多张（同提示不同种子）。想挑图就开 4，比一张张点快。</li>
-</ul>
-<div class="note warn">分辨率不是越大越好。超过 1280 的边长在单张直出时容易重复构图或拉长腿，正确做法是<strong>先小图出构图，再「高清化」放大</strong>。</div>
-
-<h2 id="hires">11. 高清修复</h2>
-<p>在生成后追加一次放大 + 低幅度重绘，用少量时间换来明显更细的线条与皮肤过渡。</p>
-<ul>
-  <li><strong>放大倍数</strong> 1.5 倍最常用，2 倍适合小图。</li>
-  <li><strong>重绘幅度</strong> 0.25–0.35：只补细节，不改构图。</li>
-  <li><strong>放大步数</strong> 8–12：够用。</li>
-</ul>
-<p>如果只想「更大更清楚、什么都别变」，用第 15 节的「高清化」，它是纯放大模型，不重画。</p>
-
-<h2 id="lora">12. LoRA：风格与角色插件</h2>
-<p>LoRA 是小体积的「外挂权重」，可以让模型学会特定画风或特定角色。</p>
-<ul>
-  <li><strong>强度</strong> 0.6–0.8 是最舒服的区间；1.0 会盖住原本风格，超过 1.2 经常画面崩坏。</li>
-  <li>风格 LoRA 强度过高 → 画面「塑料感」；角色 LoRA 强度过低 → 认不出是谁。</li>
-  <li>多个 LoRA 同时开，总强度别超过 1.4，否则互相打架。</li>
-</ul>
-
-<h2 id="ref">13. 参考图：构图 / 角色 / 质感</h2>
-<table>
-  <tr><th>槽位</th><th>作用</th><th>推荐重绘幅度</th></tr>
-  <tr><td>构图参考</td><td>照搬动作、机位、画面结构</td><td>0.55–0.75</td></tr>
-  <tr><td>角色参考</td><td>照搬发色、瞳色、服装</td><td>0.45–0.65</td></tr>
-  <tr><td>质感参考</td><td>照搬上色与光影质感</td><td>0.35–0.55</td></tr>
-</table>
-<div class="note warn">
-  <strong>血泪教训：</strong>参考图里有几个人，结果里就容易出现几个人。挂角色参考前，先在参考库点「裁单人」，它会另存一条单人版（原始图不动）。带参考图生成时，软件会先数人并提示你。
-</div>
-
-<h2 id="repair">14. 局部修正：修复与擦除</h2>
-<p>作品详情页点「局部修正」，在图上框选要改的区域。</p>
-<ul>
-  <li><strong>修复</strong>：只重画框内区域，适合修手指、脚趾、崩掉的脸。重绘幅度 0.35–0.55。</li>
-  <li><strong>擦除</strong>：把框内内容抹掉、用周围背景补上，适合去掉多余的人或杂物。</li>
-  <li>框选要「贴边但别太小」：太小没有足够上下文，太大容易连带改坏。</li>
-</ul>
-<p>输出会是新文件（<code>-fix.png</code>），原图保留。</p>
-
-<h2 id="upscale">15. 高清化</h2>
-<p>「高清化」页：选一张图 → 选放大模型 → 选倍数 → 开始。<strong>它只放大和补细节，不会改变角色、风格、构图。</strong></p>
-<table>
-  <tr><th>模型</th><th>适合</th></tr>
-  <tr><td>Real-ESRGAN anime 6B</td><td>动漫 / 二次元（推荐首选）</td></tr>
-  <tr><td>Real-ESRGAN x4plus</td><td>照片、写实、复杂纹理</td></tr>
-  <tr><td>Real-ESRGAN x2plus</td><td>只想放大 2 倍、不要过度锐化</td></tr>
-  <tr><td>Lanczos</td><td>兜底：没装模型时的纯插值</td></tr>
-</table>
-<p>如果模型缺失，页面会提示一键安装（约 150 MB）。放大后的文件命名 <code>xxx-hd4x.png</code>，并保留原图的提示词与种子信息。</p>
-
-<h2 id="ai">16. AI 编译器：一句话出提示词</h2>
-<p>点「AI 写提示词」，用中文描述你要的画面，例如：</p>
-<pre><code>我想画原神里的刻晴，站在树下叉腰，2.5D 厚涂风格</code></pre>
-<p>它会输出结构化的七项：角色、作品、画风、画师、正向提示词、负向提示词、说明。然后点「填入创作区」。</p>
-<ul>
-  <li>角色名建议用<strong>英文或罗马字</strong>（<code>keqing</code>、<code>souryuu asuka langley</code>）。中文名已收录 3000+，但日文音译名可能识别不到。</li>
-  <li>输出后软件会做一致性检查：单角色、发色瞳色、负面不封角色服装、非人形不写 1girl。</li>
-  <li>默认画风是 anima base（不额外堆 2.5D 词）；想要风格就在描述里明说。</li>
-</ul>
-
-<h2 id="workflow">17. 工作流全景</h2>
-<table>
-  <tr><th>环节</th><th>做什么</th><th>能否关闭</th></tr>
-  <tr><td>加载模型</td><td>Anima + Qwen3 文本编码器 + VAE</td><td>否（必需）</td></tr>
-  <tr><td>文本编码</td><td>提示词转成模型能读的向量</td><td>否</td></tr>
-  <tr><td>采样</td><td>按步数 / CFG / 采样器去噪</td><td>否</td></tr>
-  <tr><td>高清修复</td><td>放大 + 低幅度重绘</td><td>是（默认关）</td></tr>
-  <tr><td>参考图注入</td><td>构图 / 角色 / 质感</td><td>是（不挂就是关）</td></tr>
-  <tr><td>LoRA</td><td>风格 / 角色权重</td><td>是</td></tr>
-  <tr><td>单人校验</td><td>出图后数人，>1 自动重跑</td><td>否（可忽略失败）</td></tr>
-  <tr><td>自动高清化</td><td>出图后自动放大并替换</td><td>是（默认关）</td></tr>
-  <tr><td>局部修正</td><td>事后修复 / 擦除</td><td>是（手动触发）</td></tr>
-  <tr><td>NSFW 工作流</td><td>本地无内容限制；关闭则强制 safe</td><td>是（<strong>默认开</strong>）</td></tr>
-</table>
-
-<h2 id="trouble">18. 出问题怎么查</h2>
-<table>
-  <tr><th>现象</th><th>原因</th><th>处理</th></tr>
-  <tr><td>画面出现多个人</td><td>提示词没写 solo / 参考图多人</td><td>写 <code>1girl, solo</code>；参考图先「裁单人」；软件会自动数人重跑</td></tr>
-  <tr><td>脚趾数量不对</td><td>小区域结构最难</td><td>提示词加 <code>detailed toes, five toes per foot</code>；或局部修正框住脚</td></tr>
-  <tr><td>手指粘连</td><td>手部小且互相遮挡</td><td>负面加 <code>extra fingers, fused fingers</code>；局部修正重绘手</td></tr>
-  <tr><td>颜色发白 / 灰</td><td>CFG 太低</td><td>CFG 提到 4.5–5.5</td></tr>
-  <tr><td>颜色脏、皮肤橙</td><td>CFG 太高</td><td>CFG 降到 5 以下</td></tr>
-  <tr><td>整体糊</td><td>步数太少或分辨率太低</td><td>步数 24+，或出图后高清化</td></tr>
-  <tr><td>画风被带偏</td><td>LoRA / 参考图强度过高</td><td>LoRA 降到 0.7，参考重绘幅度降 0.1</td></tr>
-  <tr><td>姿势和参考图不像</td><td>重绘幅度太高</td><td>降到 0.55 左右</td></tr>
-  <tr><td>出图很慢</td><td>CPU 模式 / 步数高 / 分辨率高</td><td>先 8 步定构图，再 24 步出图</td></tr>
-</table>
-
-<h2 id="cheat">19. 参数速查表</h2>
-<table>
-  <tr><th>参数</th><th>默认</th><th>推荐范围</th><th>一句话</th></tr>
-  <tr><td>步数</td><td>30</td><td>18–30</td><td>画多少笔</td></tr>
-  <tr><td>CFG</td><td>4.5</td><td>3.5–5.5</td><td>听不听话</td></tr>
-  <tr><td>种子</td><td>随机</td><td>固定以复现</td><td>随机起点</td></tr>
-  <tr><td>分辨率</td><td>832×1216</td><td>832–1216</td><td>越大越慢，别超 1280</td></tr>
-  <tr><td>批量</td><td>1</td><td>1–4</td><td>一次出几张</td></tr>
-  <tr><td>重绘幅度</td><td>—</td><td>0.35–0.75</td><td>改多少</td></tr>
-  <tr><td>LoRA 强度</td><td>0.75</td><td>0.6–0.8</td><td>外挂权重浓度</td></tr>
-  <tr><td>高清化倍数</td><td>4×</td><td>2×–4×</td><td>放大几倍</td></tr>
-</table>
-
-
-<h2 id="palette">20. 成人标签面板</h2>
-<p>「启用 NSFW 工作流」打开时，创作页会多出一个标签面板。里面按 <strong>人数与关系 / 体型与特征 / 服装 / 动作与姿势 / 表情与状态 / 场景与光线 / 镜头与画质</strong> 分组，共 130+ 个中文标签，点一下就会把对应英文标签追加到提示词。</p>
-<ul>
-  <li>中文显示、英文写入：你点「猫耳」，提示词里出现的是 <code>cat ears</code>。</li>
-  <li>自动去重：同一个标签重复点不会写两遍。</li>
-  <li>可以搜：输入「束缚」「浴室」「俯视」直接过滤。</li>
-  <li>关掉 NSFW 工作流，面板会一起隐藏。</li>
-</ul>
-<div class="note warn">
-  <strong>用法建议：</strong>先用标签面板把「人物 + 服装 + 动作 + 场景」四类各点 1–2 个，再手动补画质词。
-  一次性点太多（比如 20 个）会让模型顾此失彼，反而画不好。
-</div>
-
-<footer>
-  Lumen Studio Flow · 本地优先 · 素材不上传 · 教程示例图均由本软件生成（参数见各图注）
-</footer>
-</div>
+<button class="up" id="backTop" title="回到顶部" aria-label="回到顶部">↑</button>
+<script>
+(function(){
+  const links=[...document.querySelectorAll('.toc a')];const search=document.getElementById('tocSearch');const empty=document.getElementById('tocEmpty');
+  if(search){search.addEventListener('input',()=>{const q=search.value.trim().toLowerCase();let n=0;for(const a of links){const show=!q||a.textContent.toLowerCase().includes(q);a.classList.toggle('hide',!show);if(show)n++;}if(empty)empty.style.display=n?'none':'block';});}
+  const byId=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+  if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{for(const e of es){if(e.isIntersecting){links.forEach(a=>a.classList.remove('active'));const a=byId.get(e.target.id);if(a)a.classList.add('active');}}},{rootMargin:'-8% 0px -80% 0px',threshold:0});document.querySelectorAll('section[id]').forEach(s=>io.observe(s));}
+  document.getElementById('backTop')?.addEventListener('click',()=>window.scrollTo({top:0,behavior:'smooth'}));
+})();
+</script>
 </body>
 </html>

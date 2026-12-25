@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+/** 0.3.68: exhaustive offline illustrated handbook + rebuilt in-app help quick manual. */
+const fs = require("node:fs");
+const path = require("node:path");
+const L = path.resolve(__dirname, "..");
+const tutDir = path.join(L, "docs", "tutorial");
+const tut = fs.readFileSync(path.join(tutDir, "index.html"), "utf8");
+const main = fs.readFileSync(path.join(L, "app/main.cjs"), "utf8");
+const preload = fs.readFileSync(path.join(L, "app/preload.cjs"), "utf8");
+const app = fs.readFileSync(path.join(L, "app/renderer/app.js"), "utf8").replace(/\r\n/g, "\n");
+const html = fs.readFileSync(path.join(L, "app/renderer/index.html"), "utf8");
+const css = fs.readFileSync(path.join(L, "app/renderer/styles.css"), "utf8");
+const pkg = JSON.parse(fs.readFileSync(path.join(L, "app/package.json"), "utf8"));
+const checks = [];
+const add = (name, fn) => checks.push({ name, fn });
+const assert = (cond, message) => { if (!cond) throw new Error(message); };
+const strip = (s) => s.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+const tutText = strip(tut);
+const tutFlat = tutText.replace(/\s+/g, "");
+const helpA = html.indexOf('<div class="modal-backdrop hidden" id="helpModal">');
+const helpB = html.indexOf('<div class="modal-backdrop hidden" id="referenceModal">', helpA);
+const help = html.slice(helpA, helpB);
+const helpText = strip(help);
+const helpFlat = helpText.replace(/\s+/g, "");
+
+add("版本与结构：v0.3.68；教程≥20章、19张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.3.68", "package version");
+  assert(tut.includes("v0.3.68") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+  assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
+  assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
+  assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
+  assert(tut.includes('id="tocSearch" class="search"') && tut.includes("IntersectionObserver"), "search/scroll TOC feature missing");
+  assert(tut.includes("max-width:1020px") && tut.includes("aside{display:none}") && tut.includes("@media print"), "responsive/print CSS missing");
+  const imgs = [...tut.matchAll(/<img\s+[^>]*src="([^"]+)"/g)].map((m) => m[1]);
+  assert(imgs.length >= 19, `images too few ${imgs.length}`);
+  for (const ref of imgs) {
+    assert(!/^https?:/i.test(ref), `image not offline: ${ref}`);
+    const file = path.join(tutDir, ref);
+    assert(fs.existsSync(file), `missing tutorial asset ${ref}`);
+    const bytes = fs.readFileSync(file);
+    assert(bytes.length > 3000 && bytes[0] === 0x89 && bytes.toString("ascii", 1, 4) === "PNG", `invalid PNG ${ref}`);
+  }
+  assert(!tut.includes('loading="lazy"'), "images should load eagerly for print/offline");
+});
+
+add("教程自洽：全部站内锚点有目标、无重复ID、HTML标签闭合、无外部脚本/样式", () => {
+  const ids = [...tut.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert(new Set(ids).size === ids.length, "duplicate ids");
+  for (const m of tut.matchAll(/href="#([^"]+)"/g)) assert(ids.includes(m[1]), `missing anchor #${m[1]}`);
+  const voidTags = new Set(["meta", "link", "img", "br", "hr", "input"]);
+  const stack = [];
+  for (const m of tut.matchAll(/<\/?([a-zA-Z0-9]+)(?:\s[^<>]*?)?\s*\/?>/g)) {
+    const raw = m[0], tag = m[1].toLowerCase();
+    if (voidTags.has(tag) || raw.endsWith("/>")) continue;
+    if (raw.startsWith("</")) assert(stack.pop() === tag, `unbalanced closing ${tag}`);
+    else stack.push(tag);
+  }
+  assert(stack.length === 0, `unclosed tags: ${stack.slice(-5)}`);
+  assert(!/<script[^>]+src=/i.test(tut) && !/<link[^>]+href=/i.test(tut) && !/@import/i.test(tut), "external dependency found");
+  assert(!tut.includes("F:\\DSH WORKSPACE") && !tut.includes("C:\\Users\\25576"), "private local path leaked in tutorial");
+});
+
+add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、全部主要面板与按钮", () => {
+  for (const s of ["拿到就能用：第一次出图", "下载、安装与首次部署", "GitHub 下载与首次部署的可靠性", "创作页全景", "提示词：自由词、结构化与负向词", "28 种画风逐类速查", "标签面板、随机灵感与一句话成词", "八种画幅与高/低像素档", "性能档、预设、步数、CFG、Hires与种子", "三种参考图", "输出区按钮与自动高清化", "作品页：筛选、批量操作、详情每个按钮", "高清化：放大不重绘", "姿势服装、参考库、提示词库与训练素材", "和 AI 一起写关键词", "设置、角色外观库与工作流", "低配电脑与显存不足自救", "真实系与精细质感专题", "手脚、角色与构图稳定", "故障排查", "参数速查、备份与隐私"]) assert(tutText.includes(s), `missing chapter/topic ${s}`);
+  for (const s of ["开始部署", "取消部署", "导入已下载的压缩包", "使用已有 ComfyUI", "打开文件位置", "复用种子", "以当前图重绘", "借鉴这张", "刷新来源", "导入本机图片", "开始高清化", "批量再加工", "批量高清化", "隐藏选中", "删除选中", "显示全部", "打开参考库文件夹", "保存提示词", "套用", "编辑", "清空对话", "释放本地 AI", "填入创作区", "刷新默认工作流", "恢复默认", "应用", "保存设置", "批量导入", "导出全部"]) assert(tutText.includes(s), `button missing from handbook: ${s}`);
+  for (const s of ["1280×1280", "896×896", "1152×1536", "768×1024", "1024×1536", "768×1152", "896×1600", "576×1024", "1536×1152", "1024×768", "1536×1024", "1152×768", "1600×896", "1024×576", "1792×768", "1344×576"]) assert(tutText.includes(s), `pixel preset missing ${s}`);
+  for (const name of ["跟随提示词","Anima 基础","平面赛璐珞","2.5D 厚涂","2.5D 柔光","2.5D 半写实","精细质感","现实模拟","插件现实模拟","半现实模拟","Galgame 3D","清透赛璐珞","柔和萌系","2.5D LoRA","目标2.5D","B站精选赛璐珞","B站精选2.5D","B站精选萌系","黑白日漫","水墨","复古赛璐珞","柔和粉彩","精细线稿","浮世绘","Q 版","电影光影","日系插画","赛博霓虹"]) assert(tutText.includes(name), `style missing ${name}`);
+});
+
+add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
+  for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
+  assert(help.includes("v0.3.68") && helpText.length > 5000, "in-app help too short/outdated");
+  assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
+  const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
+  assert(jumps.length === 6, "quick jump count");
+  const ids = [...tut.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  for (const id of jumps) assert(ids.includes(id), `help jump target missing from tutorial: ${id}`);
+  for (const s of ["三分钟上手", "1280×1280", "896×896", "143 个标签", "7 组", "并省去额外 10 步", "RealESRGAN_x2plus", "自然照片级", "断点续传", "多条加速线", "不主动打码", "当前版本生成已取消自动 Face Detailer"]) assert(helpText.includes(s) || helpFlat.includes(s.replace(/\s+/g, "")), `help missing key fact: ${s}`);
+  assert(css.includes(".help-modal") && css.includes(".guide-details") && css.includes(".guide-jumps"), "new help CSS missing");
+  for (const s of ["低于 3.5GB 自动切低显存", "低显存为 512×768、16 steps", "只写入本机 F 盘训练目录", "文件只在本机 F 盘", "首次启动后在“设置”里确认 ComfyUI 目录、Python 路径和 F 盘输出目录"]) { assert(!helpText.includes(s), `old help text still present: ${s}`); assert(!tutText.includes(s), `old tutorial text still present: ${s}`); }
+});
+
+add("旧界面文案同步：真实提示合并、目录不再写死F、训练/参考库说明、性能档低显存标签、构图档位", () => {
+  assert(html.includes("自由提示词始终参与；开启结构化时合并下方 ANIMA 六段字段"), "prompt mode hint not updated");
+  assert(html.includes("例如 D:\\LumenFlow\\ComfyUI_windows_portable；留空自动发现"), "settings dir placeholder still hardcoded");
+  assert(html.includes("只写入本机训练目录") && html.includes("保存位置：本机训练目录（入库后显示实际路径）") && !html.includes("保存位置：F:\\DSH WORKSPACE"), "training copy still hardcoded");
+  assert(html.includes("文件只在本机；可通过“打开参考库文件夹”") && !html.includes("文件只在本机 F 盘"), "reference copy still hardcoded");
+  assert(html.includes("低显存 · 旧 Anima / 无 Hires / 单张") && !html.includes("低显存 · 512×768"), "performance low label still promises 512x768");
+  assert(!app.includes("1216×688") && !app.includes("1152×1536）· 重绘") && app.includes("实际像素由画幅+像素档决定") && app.includes("实际像素由画面面板决定"), "old composition dimensions still shown or new hint missing");
+});
+
+add("Hires界面与真实生效值同步：非自定义档接管/禁用，低像素档关闭，自定义高像素可手控", () => {
+  assert(app.includes("hires.disabled = plan.tier === \"low\" || performance.mode !== \"custom\""), "Hires visual lock missing");
+  assert(app.includes("if (plan.tier === \"low\") hires.checked = false") && app.includes("else if (performance.mode !== \"custom\") hires.checked = Boolean(performance.hires)"), "Hires effective state not mirrored");
+  assert(app.includes("updateFrameHint();\n    return profile;"), "performance change does not refresh Hires UI");
+  // Test the live rule model through the same pure profile function by extraction with stubs.
+  const st=app.indexOf("  function resolvePerformanceProfile() {");const en=app.indexOf("\n  function applyPerformanceProfile()",st);
+  const fn=app.slice(st,en);const make=(value,health)=>new Function("$","state",`${fn}; return resolvePerformanceProfile;`)(()=>({value}),{health})();
+  const ok={ok:true,devices:[{name:"cuda:0 NVIDIA RTX 4070",vram_total:12*1024**3,vram_free:10*1024**3}]};
+  assert(make("auto",ok).mode==="quality" && make("auto",ok).hires===true, "12GB auto should quality+hires");
+  assert(make("auto",{ok:true,devices:[{name:"cpu",vram_total:0,vram_free:0}]}).mode==="low", "CPU auto should low");
+  assert(make("fast",ok).hires===false && make("low",ok).hires===false && make("custom",ok).hires===null, "profile hires contract changed");
+});
+
+add("教程跳转接线：按钮→preload(anchor)→main校验并打开file://#section；默认按钮仍打开教程", () => {
+  assert(main.includes("async function openTutorial(anchor)") && main.includes("pathToFileURL(file).href}#${section}") && main.includes('ipcMain.handle("flow:tutorial:open", (_event, anchor) => openTutorial(anchor))'), "main anchor opener missing");
+  assert(main.includes('if (section && /^[a-z0-9-]{1,64}$/.test(section))'), "anchor not sanitized");
+  assert(preload.includes("openTutorial: (anchor) => ipcRenderer.invoke(\"flow:tutorial:open\", anchor)"), "preload anchor not passed");
+  assert(app.includes('bridge.openTutorial(node.dataset.guideAnchor)') && app.includes('bridge.openTutorial().catch'), "renderer jump/default buttons not wired");
+});
+
+let pass=0;
+for(const item of checks){try{item.fn();pass++;console.log("PASS ",item.name);}catch(error){console.log("FAIL ",item.name,"::",error?.message||error);}}
+console.log(`\n${pass}/${checks.length} passed`);
+process.exit(pass===checks.length?0:1);
