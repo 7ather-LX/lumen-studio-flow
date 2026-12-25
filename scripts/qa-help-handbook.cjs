@@ -23,16 +23,16 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.3.68；教程≥20章、19张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.3.68", "package version");
-  assert(tut.includes("v0.3.68") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.3.69；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.3.69", "package version");
+  assert(tut.includes("v0.3.69") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
   assert(tut.includes('id="tocSearch" class="search"') && tut.includes("IntersectionObserver"), "search/scroll TOC feature missing");
   assert(tut.includes("max-width:1020px") && tut.includes("aside{display:none}") && tut.includes("@media print"), "responsive/print CSS missing");
   const imgs = [...tut.matchAll(/<img\s+[^>]*src="([^"]+)"/g)].map((m) => m[1]);
-  assert(imgs.length >= 19, `images too few ${imgs.length}`);
+  assert(imgs.length >= 20, `images too few ${imgs.length}`);
   for (const ref of imgs) {
     assert(!/^https?:/i.test(ref), `image not offline: ${ref}`);
     const file = path.join(tutDir, ref);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.3.68") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.3.69") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -85,7 +85,7 @@ add("旧界面文案同步：真实提示合并、目录不再写死F、训练/�
   assert(html.includes("例如 D:\\LumenFlow\\ComfyUI_windows_portable；留空自动发现"), "settings dir placeholder still hardcoded");
   assert(html.includes("只写入本机训练目录") && html.includes("保存位置：本机训练目录（入库后显示实际路径）") && !html.includes("保存位置：F:\\DSH WORKSPACE"), "training copy still hardcoded");
   assert(html.includes("文件只在本机；可通过“打开参考库文件夹”") && !html.includes("文件只在本机 F 盘"), "reference copy still hardcoded");
-  assert(html.includes("低显存 · 旧 Anima / 无 Hires / 单张") && !html.includes("低显存 · 512×768"), "performance low label still promises 512x768");
+  assert(html.includes("低显存 · 旧 Anima / 无 Hires</option>") && !html.includes("低显存 · 旧 Anima / 无 Hires / 单张") && !html.includes("低显存 · 512×768"), "performance low label still promises 512x768 or forced single");
   assert(!app.includes("1216×688") && !app.includes("1152×1536）· 重绘") && app.includes("实际像素由画幅+像素档决定") && app.includes("实际像素由画面面板决定"), "old composition dimensions still shown or new hint missing");
 });
 

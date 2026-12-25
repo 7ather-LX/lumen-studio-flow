@@ -465,6 +465,55 @@ textarea::placeholder {
   background: rgba(214, 255, 121, 0.06);
 }
 
+/* 0.3.69：新装运行环境缺少可选画风依赖时，先标注、再解释，绝不提交必失败工作流。 */
+.chip.style-unavailable {
+  color: #aa9874;
+  border-color: rgba(226, 194, 122, 0.32);
+  border-style: dashed;
+}
+
+.chip.style-unavailable::after {
+  content: " · 缺依赖";
+  color: var(--gold, #e2c27a);
+  font-size: 7px;
+  letter-spacing: 0.02em;
+}
+
+.chip.style-unavailable:hover {
+  color: #f0d79a;
+  border-color: rgba(226, 194, 122, 0.62);
+  background: rgba(226, 194, 122, 0.055);
+}
+
+.style-availability {
+  margin-top: 7px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.022);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.65;
+}
+
+.style-availability.info {
+  border-color: rgba(139, 221, 255, 0.2);
+  background: rgba(139, 221, 255, 0.045);
+}
+
+.style-availability.warn {
+  border-color: rgba(226, 194, 122, 0.38);
+  background: rgba(226, 194, 122, 0.075);
+  color: #ead9ad;
+}
+
+.style-availability code {
+  color: #f0d79a;
+  font-family: var(--mono);
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
 .reference-drop {
   position: relative;
   min-height: 110px;

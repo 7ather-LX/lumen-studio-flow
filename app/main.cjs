@@ -459,6 +459,7 @@ async function comfyCapabilities(config) {
   const clips = info?.CLIPLoader?.input?.required?.clip_name?.[0] || [];
   const vaes = info?.VAELoader?.input?.required?.vae_name?.[0] || [];
   const loras = info?.LoraLoaderModelOnly?.input?.required?.lora_name?.[0] || [];
+  const checkpoints = info?.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0] || [];
   const wanted = String(config.unet || "");
   const wantedClip = String(config.clip || "");
   const wantedVae = String(config.vae || "");
@@ -479,6 +480,7 @@ async function comfyCapabilities(config) {
     lora: config.lora && !loras.includes(config.lora) ? "" : (config.lora || ""),
     samplers,
     unets,
+    checkpoints,
     loras,
   };
   if (missingNodes.length) {
@@ -2190,13 +2192,32 @@ async function runComfy(payload) {
   const caps = await comfyCapabilities(config).catch(() => null);
   if (caps && !caps.ok) throw new Error(caps.error);
   if (caps) {
+    // 0.3.69：新装环境只有基础模型。缺失的可选风格依赖必须在提交 ComfyUI 前说清楚，
+    // 不能把必失败的 LoRA/Checkpoint 节点送进 /prompt 换回晦涩的400。
+    const missingLoras = [];
+    const rememberMissing = (name) => {
+      const value = String(name || "").trim();
+      if (value && !missingLoras.includes(value)) missingLoras.push(value);
+    };
+    const requestedStack = Array.isArray(payload.loraStack) ? payload.loraStack.slice(0, 8) : [];
+    for (const entry of requestedStack) {
+      const name = String(entry?.name || "").trim();
+      if (name && Number.isFinite(Number(entry?.strength)) && Array.isArray(caps.loras) && !caps.loras.includes(name)) rememberMissing(name);
+    }
+    if (payload.lora && Array.isArray(caps.loras) && !caps.loras.includes(payload.lora)) rememberMissing(payload.lora);
+    if (missingLoras.length) {
+      throw new Error(`当前画风需要的额外 LoRA 没有安装：\n${missingLoras.join("\n")}\n请改选“Anima 基础 / 平面赛璐珞 / 2.5D 厚涂”等不依赖额外文件的画风；或把缺失文件放入 ComfyUI 的 models\\loras 目录并重启引擎后再选该画风。`);
+    }
+    if (payload.modelMode === "checkpoint" && payload.checkpoint && Array.isArray(caps.checkpoints) && !caps.checkpoints.includes(payload.checkpoint)) {
+      throw new Error(`当前画风需要 Checkpoint：${payload.checkpoint}，但运行环境没有列出这个文件。请改用基础 Anima 画风，或把该 Checkpoint 放入 ComfyUI 的 models\\checkpoints 目录并重启引擎。`);
+    }
+    const strictStyleUnet = ["ultrareal", "semi-real-simulation"].includes(String(payload.style || ""));
+    if (strictStyleUnet && payload.unet && Array.isArray(caps.unets) && !caps.unets.includes(payload.unet)) {
+      throw new Error(`当前画风需要专用底模：${payload.unet}，但运行环境没有列出这个文件。请改用“Anima 基础 / 平面赛璐珞 / 2.5D 厚涂”等基础画风，或先安装该底模并重启引擎。`);
+    }
     if (payload.unet && caps.unets && !caps.unets.includes(payload.unet) && caps.unet) {
       send("flow:progress", { stage: `模型 ${payload.unet} 不存在，改用 ${caps.unet}`, progress: 0.005 });
       payload = { ...payload, unet: caps.unet };
-    }
-    if (payload.lora && caps.loras && !caps.loras.includes(payload.lora)) {
-      send("flow:progress", { stage: `LoRA ${payload.lora} 不存在，已忽略`, progress: 0.006 });
-      payload = { ...payload, lora: "" };
     }
     if (caps.warnings?.length) send("flow:progress", { stage: caps.warnings[0], progress: 0.005 });
     config = {

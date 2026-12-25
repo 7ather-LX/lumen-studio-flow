@@ -16,6 +16,9 @@
     trainingQueue: [],
     styleLoras: { "gal-3d": "make25d_type2_v100.safetensors" },
     models: { checkpoints: [], unets: [], clips: [], vaes: [], loras: [] },
+    modelsReady: false,
+    modelsAt: 0,
+    styleNotice: null,
     config: null,
     health: null,
     images: [],
@@ -929,6 +932,34 @@
     if (statusDetail) statusDetail.textContent = detail || "";
   }
 
+  let modelsRefreshPromise = null;
+  async function refreshModelInventory() {
+    if (!bridge || (state.config?.engine || "local") === "api") return false;
+    if (modelsRefreshPromise) return modelsRefreshPromise;
+    modelsRefreshPromise = (async () => {
+      try {
+        const models = await bridge.models();
+        state.models = {
+          checkpoints: Array.isArray(models?.checkpoints) ? models.checkpoints : [],
+          unets: Array.isArray(models?.unets) ? models.unets : [],
+          clips: Array.isArray(models?.clips) ? models.clips : [],
+          vaes: Array.isArray(models?.vaes) ? models.vaes : [],
+          loras: Array.isArray(models?.loras) ? models.loras : [],
+        };
+        state.modelsReady = true;
+        state.modelsAt = Date.now();
+        refreshStyleAvailability();
+        return true;
+      } catch {
+        // 引擎离线/重启中：保留上次已知清单；从未取到清单时不冒充“无依赖”。
+        return false;
+      } finally {
+        modelsRefreshPromise = null;
+      }
+    })();
+    return modelsRefreshPromise;
+  }
+
   async function checkHealth() {
     if (!bridge) {
       setStatus(false, "不可用", "Electron bridge 未加载");
@@ -938,6 +969,7 @@
       applyEngineUI();
       $("#gpuLabel").textContent = "API";
       updateFrameHint();
+      refreshStyleAvailability();
       return;
     }
     setStatus(false, "检测中", "正在连接 ComfyUI");
@@ -945,6 +977,7 @@
       const health = await bridge.health();
       state.health = health;
       if (health.ok) {
+        if (!state.modelsReady || Date.now() - state.modelsAt > 30000) await refreshModelInventory();
         const device = health.devices?.[0] || {};
         const name = device.name || "";
         const vram = device.vram_total ? `${Math.round(device.vram_total / 1024 ** 3)} GB` : "--";
@@ -963,7 +996,8 @@
     } catch (error) {
       setStatus(false, "离线", error?.message || String(error));
     }
-    updateFrameHint();
+    applyPerformanceProfile();
+    refreshStyleAvailability();
   }
 
   function setBusy(busy) {
@@ -1199,28 +1233,122 @@
       mode = (!name || /(^|:)cpu($|:)/i.test(name) || total <= 0 || total < 6 * 1024 ** 3 || (free > 0 && free < 3.5 * 1024 ** 3)) ? "low" : "quality";
     }
     if (mode === "fast") {
-      return { mode, unet: "anima-base-v1.0.safetensors", steps: null, cfg: null, hires: false, hiresScale: 1, batch: 1, label: "快速档" };
+      return { mode, unet: "anima-base-v1.0.safetensors", steps: null, cfg: null, hires: false, hiresScale: 1, label: "快速档" };
     }
     if (mode === "low") {
-      return { mode, unet: "anima-base-v1.0.safetensors", steps: null, cfg: null, hires: false, hiresScale: 1, batch: 1, label: "低显存" };
+      return { mode, unet: "anima-base-v1.0.safetensors", steps: null, cfg: null, hires: false, hiresScale: 1, label: "低显存" };
     }
     if (mode === "custom") {
       // 自定义：完全用手动滑杆，不做任何覆盖
-      return { mode: "custom", unet: "anima-base-v1.0.safetensors", steps: null, cfg: null, hires: null, hiresScale: 1, batch: null, label: "自定义" };
+      return { mode: "custom", unet: "anima-base-v1.0.safetensors", steps: null, cfg: null, hires: null, hiresScale: 1, label: "自定义" };
     }
-    return { mode: "quality", unet: "Anima-2.9B-preview-v1.safetensors", steps: null, cfg: null, hires: true, hiresScale: 1.15, batch: 1, label: "质量档" };
+    return { mode: "quality", unet: "Anima-2.9B-preview-v1.safetensors", steps: null, cfg: null, hires: true, hiresScale: 1.15, label: "质量档" };
   }
 
   function applyPerformanceProfile() {
     const profile = resolvePerformanceProfile();
     const hint = $("#performanceHint");
-    if (hint) hint.textContent = `${profile.label} · ${profile.unet.includes("2.9B") ? "2.9B" : "旧 Anima"}`;
+    if (hint) hint.textContent = `${profile.label} · ${profile.unet.includes("2.9B") ? "2.9B" : "旧 Anima"}${profile.mode === "custom" ? "" : " · 数量仍按滑杆"}`;
     updateFrameHint();
     return profile;
   }
 
-  function applyStyle(style) {
+  // 画风文件预检：只依据运行中的 ComfyUI 实际返回的模型清单，未取到清单时不妄下结论。
+  function styleDependencyOptions() {
+    const local = (state.config?.engine || "local") !== "api";
+    return {
+      styleModels: STYLE_MODELS,
+      styles: STYLES,
+      styleLoras: state.styleLoras,
+      config: state.config || {},
+      models: state.models || {},
+      known: local && Boolean(state.modelsReady),
+    };
+  }
+
+  function evaluateStyle(style) {
+    const library = window.LumenStyleAvailability;
+    if (!library?.evaluate) return { known: false, available: true, requirements: [], missing: [] };
+    return library.evaluate(style, styleDependencyOptions());
+  }
+
+  function describeMissingDependencies(missing) {
+    return (missing || []).map((item) => `${item.label} ${item.name || "（未配置）"}`).join("、");
+  }
+
+  function renderStyleAvailability() {
+    const box = $("#styleAvailability");
+    if (!box) return;
+    const known = (state.config?.engine || "local") !== "api" && Boolean(state.modelsReady);
+    if (!known) {
+      box.className = "style-availability hidden";
+      box.textContent = "";
+      return;
+    }
+    const summary = window.LumenStyleAvailability.summarize(styleDependencyOptions());
+    const notice = state.styleNotice;
+    if (notice && (notice.kind === "blocked" || notice.kind === "fallback")) {
+      const missing = escapeHtml(describeMissingDependencies(notice.missing));
+      const now = escapeHtml(STYLES[state.style]?.label || state.style);
+      const rejected = escapeHtml(STYLES[notice.attempted]?.label || notice.attempted);
+      box.className = "style-availability warn";
+      box.innerHTML = notice.kind === "blocked"
+        ? `<b>「${rejected}」没有切换：</b>当前运行环境缺少 ${missing}。仍使用「${now}」。请改选没有“缺依赖”标记的画风。`
+        : `<b>「${rejected}」依赖不完整，已自动改用「${now}」。</b>缺少 ${missing}。可改用其它没有“缺依赖”标记的画风继续生成。`;
+      return;
+    }
+    if (summary.unavailable.length) {
+      box.className = "style-availability info";
+      box.innerHTML = `当前运行环境可使用 <b>${summary.available}/${summary.total}</b> 种画风；标有“缺依赖”的 ${summary.unavailable.length} 种需要额外的 LoRA、专用底模或 Checkpoint，本机未安装。点选会说明缺少什么，不会提交生成。`;
+      return;
+    }
+    box.className = "style-availability hidden";
+    box.textContent = "";
+  }
+
+  function refreshStyleAvailability() {
+    const known = (state.config?.engine || "local") !== "api" && Boolean(state.modelsReady);
+    const library = window.LumenStyleAvailability;
+    if (known && library?.evaluate) {
+      for (const chip of document.querySelectorAll(".chip[data-style]")) {
+        const id = chip.dataset.style;
+        if (!chip.dataset.baseTitle) chip.dataset.baseTitle = chip.title || "";
+        const info = evaluateStyle(id);
+        chip.classList.toggle("style-unavailable", !info.available);
+        chip.title = info.available
+          ? chip.dataset.baseTitle
+          : `${chip.dataset.baseTitle} · 当前环境缺少：${describeMissingDependencies(info.missing)}`;
+      }
+    } else {
+      document.querySelectorAll(".chip[data-style]").forEach((chip) => chip.classList.remove("style-unavailable"));
+    }
+    if (state.styleNotice?.kind === "blocked" && evaluateStyle(state.styleNotice.attempted).available) state.styleNotice = null;
+    const selected = evaluateStyle(state.style);
+    if (known && !selected.available) {
+      const rejected = state.style;
+      const fallback = Object.keys(STYLES).find((id) => evaluateStyle(id).available);
+      if (fallback && fallback !== rejected) {
+        applyStyle(fallback, {
+          notice: { kind: "fallback", attempted: rejected, missing: selected.missing },
+        });
+        toast(`「${STYLES[rejected]?.label || rejected}」缺少必需的模型文件，已改用「${STYLES[fallback]?.label || fallback}」。详见画风下方。`);
+        return;
+      }
+    }
+    renderStyleAvailability();
+  }
+
+  function applyStyle(style, options = {}) {
+    if (!STYLES[style]) return false;
+    const availability = evaluateStyle(style);
+    if (availability.known && !availability.available && !options.allowUnavailable) {
+      state.styleNotice = { kind: "blocked", attempted: style, missing: availability.missing };
+      renderStyleAvailability();
+      toast(`「${STYLES[style].label || style}」需要当前环境未安装的文件：${describeMissingDependencies(availability.missing)}。画风没有切换。`);
+      return false;
+    }
     state.style = style;
+    state.styleNotice = options.notice || null;
     document.querySelectorAll(".chip").forEach((node) => node.classList.toggle("active", node.dataset.style === style));
     const hint = $("#styleHint");
     if (hint) hint.textContent = STYLES[style]?.hint || "";
@@ -1241,6 +1369,8 @@
       const autoHint = $("#styleHint"); if (autoHint) autoHint.textContent = (STYLES[style]?.hint || "") + " · 画风预设（可手动微调）：步数 " + autoParams.steps + " / CFG " + Number(autoParams.cfg).toFixed(1).replace(/\.0$/, "") + " / 重绘 " + Math.round(autoParams.denoise * 100) + "% / 风格强度 " + Number(defaultStrength).toFixed(2);
     }
     updateAnimaPreview();
+    renderStyleAvailability();
+    return true;
   }
 
   const STYLE_DETECTORS = [
@@ -2003,6 +2133,21 @@ function setupUpscaleImport() {
 
   async function generate() {
     if (!bridge || state.busy) return;
+    // 生成前最后一道本地预检：清单过期时重读；旧状态若已指向缺依赖画风，明确告知并回退到可用画风。
+    if ((state.config?.engine || "local") !== "api") {
+      if (!state.modelsReady || Date.now() - state.modelsAt > 5000) await refreshModelInventory();
+      const availability = evaluateStyle(state.style);
+      if (availability.known && !availability.available) {
+        const rejected = state.style;
+        const fallback = Object.keys(STYLES).find((id) => evaluateStyle(id).available);
+        if (!fallback) {
+          toast("当前运行环境没有可用的画风依赖，请检查 ComfyUI 的基础模型与 LoRA 文件。");
+          return;
+        }
+        applyStyle(fallback, { notice: { kind: "fallback", attempted: rejected, missing: availability.missing } });
+        toast(`「${STYLES[rejected]?.label || rejected}」缺少 ${describeMissingDependencies(availability.missing)}，已改用「${STYLES[fallback]?.label || fallback}」。`);
+      }
+    }
     ensureRandomCharacter();
     const style = STYLES[state.style];
     const prompt = state.animaMode
@@ -2017,15 +2162,15 @@ function setupUpscaleImport() {
     const performance = applyPerformanceProfile();
     let steps = Number($("#steps").value);
     let cfg = Number($("#cfg").value);
-    let batch = Number($("#batch").value);
+    const requestedBatch = Number($("#batch").value);
+    const batch = Math.max(1, Math.min(10, Math.round(Number.isFinite(requestedBatch) ? requestedBatch : 1)));
     let hires = Boolean($("#hires")?.checked);
     let hiresScale = 1.25;
     const faceDetail = Boolean($("#faceDetail")?.checked);
     const denoise = Number($("#denoise")?.value || 0.5);
     const referenceMode = $("#referenceMode")?.value || "img2img";
-    // 性能档只决定模型/高清/张数，步数与 CFG 一律以用户滑杆为准
+    // 性能档只决定 Hires；底模按各档回退模型选择。数量始终尊重用户滑杆，绝不静默减量。
     if (performance && performance.mode !== "custom") {
-      batch = performance.mode === "low" ? 1 : batch;
       hires = performance.hires;
       hiresScale = performance.hiresScale;
     }
@@ -2135,12 +2280,15 @@ function setupUpscaleImport() {
     try {
       const models = await bridge.models();
       state.models = models;
+      state.modelsReady = true;
+      state.modelsAt = Date.now();
       populateSelect("#settingUnet", models.unets, state.config?.unet);
       populateSelect("#settingClip", models.clips, state.config?.clip);
       populateSelect("#settingVae", models.vaes, state.config?.vae);
       populateSelect("#settingCheckpoint", models.checkpoints, state.config?.checkpoint);
       populateSelect("#settingLora", models.loras, state.config?.lora);
       if (hint) hint.textContent = `已读取：${models.checkpoints.length} checkpoints · ${models.loras.length} LoRA`;
+      refreshStyleAvailability();
     } catch (error) {
       if (hint) hint.textContent = `模型列表读取失败：${error?.message || error}`;
     }
@@ -5214,7 +5362,9 @@ async function characterFactsByTag(tag) {
         clearTimeout(autoStyleTimer);
         const autoToggle = $("#autoStyle");
         if (autoToggle) autoToggle.checked = false;
-        applyStyle(node.dataset.style);
+        const applied = applyStyle(node.dataset.style);
+        // 缺依赖时立刻收起悬浮示意，别挡住解释“为什么没切换”的提示。
+        if (!applied) $("#stylePreviewPopover")?.classList.add("hidden");
         updateAnimaPreview();
       });
     });
@@ -6124,6 +6274,7 @@ async function characterFactsByTag(tag) {
       const mapping = await response.json();
       if (mapping && typeof mapping === "object") {
         state.styleLoras = { ...state.styleLoras, ...mapping };
+        refreshStyleAvailability();
       }
     } catch {
       // keep built-in fallback

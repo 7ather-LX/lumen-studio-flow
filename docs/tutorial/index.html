@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Lumen Studio Flow 图文手册 · v0.3.68</title>
+<title>Lumen Studio Flow 图文手册 · v0.3.69</title>
 <style>
   :root { color-scheme: dark; --bg:#0c100d; --panel:#111711; --panel2:#151c15; --line:#2a3329; --text:#e7ece3; --muted:#aebbaa; --dim:#7d8c7e; --lime:#d6ff79; --lime-dim:#b0d667; --gold:#e2c27a; --blue:#8bddff; --danger:#ff9c9c; }
   * { box-sizing: border-box; }
@@ -137,8 +137,8 @@
 <header class="hero">
   <div class="eyebrow">Lumen Studio Flow · Local-first AI Image Studio</div>
   <h1>本地 AI 绘画图文手册</h1>
-  <p class="lead">从下载安装、第一张图，到每个按钮、每组参数和故障排查。对应 <b>v0.3.68</b>：包含高低像素档、显存自动分档、Hires 省 10 步、照片级自然保纹理与 GitHub 部署加固。</p>
-  <div class="badges"><span class="badge hot">v0.3.68</span><span class="badge">全部本机生成</span><span class="badge">离线可查</span><span class="badge">新手路线</span><span class="badge">逐按钮说明</span><span class="badge">专项排查</span></div>
+  <p class="lead">从下载安装、第一张图，到每个按钮、每组参数和故障排查。对应 <b>v0.3.69</b>：新增全新环境的画风依赖预检，缺 LoRA/底模/Checkpoint 时先标注并解释；数量滑杆始终按用户选择生成。同时包含高低像素档、显存自动分档、Hires 省 10 步、自然保纹理与 GitHub 部署加固。</p>
+  <div class="badges"><span class="badge hot">v0.3.69</span><span class="badge">缺依赖先预检</span><span class="badge">数量不被覆盖</span><span class="badge">全部本机生成</span><span class="badge">离线可查</span><span class="badge">新手路线</span><span class="badge">逐按钮说明</span></div>
 </header>
 
 <div class="quick-grid">
@@ -157,7 +157,7 @@
     <li><b>确认引擎。</b>看左下 ENGINE：绿色“在线”最好；显示“CPU 模式”也能生成，只是慢。离线点“启动本地引擎”。首次缺环境，在“部署完整运行环境”里点“开始部署”，等日志完成后返回。</li>
     <li><b>选一个画风。</b>在提示词框下方点画风胶囊。第一次推荐“平面赛璐珞”或“Anima 基础”。想完全按自己的词，选“跟随提示词”。选错再点别的即可；画风胶囊会带入该画风推荐的步数、CFG 等。</li>
     <li><b>写一句话也可出图。</b>直接在上方大提示词框输入中文或英文，例如：“1girl, solo, silver hair, red eyes, standing, cherry blossoms, soft cinematic light”。不会写就展开下方“标准提示词顺序”，在“一句话描述”写“樱花树下的银发红瞳少女”，点“生成标准提示词”。</li>
-    <li><b>先用自动设置。</b>画幅点 3:4（半身）或 1:1；<b>像素档=自动</b>，<b>性能档=自动识别</b>；数量保持默认/设为 1 先试一张。第一次不必开参考图或改高级参数。</li>
+    <li><b>先用自动设置。</b>画幅点 3:4（半身）或 1:1；<b>像素档=自动</b>，<b>性能档=自动识别</b>。数量滑杆设几张就生成几张；第一次想省时间可设为 1，设 3 在 CPU 上会明显更久但不会偷减成 1。第一次不必开参考图或改高级参数。</li>
     <li><b>点“生成图片”。</b>进度条显示加载/采样/高清（如启用 Hires）/保存。完成后右侧出现画面；点“打开文件位置”找到 PNG 与同名 JSON；想抽一张新的点“复用种子”旁的随机或改 seed。</li>
   </ol>
   <div class="callout tip"><b>建议：</b>先在默认设置确认能稳定生成，再一次只改一个变量。记下每张图的种子与设置，才能判断变化来自哪里。</div>
@@ -264,7 +264,7 @@
     <tr><td>Galgame 3D</td><td>美少女游戏3DCG半写实，使用make25d风格LoRA/Checkpoint路线；偏经典galgame。</td><td>30 / 5 / 50% / 0.55</td></tr>
     <tr><td>清透赛璐珞</td><td>明亮通透赛璐珞，Anima+清透LoRA，颜色清快。</td><td>28 / 5 / 45% / 0.80</td></tr>
     <tr><td>柔和萌系</td><td>柔和上色、萌系比例、明亮配色。</td><td>28 / 4.5 / 45% / 0.80</td></tr>
-    <tr><td>2.5D LoRA</td><td>Anima+25d_anima_v1，公共2.5D参考质感，半写实。</td><td>30 / 4.5 / 50% / 0.75</td></tr>
+    <tr><td>2.5D LoRA</td><td>Anima+25d_anima_v4，公共2.5D参考质感，半写实；需要该额外 LoRA。</td><td>30 / 4.5 / 50% / 0.75</td></tr>
     <tr><td>目标2.5D</td><td>25d_anima_v5，柔光皮肤与半写实质感；参考图“保风格”会切到它。</td><td>30 / 4.5 / 55% / 0.45</td></tr>
     <tr><td>B站精选赛璐珞</td><td>B站精选平涂赛璐珞LoRA，画面清亮、轮廓明确。</td><td>28 / 5 / 45% / 0.75</td></tr>
     <tr><td>B站精选2.5D</td><td>B站精选的2.5D柔光质感。</td><td>30 / 4.5 / 50% / 0.75</td></tr>
@@ -281,6 +281,14 @@
   <h3>5.4 真实模拟四画风（4）</h3>
   <p><span class="tag">精细质感 fine-texture</span><span class="tag">现实模拟 real-simulation</span><span class="tag">插件现实模拟 ultrareal</span><span class="tag">半现实模拟 semi-real-simulation</span></p>
   <p>这四种将触发专门的自然照片级纹理保护，定位、CFG、提示词与高清化选择详见<a href="#realism">第17节真实系专题</a>。计数：9 + 10 + 5 + 4 = 28。遇到互相矛盾画风词（例如同时写水墨、赛璐珞、照片）模型会摇摆，建议一次只保留一个主画风。</p>
+  <h3>5.5 全新部署先看这里：哪些画风无需额外文件</h3>
+  <div class="callout tip"><b>首次部署的模型范围：</b>安装器只下载基础 Anima 底模（anima-base-v1.0）、Qwen 文本编码器与 VAE。它不是“28 个画风全都随包下载”。v0.3.69 会读取运行中的 ComfyUI 实际模型清单；需要额外文件而本机未安装的胶囊会显示金色虚线及“缺依赖”。点击不会切换画风、不会提交生成，画风下方直接列出缺失文件；主进程也会在提交前再次校验，旧版那种晦涩的 ComfyUI 400 不会再出现。</div>
+  <figure><img src="assets/ui-style-guard.png" alt="v0.3.69 在全新运行环境中标记缺依赖画风，点击精细质感时保持原画风并列出缺失文件" /><figcaption><b>全新 CPU 环境的实拍提示：</b>金色虚线的“缺依赖”表示本机尚未安装该画风的扩展文件。点“精细质感”不会切换，也不会发请求给采样器；下方明确列出缺的三个 LoRA，并保持原画风“平面赛璐珞”。</figcaption></figure>
+  <div class="table-wrap"><table><thead><tr><th>全新部署可直接使用（15种）</th><th>需要额外文件，未安装时标“缺依赖”（13种）</th></tr></thead><tbody>
+    <tr><td>跟随提示词、Anima 基础、平面赛璐珞、2.5D 厚涂、2.5D 柔光、黑白日漫、水墨、复古赛璐珞、柔和粉彩、精细线稿、浮世绘、Q 版、电影光影、日系插画、赛博霓虹</td><td>精细质感、现实模拟、半现实模拟、插件现实模拟、2.5D 半写实、Galgame 3D、清透赛璐珞、柔和萌系、B站精选赛璐珞、B站精选2.5D、B站精选萌系、2.5D LoRA、目标2.5D</td></tr>
+  </tbody></table></div>
+  <p>依赖分三类：<b>额外 LoRA</b>（如精细质感需要 anima_context_detailer_base10、anima-base-1-light-concepts-v31、@skintextureV1 三层）、<b>专用底模</b>（插件现实模拟用 UltraReal 微调底模；半现实模拟除底模 Anima-2.9B 外还需要 _40 版三层 LoRA）、<b>Checkpoint + LoRA</b>（Galgame 3D 需要 MeinaMix-V10 与 make25d_type2_v100）。2.5D 半写实用另需 25d_anima_v4；2.5D LoRA也用v4；目标2.5D需要v5；清透赛璐珞/柔和萌系/B站系列各有对应动画LoRA，具体文件名可在界面点该画风查看。</p>
+  <p>如果你已经自行保存了这些模型/LoRA，界面会按实际清单点亮对应画风，不需要改设置里的文件名。已自备完整模型库的电脑会显示28种可用；截图里的“全部可选”不等于新电脑刚装完就有所有扩展。<b>这不是下载损坏或显卡性能问题</b>：缺可选风格包时先用上面15种基础画风，不要反复重装约7.8GB核心环境。游戏/真实系专属底模与扩展 LoRA 涉及各自的发布授权，不要从不明来源下载或改名冒充缺失文件。</p>
 </section>
 
 <section id="tags">
@@ -327,13 +335,13 @@
   <figure><img src="assets/steps-compare.png" alt="同一提示词不同步数的生成对照" /><figcaption><b>步数对照（原教程实拍）：</b>步数太少细节不足，达到合理范围后增加步数只小幅改善，不是越高越无限变好。</figcaption></figure>
   <h3>8.1 性能档：自动、快速、质量、低显存、自定义</h3>
   <div class="table-wrap"><table><thead><tr><th>档位</th><th>模型（无画风专属模型时）</th><th>Hires</th><th>数量</th><th>适用</th></tr></thead><tbody>
-    <tr><td>自动识别</td><td>可用显存足够 → 质量档 Anima 2.9B；CPU/离线/总显存&lt;6GiB/可用&lt;3.5GiB → 低显存档</td><td>质量档开1.15×；低档关</td><td>1</td><td>多数人默认；弱机自动保守</td></tr>
-    <tr><td>快速档 · 旧 Anima</td><td>旧 Anima（画风胶囊若有专属模型仍优先）</td><td>关</td><td>1</td><td>想快、显存小、先验证流程</td></tr>
-    <tr><td>质量档 · Anima 2.9B</td><td>Anima 2.9B（约更高显存需求）</td><td>开1.15× +10步</td><td>1</td><td>12GB级显卡，追求默认质量</td></tr>
-    <tr><td>低显存</td><td>旧 Anima / 更保守</td><td>关</td><td>1</td><td>4–6GB级、自动落到低档</td></tr>
-    <tr><td>自定义</td><td>不替你强制Hires/数量；用滑杆决定</td><td>可手控（低像素档仍强制关）</td><td>手控</td><td>知道自己在调什么的高级用户</td></tr>
+    <tr><td>自动识别</td><td>可用显存足够 → 质量档 Anima 2.9B；CPU/离线/总显存&lt;6GiB/可用&lt;3.5GiB → 低显存档</td><td>质量档开1.15×；低档关</td><td>始终按滑杆</td><td>多数人默认；弱机自动保守</td></tr>
+    <tr><td>快速档 · 旧 Anima</td><td>旧 Anima（画风胶囊若有专属模型仍优先）</td><td>关</td><td>始终按滑杆</td><td>想快、显存小、先验证流程</td></tr>
+    <tr><td>质量档 · Anima 2.9B</td><td>Anima 2.9B（约更高显存需求）</td><td>开1.15× +10步</td><td>始终按滑杆</td><td>12GB级显卡，追求默认质量</td></tr>
+    <tr><td>低显存</td><td>旧 Anima / 更保守</td><td>关</td><td>始终按滑杆</td><td>4–6GB级、CPU或自动落到低档</td></tr>
+    <tr><td>自定义</td><td>不替你强制Hires；底模回退与手动项按当前选择</td><td>可手控（低像素档仍强制关）</td><td>始终按滑杆</td><td>知道自己在调什么的高级用户</td></tr>
   </tbody></table></div>
-  <p class="muted">注：画风胶囊绑定的专用模型/LoRA（如现实系、UltraReal、半现实）优先于通用2.9B/旧Anima回退。性能档主要控制回退模型、Hires与批量策略；CFG/步数仍以界面滑杆为准。</p>
+  <p class="muted">注：画风胶囊绑定的专用模型/LoRA（如现实系、UltraReal、半现实）优先于通用2.9B/旧Anima回退，且必须先通过<a href="#styles">画风依赖预检</a>。性能档只控制回退底模与 Hires；步数、CFG、数量全部按界面滑杆，不再静默改数量。</p>
   <h3>8.2 出图档位（快捷组合）</h3>
   <div class="table-wrap"><table><thead><tr><th>档位</th><th>重绘幅度</th><th>风格强度</th><th>适用</th></tr></thead><tbody>
     <tr><td>自定义（不干预）</td><td colspan="2">不改滑杆</td><td>自己完全手控</td></tr>
@@ -348,7 +356,7 @@
   <ul>
     <li><b>步数（8–60）：</b>每张图采样步数。常用28–32；想快速草测可降到约20（不足16容易糊，低至8只适合验证或风格简化）。50+收益通常很小。Anima画风预设大多28/30/32。</li>
     <li><b>CFG（1–10，步长0.5）：</b>提示词引导强度。Anima常见4.5；真实/半现实/插件现实预设6；太低松散，太高可能僵硬、过饱和、崩结构或细节烤糊。</li>
-    <li><b>数量（1–10）：</b>一次出几张不同随机图。非自定义性能档实际固定单张（上面会覆盖）；想多张筛选需自定义档手控，但注意显存与耗时成倍增加。批量抽卡也可多生成几次挑一张。</li>
+    <li><b>数量（1–10）：</b>一次出几张不同随机图。v0.3.69起<b>设几张就实际生成几张</b>，快速/低显存/质量/自动档均不会覆盖为单张。例如 CPU 上自动档落到低显存、画幅3:4低像素时，把数量设3会得到3张独立结果（同seed的批次结果各有编号，元数据 batch=3）。多张会按倍数增加显存/内存占用与耗时；想更快可自行先设1，但软件不会替你偷改。</li>
   </ul>
   <figure><img src="assets/cfg-compare.png" alt="同一提示词不同 CFG 的生成对照" /><figcaption><b>CFG 对照（原教程实拍）：</b>CFG 过低时提示词约束弱、画面可能松散；适中更平衡；过高时颜色/对比变硬、细节反而可能崩。不同画风与模型的最佳值不同，先按画风预设。</figcaption></figure>
   <h3>8.5 Hires 高清放大（不是“高清化”页）</h3>
@@ -518,8 +526,8 @@
 <section id="low-spec">
   <h2><span class="num">16</span> 专项：低配电脑 / 笔记本 / CPU 如何跑得动</h2>
   <div class="tracks">
-    <div class="track"><h3>路线A：安全自动（推荐）</h3><p>像素档自动 + 性能档自动 + 数量默认1。12GB级显卡走高质量+高像素+Hires；8GB及以下/CPU自动低像素并取消Hires。<br><a href="#quickstart">先确认能出一张 →</a></p></div>
-    <div class="track"><h3>路线B：手动最省</h3><p>像素档选“低像素” → Hires灰显关闭 → 性能档自动/低显存（弱机）或快速档 → 先单张 → 减少参考图/高步数 → 必要时设置勾--lowvram并重启。<br><a href="#trouble">还慢看排查 →</a></p></div>
+    <div class="track"><h3>路线A：安全自动（推荐）</h3><p>像素档自动 + 性能档自动；第一次可把数量设1省时间（设3会真跑3张，不偷减）。12GB级显卡走质量档+高像素+Hires；8GB及以下/CPU自动低像素并取消Hires。<br><a href="#quickstart">先确认能出一张 →</a></p></div>
+    <div class="track"><h3>路线B：手动最省</h3><p>像素档选“低像素” → Hires灰显关闭 → 性能档自动/低显存（弱机）或快速档 → 数量自选1可先试单张（软件不会强制改）→ 减少参考图/高步数 → 必要时设置勾--lowvram并重启。<br><a href="#trouble">还慢看排查 →</a></p></div>
   </div>
   <h3>16.1 为什么低像素档真的省</h3>
   <p>低档同时做两件事：底图缩到同比例更少像素；取消Hires放大与追加10步。以3:4、8基础步实测：低像素输出768×1024且总步数8；当前12GB机自动档输出约1328×1768且总步数18（8+10）。高、低像素面积约差3倍，Hires又在更大latent上多跑10步，所以省的是主要成本，不只是文件小一点。元数据pixelTier/pixelProfile可见，详情里低档明确标注。</p>
@@ -534,7 +542,7 @@
   <h3>16.3 显存不足（OOM）排查顺序</h3>
   <ol>
     <li>看“像素档”是否自动/低；低档Hires必须灰显未勾。若被手动改成高，先切回自动或低。</li>
-    <li>性能档切“自动”或“低显存”；非自定义固定单张，若用自定义把数量设1。</li>
+    <li>性能档切“自动”或“低显存”；显存紧张时把数量设1（只是建议，设3仍会实际生成3张，需要更多时间/内存）。</li>
     <li>退出其他占显存程序；参考图/角色适配会额外占内存，先去掉再试。</li>
     <li>设置勾“低显存启动（--lowvram）”，保存，停止自己启动的引擎后再点启动（必须重启才生效）。</li>
     <li>仍不足：降低图像像素/换更小画幅，或使用快速档；查看log定位确实是显存不足而非下载/模型缺失。</li>
@@ -544,6 +552,7 @@
 <section id="realism">
   <h2><span class="num">17</span> 专项：真实系与精细质感四画风</h2>
   <p>这四个画风都会触发 v0.3.66+ 的高清化自然保纹理，但生成定位不同。共同点：预设步数30；适合皮肤纹理、湿润高光、织物、发丝、写实光影。真实系并不等于每次五官解剖完美，仍受seed和模型影响。</p>
+  <div class="callout warn"><b>生成之前先看依赖：</b>这四种属于可选增强画风，不在全新部署只下载的基础三件套内。精细质感/现实模拟需要 anima_context_detailer_base10、anima-base-1-light-concepts-v31、@skintextureV1 三个 LoRA；插件现实模拟需要 Anima_UltraReal_finetune_v3 专用底模；半现实模拟需要 Anima-2.9B 与 _40 版三层 LoRA。没装时 v0.3.69 会把它们标成“缺依赖”，点选不会切换也不会生成。可以用基础画风（平面赛璐珞、2.5D 柔光等）先出图；高清化页的“自动照片级保纹理”仍可在已有写实/半写实图上使用，与生成这些画风所需的 LoRA 是两回事。</div>
   <div class="table-wrap"><table><thead><tr><th>界面名称（内部ID）</th><th>方向</th><th>CFG / 重绘</th><th>提示/使用</th></tr></thead><tbody>
     <tr><td>精细质感（fine-texture）</td><td>Anima基础 + 艺术家触发词@anifr/@Semi2realisti + 多层材质增强LoRA；细发丝、皮肤、织物、窗光、写实背景，保留插画/2.5D底子。</td><td>4.5 / 45% / 风格强度1.0</td><td>用户泳池水珠样例属于此类。避免同时堆平面赛璐珞等互相冲突风格词。</td></tr>
     <tr><td>现实模拟（real-simulation）</td><td>把角色还原成真实人物摄影/Cosplay质感，保留真实兽耳尾巴等设定；自然皮肤毛孔、织物、35mm纪实光。</td><td>6 / 85% / 1.0</td><td>提示适度自然语言；强负向反动漫/塑料/玩偶。推荐12GB高像素+HQ。</td></tr>
@@ -603,10 +612,10 @@
     <tr><td>画风</td><td>平面赛璐珞（初始）</td><td>新手看风格图/胶囊；真实系读专题；一次一个主画风。</td></tr>
     <tr><td>画幅</td><td>3:4 竖半身</td><td>1:1头像/3:4半身/2:3立绘/16:9场景/9:16竖屏/4:3横图/3:2照片/21:9宽幕。</td></tr>
     <tr><td>像素档</td><td>自动（12GB级→高，小显存/CPU→低）</td><td>低档省约一半以上像素并免Hires10步；可手选并保存。</td></tr>
-    <tr><td>性能档</td><td>自动识别</td><td>质量=2.9B+Hires1.15×单张；快速/低显存=旧Anima无Hires单张；自定义手控Hires。</td></tr>
+    <tr><td>性能档</td><td>自动识别</td><td>质量=2.9B+Hires1.15×；快速/低显存=旧Anima无Hires；自定义手控Hires。以上都不改数量，数量只由滑杆决定。</td></tr>
     <tr><td>步数</td><td>随画风28–32，滑杆范围8–60</td><td>20左右快测，28–32常用，50+收益少；低至8仅草测。</td></tr>
     <tr><td>CFG</td><td>动漫约4.5；真实系预设6；范围1–10</td><td>太高硬/过饱和，太低松散跑题。</td></tr>
-    <tr><td>数量</td><td>非自定义单张；自定义1–10</td><td>多张筛选但线性吃显存时间。</td></tr>
+    <tr><td>数量</td><td>1–10，始终按滑杆；不随性能档改变</td><td>设几张就生成几张；多张方便筛选但耗时/资源成倍；CPU低显存档测试3张确实返回3张。</td></tr>
     <tr><td>重绘 denoise</td><td>仅参考图/重绘时；范围15%–90%</td><td>15–30%轻修；35–50%保构图换材质；55–90%借图重画；换角色常70%+，厚涂换角色88–90%。</td></tr>
     <tr><td>Hires</td><td>质量档开；小资源关</td><td>额外10步；低像素/快速/低显存档强制关；详情会显示生效状态。</td></tr>
     <tr><td>种子</td><td>-1随机</td><td>固定整数做对照；同设置+seed更可复现。</td></tr>
@@ -624,7 +633,7 @@
   <h3>20.2 隐私与安全边界</h3>
   <p>生成、放大、阅读参考图/文档、训练素材收集都在本机完成；只有你主动配置外部API/本地AI外部模式时相关请求才发外部。API Key仅存本机（密码框），不要把密钥或含敏感内容的日志发公开Issue。成人内容遵守当地法律与平台规则，不生成真实未成年人性化内容；AI解剖/手部并非完美，重要用途请人工审核。</p>
   <h3>20.3 发布/帮助版本</h3>
-  <p>本手册随 Lumen Studio Flow v0.3.68 更新；与 v0.3.67 的像素档/自动显存分档/部署加固和 v0.3.66 的真实系高清化保持同步。软件更新后界面标签可能精进，以应用实际控件为准；可从应用“使用说明”再次跳转各专项。</p>
+  <p>本手册随 Lumen Studio Flow v0.3.69 更新：新增全新环境画风依赖预检与数量不被性能档覆盖；继续与 v0.3.67 的像素档/自动显存分档/部署加固和 v0.3.66 的真实系高清化保持同步。软件更新后界面标签可能精进，以应用实际控件为准；可从应用“使用说明”再次跳转各专项。</p>
 </section>
 
 <footer><p>Lumen Studio Flow · 本地优先 AI 绘画工作台 · 项目 GitHub：7ather-LX/lumen-studio-flow · 作者：Banan1ce_up。本教程为离线文件，所有样式、脚本与截图均在安装包内，不加载外部统计或广告。</p></footer>

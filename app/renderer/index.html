@@ -122,6 +122,7 @@
                       <button class="chip" data-style="cyberpunk" title="风格预设">赛博霓虹</button>
                     </div>
                     <small class="style-hint" id="styleHint"></small>
+                    <div class="style-availability hidden" id="styleAvailability" role="status" aria-live="polite"></div>
                   </div>
                   <button class="text-button" id="negativeToggle">负向词 +</button>
                 </div>
@@ -395,11 +396,11 @@
                     <option value="auto">自动识别</option>
                     <option value="fast">快速档 · 旧 Anima</option>
                     <option value="quality">质量档 · Anima 2.9B</option>
-                    <option value="low">低显存 · 旧 Anima / 无 Hires / 单张</option>
+                    <option value="low">低显存 · 旧 Anima / 无 Hires</option>
                     <option value="custom">自定义 · 用手动参数</option>
                   </select>
                 </label>
-                <p class="hint" id="performanceHint">自动识别 · 2.9B 质量档</p>
+                <p class="hint" id="performanceHint">自动识别 · 按设备选择底模与 Hires；不改变数量</p>
                 <label class="control">
                   <span>出图档位</span>
                   <select id="presetGear" class="setting-select">
@@ -432,7 +433,7 @@
                   </label>
                   <label class="control">
                     <span>数量 <b id="batchValue">3</b></span>
-                    <input type="range" id="batch" min="1" max="10" value="3" />
+                    <input type="range" id="batch" min="1" max="10" value="3" title="数量始终按此滑杆生成；性能档不会覆盖" />
                   </label>
                   <label class="control hires-control">
                     <span>高清放大</span>
@@ -876,7 +877,7 @@
       <div class="modal help-modal">
         <div class="modal-head">
           <div>
-            <span class="eyebrow">GUIDE · v0.3.68</span>
+            <span class="eyebrow">GUIDE · v0.3.69</span>
             <h2>Lumen Studio Flow 使用手册 · 速查版</h2>
           </div>
           <button class="icon-button" id="closeHelp" title="关闭">×</button>
@@ -907,7 +908,7 @@
               <li><b>选画幅/像素：</b>画面面板里选比例；像素档保持“自动”。12GB 显存档会选高像素，8GB 及以下/CPU 会选低像素。</li>
               <li><b>点“生成图片”：</b>等待结果出现在右侧“输出”。完成后可点“打开文件位置”“复用种子”“以当前图重绘”“借鉴这张”。</li>
             </ol>
-            <p class="guide-tip">第一次建议：3:4、自动像素、自动性能档、数量保持默认；先确认能稳定出图，再调步数、参考图与 Hires。</p>
+            <p class="guide-tip">第一次建议：3:4、自动像素、自动性能档；想先省时间可把数量设 1，设 3 就会实际生成 3 张（CPU 会更慢但不偷改数量）。先确认能稳定出图，再调步数、参考图与 Hires。</p>
           </details>
 
           <details class="guide-details">
@@ -921,7 +922,8 @@
           <details class="guide-details">
             <summary><span>03</span> 提示词、28 种画风、标签与随机灵感</summary>
             <p><b>自由提示词：</b>始终参与生成。开启画风胶囊会追加该画风词块；“负向词 +”控制不想出现的质量差、畸形、多余手指、水印等内容。“自动识别提示词中的画风”只协助识别画风，手动点画风胶囊更可控。</p>
-            <p><b>画风：</b>共 28 种。新手推荐先试“平面赛璐珞 / Anima 基础 / 2.5D 柔光 / 精细质感 / 现实模拟 / 插件现实模拟 / 半现实模拟”；其余涵盖 2.5D、赛璐珞、萌系、水墨、黑白、复古、粉彩、电影感等。点胶囊会同时套入推荐步数/CFG/重绘/风格强度，之后仍可手动改；鼠标悬停可看说明。真实模拟四种画风的高清化适配见第 12 条与教程。</p>
+            <p><b>画风：</b>共 28 种。全新部署的新手先试“Anima 基础 / 平面赛璐珞 / 2.5D 厚涂 / 2.5D 柔光 / 跟随提示词”，以及黑白日漫、水墨、复古、粉彩、线稿、浮世绘、Q版、电影光影、日系插画、赛博霓虹；这些不依赖额外文件。点胶囊会同时套入推荐步数/CFG/重绘/风格强度，之后仍可手动改；鼠标悬停可看说明。</p>
+            <p><b>“缺依赖”标记：</b>首次部署只含基础 Anima 底模、Qwen 文本编码器与 VAE。软件会读取正在运行的 ComfyUI 实际模型清单：需要额外 LoRA、专用底模或 Checkpoint 但本机未安装的画风会以金色虚线标“缺依赖”。点它不会切换、也不会提交生成，下方会写明缺哪些文件。全新环境通常可使用 15/28 种；精细质感、现实模拟、半现实模拟、插件现实模拟、2.5D 半写实、Galgame 3D、清透赛璐珞、柔和萌系、B站精选三种、2.5D LoRA、目标 2.5D 需要另装配套文件。这不是显卡不行，也不是基础下载坏包；安装对应文件并重启引擎后标记会自动消失。</p>
             <p><b>标准提示词顺序（结构化）：</b>把提示词拆成 01 质量/安全、02 人数与角色、03 作品、04 @画师、05 普通标签、06 自然语言，实时预览“最终提示词”。它不会丢掉上方自由提示词，两者会合并去重；“复制”复制最终词。</p>
             <p><b>一句话生成：</b>在“一句话描述”里写画面，点“生成标准提示词”填进结构化字段；点“AI 一起写”打开露米对话专门补全角色/画风/画师。</p>
             <p><b>随机灵感：</b>“🎲 随机灵感”按角色/动作/场景/表情/服装/画风抽一组，可切“普通 / NSFW”；抽到后“填入提示词”“交给 AI 写词”或“再抽一次”。</p>
@@ -938,17 +940,17 @@
               <tr><td>16:9</td><td>1600×896</td><td>1024×576</td></tr><tr><td>21:9</td><td>1792×768</td><td>1344×576</td></tr>
             </tbody></table></div>
             <p><b>像素档：</b>“自动”按显卡显存总量选：12GB 级高像素，其余/CPU/离线低像素；可手动覆盖并保存。低像素不是简单缩图：还会关闭 Hires 并省去额外 10 步。</p>
-            <p><b>性能档：</b>非自定义档会接管模型、Hires 和批量，滑杆步数/CFG仍手控。</p>
+            <p><b>性能档：</b>只决定回退底模与 Hires 策略；步数、CFG、<b>数量始终按你的滑杆</b>，任何性能档都不会偷偷改成 1 张。</p>
             <ul>
               <li><b>自动识别：</b>读取实际显卡/显存。CPU、离线、显存过紧或小显存时走低显存档；其余走质量档。</li>
-              <li><b>快速档：</b>旧 Anima、无 Hires、单张。</li>
-              <li><b>质量档：</b>Anima 2.9B、Hires 1.15×、单张。</li>
-              <li><b>低显存：</b>旧 Anima、无 Hires、单张；实际像素仍取决于画幅+像素档。</li>
+              <li><b>快速档：</b>旧 Anima、无 Hires；数量仍按滑杆。</li>
+              <li><b>质量档：</b>Anima 2.9B、Hires 1.15×；数量仍按滑杆。</li>
+              <li><b>低显存：</b>旧 Anima、无 Hires；数量仍按滑杆（CPU 生成多张会更慢）；实际像素仍取决于画幅+像素档。</li>
               <li><b>自定义：</b>不覆盖 Hires（可手勾），步数/CFG/数量按滑杆；不等于打开全部模型选项。</li>
             </ul>
             <p><b>出图档位：</b>轻修细节=重绘30%/风格0.35；保构图换质感=45%/0.55；换角色保构图=70%/0.75；换角色+2.5D厚涂=88%/1.0。只是快捷设置，可选“自定义”不干预。</p>
             <p><b>构图档位：</b>特写=3:4/88%；半身=2:3/82%；全身或全景=16:9/75%。同时改画幅与重绘幅度，画风参数、提示词构图词要和它一致。</p>
-            <p><b>步数：</b>8–60，默认/画风预设常见28–32；步数太少易糊，32以后收益递减。“CFG”：1–10，步长0.5；Anima 常见4.5，真实系预设6；过高易硬、过饱和。“数量”：1–10；非自定义性能档实际会固定单张。</p>
+            <p><b>步数：</b>8–60，默认/画风预设常见28–32；步数太少易糊，32以后收益递减。“CFG”：1–10，步长0.5；Anima 常见4.5，真实系预设6；过高易硬、过饱和。“数量”：1–10；设几张就实际生成几张，性能档不再覆盖。低显存/CPU 多张会按倍数增加耗时，可自行先设1省时间。</p>
             <p><b>高清放大（Hires）：</b>先低分辨率采样，再放大latent并追加去噪采样。质量档默认开启1.15×并加10步；低像素档、低显存档和快速档关闭。界面会按真实生效状态显示勾选/禁用，自定义档才手控。详情页的“+10 高清修复”就是它。</p>
             <p><b>种子：</b>-1或点🎲/↻随机；固定整数+同参数更易复现，但模型/画风/像素/Hires变化仍会改变画面。</p>
           </details>
@@ -1008,7 +1010,7 @@
             </ul>
           </details>
 
-          <p class="help-foot">本页是 v0.3.68 的界面速查；完整步骤、实拍截图、专项路线见“打开完整图文教程”。项目：GitHub <code>7ather-LX/lumen-studio-flow</code>；作者：Banan1ce_up。软件完全免费，全部生成本机完成。</p>
+          <p class="help-foot">本页是 v0.3.69 的界面速查；完整步骤、实拍截图、专项路线见“打开完整图文教程”。项目：GitHub <code>7ather-LX/lumen-studio-flow</code>；作者：Banan1ce_up。软件完全免费，全部生成本机完成。</p>
         </div>
       </div>
     </div>
@@ -1244,6 +1246,7 @@
     </div>
 
     <script src="./characters.js"></script>
+    <script src="./style-availability.js"></script>
     <script src="./app.js"></script>
 
       </body>
