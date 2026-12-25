@@ -1281,6 +1281,30 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
       .join(", ");
   }
 
+  // 0.3.71 同一角色多实例：上面的全局去重会保留 canonical 一次，使两个人物失去共同的
+  // 身份锚点而各自“发明”长相。仅在 renderer 确认原始提示词重复了同一 canonical 时，
+  // 在最终去重之后按实例重建：canonical + 库里的稳定外观逐实例重复，衣着标签保持不动。
+  {
+    const repeat = payload.repeatIdentity;
+    const tag = String(repeat?.tag || "").trim();
+    const count = Math.max(1, Math.min(6, Number(repeat?.count) || 1));
+    if (tag && count >= 2) {
+      const allowedIdentity = (Array.isArray(repeat.identity) ? repeat.identity : []).map((x) => String(x || "").trim()).filter(Boolean).slice(0, 18);
+      const anchors = ["identical twins", "same face", "same eye color", "same hairstyle"];
+      const lower = new Set([tag.toLowerCase(), ...allowedIdentity.map((x) => x.toLowerCase())]);
+      let parts = prompt.split(",").map((x) => x.trim()).filter((x) => x && !lower.has(x.toLowerCase()) && !anchors.includes(x.toLowerCase()));
+      const countTag = /^(2girls|2boys|3girls|3boys|4girls|4boys|5girls|5boys|6girls|6boys|multiple girls|multiple boys)$/i;
+      const at = parts.findIndex((x) => countTag.test(x));
+      const group = [];
+      for (let i = 0; i < count; i += 1) {
+        group.push(tag, ...allowedIdentity);
+        if (i === count - 1) group.push(...anchors);
+      }
+      parts.splice(at >= 0 ? at + 1 : 0, 0, ...group);
+      prompt = parts.join(", ");
+    }
+  }
+
   {
     const footGuard = applyFootCloseupGuard(prompt, negative);
     prompt = footGuard.prompt;

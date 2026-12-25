@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.3.70；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.3.70", "package version");
-  assert(tut.includes("v0.3.70") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.3.71；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.3.71", "package version");
+  assert(tut.includes("v0.3.71") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.3.70") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.3.71") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -77,6 +77,8 @@ add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHu
   for (const id of jumps) assert(ids.includes(id), `help jump target missing from tutorial: ${id}`);
   for (const s of ["三分钟上手", "1280×1280", "896×896", "143 个标签", "7 组", "并省去额外 10 步", "RealESRGAN_x2plus", "自然照片级", "断点续传", "多条加速线", "不主动打码", "当前版本生成已取消自动 Face Detailer"]) assert(helpText.includes(s) || helpFlat.includes(s.replace(/\s+/g, "")), `help missing key fact: ${s}`);
   for (const s of ["可选画风扩展", "基础画风扩展 LoRA 包", "约1.20GB", "UltraReal", "半现实模拟包", "Galgame3D", "SHA-256", "画风扩展管理"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing optional-pack guidance: ${s}`);
+  for (const s of ["同一角色出现两次（v0.3.71）", "两个澜灯", "逐实例", "左右各自绑定服装", "固定种子"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing duplicate-character guidance: ${s}`);
+  for (const s of ["4.5 同一角色出现两次", "lan deng (lantern in the deep)", "lan deng (genshin impact)", "seed 424242", "2.5D 柔光"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing duplicate-character guidance: ${s}`);
   for (const s of ["5.6 v0.3.70", "基础画风扩展 LoRA 包", "约1.20GB", "约15.2GB", "30–35GB", "画风扩展管理"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing optional-pack guidance: ${s}`);
   assert(css.includes(".help-modal") && css.includes(".guide-details") && css.includes(".guide-jumps"), "new help CSS missing");
   for (const s of ["低于 3.5GB 自动切低显存", "低显存为 512×768、16 steps", "只写入本机 F 盘训练目录", "文件只在本机 F 盘", "首次启动后在“设置”里确认 ComfyUI 目录、Python 路径和 F 盘输出目录"]) { assert(!helpText.includes(s), `old help text still present: ${s}`); assert(!tutText.includes(s), `old tutorial text still present: ${s}`); }

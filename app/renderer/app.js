@@ -766,6 +766,25 @@
     return composed;
   }
 
+  // 从创作区原始提示词读取“同一 canonical 重复出现”的结构，供主进程在最终的
+  // 全局去重之后重建逐实例身份锚点。（结构化合成不再把它们当重复标签删掉。）
+  function detectRepeatIdentity(rawText) {
+    const tokens = String(rawText || "").split(/[,，]+/).map((tag) => tag.trim()).filter(Boolean);
+    const groups = new Map();
+    tokens.forEach((tag, index) => {
+      if (!/^[^()]{2,80}\([^()]{2,80}\)$/.test(tag)) return;
+      const key = tag.toLowerCase(); if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(index);
+    });
+    const found = [...groups.values()].find((indexes) => indexes.length >= 2);
+    if (!found) return null;
+    const canonical = tokens[found[0]];
+    const count = Math.min(6, found.length);
+    // AI 后处理把每个实例的稳定外观放在 canonical 后面；第一、二次之间即身份组。
+    const identity = [...new Set(tokens.slice(found[0] + 1, found[1]).map((x) => x.trim()).filter((x) => x && x !== canonical && !/^(?:identical twins|same face|same eye color|same hairstyle)$/i.test(x)))].slice(0, 18);
+    return { tag: canonical, count, identity };
+  }
+
   function composeAnimaPrompt(style = null) {
     const quality = clean($("#animaQuality")?.value);
     const subject = clean($("#animaSubject")?.value);
@@ -796,14 +815,24 @@
       .filter(Boolean)
       .join(", ");
     const seen = new Set();
+    const seenCounts = new Map();
     const normalizedPrompt = merged
       .split(",")
       .map((part) => part.trim())
       .filter((part) => {
         if (!part) return false;
         const key = part.toLowerCase();
-        if (seen.has(key)) return false;
+        if (seen.has(key)) {
+          // 同一 canonical（如 lan deng (lantern in the deep)）在“同角色多实例”提示里
+          // 会按人物逐次重复，不能在这里当普通重复 tag 删掉。普通标签仍严格去重。
+          const repeatableCharacter = /^[^()]{2,80}\([^()]{2,80}\)$/.test(part);
+          const count = seenCounts.get(key) || 1;
+          if (!repeatableCharacter || count >= 6) return false;
+          seenCounts.set(key, count + 1);
+          return true;
+        }
         seen.add(key);
+        seenCounts.set(key, 1);
         return true;
       })
       .join(", ");
@@ -2245,6 +2274,7 @@ function setupUpscaleImport() {
         autoUpscale: Boolean($("#autoUpscale")?.checked),
         upscaleFactor: Number($("#autoUpscaleFactor")?.value || 2),
         upscaleModel: String($("#autoUpscaleEngine")?.value || "auto"),
+        repeatIdentity: detectRepeatIdentity($("#prompt")?.value || ""),
       });
       if (res?.images?.length) {
         renderResults(res.images);
@@ -2653,7 +2683,12 @@ function setupUpscaleImport() {
     // from above / from below 全列出来，这些是互斥的镜头选择。保留最先
     // 出现的一个机位/景别（通常是上一版的设定），其余丢弃。
     // prompt 是给 Anima 的英文标签串；中文说明只能放进 notes，不能混入标签。
-    const tags = aiUniqueTagList(out.prompt).filter((tag) => !/[\u4e00-\u9fff]/.test(tag));
+    const rawPromptTags = String(out.prompt || "").split(/[,，]+/).map((tag) => tag.trim().replace(/\s+/g, " ")).filter((tag) => tag && !/[\u4e00-\u9fff]/.test(tag));
+    const canonicalCounts = new Map();
+    for (const tag of rawPromptTags) if (/\([^()]+\)\s*$/.test(tag)) canonicalCounts.set(tag.toLowerCase(), (canonicalCounts.get(tag.toLowerCase()) || 0) + 1);
+    const repeatedCharacter = [...canonicalCounts.values()].some((n) => n >= 2);
+    // 普通 prompt 去重；同一 canonical 多实例的结构化增强允许逐实例重复的 canonical 与稳定外观。
+    const tags = repeatedCharacter ? rawPromptTags : aiUniqueTagList(out.prompt).filter((tag) => !/[\u4e00-\u9fff]/.test(tag));
     const angles = ["from above", "from below", "from front", "from side", "from behind", "three-quarter view", "from three-quarter view"];
     const shots = ["full body", "upper body", "close-up", "closeup", "medium shot", "wide shot", "cowboy shot", "bust shot"];
     const drop = new Set();
@@ -2673,7 +2708,7 @@ function setupUpscaleImport() {
     }
     const kept = tags.filter((tag) => !drop.has(tag.toLowerCase()));
     // 宁可少几个尾巴，也不要让模型把同一标签滚动复制成长串。
-    out.prompt = kept.slice(0, 76).join(", ");
+    out.prompt = kept.slice(0, repeatedCharacter ? 92 : 76).join(", ");
     out.negative_prompt = aiUniqueTagList(out.negative_prompt).filter((tag) => !/[\u4e00-\u9fff]/.test(tag)).slice(0, 48).join(", ");
     out.notes = out.notes.slice(0, 1200);
     return out;
@@ -2693,9 +2728,12 @@ function setupUpscaleImport() {
     if (/[\u4e00-\u9fff]/.test(String(data.prompt || "")) || /[\u4e00-\u9fff]/.test(String(data.negative_prompt || ""))) return "mixed_language_prompt";
     const rawPrompt = String(data.prompt || "").split(/[,，]+/).map((item) => item.trim()).filter(Boolean);
     const uniquePrompt = aiUniqueTagList(data.prompt).length;
+    const canonicalCounts = new Map();
+    for (const tag of rawPrompt) if (/\([^()]+\)\s*$/.test(tag)) canonicalCounts.set(tag.toLowerCase(), (canonicalCounts.get(tag.toLowerCase()) || 0) + 1);
+    const repeatedCharacter = [...canonicalCounts.values()].some((n) => n >= 2);
     const rawNegative = String(data.negative_prompt || "").split(/[,，]+/).map((item) => item.trim()).filter(Boolean);
     if (uniquePrompt < 28) return "prompt_too_short";
-    if (uniquePrompt > 84 || rawPrompt.length > 96 || rawPrompt.length - uniquePrompt >= 8) return "prompt_duplicate_or_too_long";
+    if (uniquePrompt > 84 || rawPrompt.length > (repeatedCharacter ? 104 : 96) || (!repeatedCharacter && rawPrompt.length - uniquePrompt >= 8)) return "prompt_duplicate_or_too_long";
     if (rawNegative.length > 96) return "negative_too_long";
     return "";
   }
@@ -2751,12 +2789,12 @@ function setupUpscaleImport() {
 - 没有 CHARACTER_FACTS 时，用官方设定常识；仍不确定的特征不要写死，写进 notes 的「未确认」。
 - 猫耳头饰、锥形发髻绝不能写成 real cat ears / animal ears。
 - 绝不把一个角色的发色、瞳色、服装混到另一个角色身上。
-- **只能有一个角色 tag**：同一角色的不同版本（如 souryuu asuka langley 与 asuka langley shikinami）也算冲突，只能保留最贴合用户描述的那个。
+- **通常只能有一个角色身份**：同一角色的不同版本（如 souryuu asuka langley 与 asuka langley shikinami）是冲突变体，只能保留最贴合用户描述的那个。**唯一例外**：用户明确要“同一个角色的两个或多个实例”（如两个澜灯、同一人物的不同衣着版本）时，不是加入第二个角色，而是把同一个 canonical 按实例重复；见下方【同一角色多实例】。
 - 作品必须用真实存在的 canonical work tag（例：neon genesis evangelion、genshin impact），不确定就留空，禁止臆造（如 "eva: evangelion"）。
 - 不要往 prompt 里塞与主体无关的其他作品角色（例：画怪物猎人时不要出现 hunter (bloodborne)）。
 - 用户没指定角色时，不要自动补一个角色。
 - **只能使用用户明确提到的角色**：禁止补充用户没提过的角色（哪怕同一作品里的常见角色），
-  character 字段只写用户提到的角色；多角色用逗号分隔。
+  character 字段只写用户提到的角色；多角色用逗号分隔。同一角色多实例时按实例重复同一个 canonical（A, A），不要换成两个不同角色。
 - **以当前这条消息为准**：历史消息里出现过的角色/场景可能与这次无关，不要沿用；
   如果历史里出现过柴郡、这次说的是厌战，就只写厌战。
 - **属性未知时不要编造**：当 CHARACTER_FACTS 只给出 canonical 名与 attributes: unknown 时，
@@ -2807,6 +2845,14 @@ film still, detailed background, anamorphic, anime cel shading, flat colors, bol
 【细节强化（默认带上）】
 detailed eyes, detailed hair, detailed hands, detailed skin, clean soft lineart
 
+【同一角色多实例 / 同一人物换装（最高优先级）】
+- 触发：CHARACTER_FACTS 出现 INSTANCE_COUNT 或 SAME_CHARACTER_REPEAT；或用户说两个/三个某某、同一个角色多套衣服、同貌双生、twins。
+- 总人数写 2girls / 2boys / 3girls 等，绝不写 solo、1girl、1boy。character 字段按实例重复同一个 canonical（A, A），work 仍只写一个作品。
+- prompt 里把同一个 canonical 连续写两次（两个实例就写两遍），后面紧跟 identical twins, same face, same eye color, same hairstyle，随后逐一照抄 CHARACTER_FACTS 的全部发色、发型、瞳色、头饰等稳定外观，不许改色、少写或套用第二个人设。
+- 两个实例的服装必须按左右成对绑定，先写 left girl 再写她的一整套服装；再写 right girl 及其一整套服装。每个实例只领取用户指定的那一套，绝不把两套服装都堆给同一个人，也不要把两套衣服只写成无主全局标签。若用户没指定左右，由你指定并保持清楚。
+- 服装不同只意味着衣服不同；脸、发色、发型、瞳色、眼镜、头饰、兽耳尾巴等身份特征必须两边一致。禁止因为衣服风格不同而改发色、瞳色、年龄、种族或换画师/画风。
+- 用户给了两套服装时，先从 CHARACTER_FACTS 的稳定外观开始，再把两套服装分开绑定；不要参考其它作品，不要编造角色出处。
+
 【negative_prompt（固定留空）】
 negative_prompt 必须输出空字符串 ""。系统后处理会自动生成质量、解剖、反向颜色等完整负面词。
 不要在 negative_prompt 写任何标签，也不要复述此规则。
@@ -2834,7 +2880,8 @@ negative_prompt 必须输出空字符串 ""。系统后处理会自动生成质�
 - 服装是否被换错
 - prompt 是否在 45–60 个标签、是否含动作+镜头+场景+光线+画风
 - 非人形角色是否被误写成 1girl
-- prompt 里是否出现了两个角色 tag（含同角色不同版本）
+- 是否混入了第二个不同角色或同角色冲突版本（明确要求同一角色多实例时，重复同一个 canonical 是正确行为）
+- 若是同一角色多实例：canonical 是否确实重复，2girls和solo是否不同时出现，两套服装是否已按left/right绑定，两边发色瞳色五官是否一致
 - 负面里是否误封了该角色的标志性服装
 - prompt 与 negative 是否有同词冲突
 - character 字段里是否混入了用户没提到的角色
@@ -3087,6 +3134,9 @@ async function characterFactsByTag(tag) {
   // (sentence/punctuation, explicit naming lead-in, or a following predicate/particle).
   const STRONG_NAME_EDGE_RE = /[\s,，。.!！?？:：;；、'"“”‘’`()（）\[\]【】{}<>《》〈〉—–\-_/\\|+&~·•]/;
   const STRONG_NAME_PREFIX_RE = /(?:请画|画出|画一下|画个|画一个|画一位|画一名|画一幅|画一张|生成|绘制|扮演|cosplay|角色是|人物是|主角是|名字是|名字叫|名为|叫做|就叫|喜欢|最爱|的|和|与|跟|同|及|用|以|把|让|给|是|叫|请|画|做|当|选|找|要|想|看|爱|推|写)$/i;
+  // 「画两个澜灯」「三位刻晴」「two Lantern in the Deep」中的数量词也是合法指称语境。
+  // 只放宽名字左侧的计数修饰，不把任意中文子串当成角色名（仍需完整的强名称边界）。
+  const STRONG_NAME_COUNT_PREFIX_RE = /(?:(?:[0-9０-９]+|[一两二三四五六七八九十百千万几半]+|one|two|three|four|five|six)\s*(?:个|位|名|只|头|幅)?\s*(?:同样的?|相同的?|一模一样的?)?\s*)$/i;
   const STRONG_NAME_SUFFIX_RE = /^(?:一样|风格|模样|样子|倒立|cosplay|的|在|是|有|正|也|还|都|又|就|才|刚|已|将|把|被|让|给|用|穿|戴|披|着|拿|抱|握|捧|托|举|抬|伸|缩|转|回|侧|低|望|盯|看|笑|哭|说|唱|跳|跑|走|站|坐|躺|蹲|跪|趴|睡|醒|摆|张|闭|摇|点|挥|拍|画|变|换|改|来|去|到|和|与|跟|同|及|或|般|里|中|呢|啊|吧|呀|嘛|了|吗|哦|哈|过)/i;
 
   function isOriginalCharacterRequest(text) {
@@ -3127,7 +3177,7 @@ async function characterFactsByTag(tag) {
         const start = haystack.indexOf(needle, from);
         if (start < 0) break;
         const end = start + needle.length;
-        const left = start > 0 && (STRONG_NAME_EDGE_RE.test(haystack[start - 1]) || STRONG_NAME_PREFIX_RE.test(haystack.slice(Math.max(0, start - 8), start)));
+        const left = start > 0 && (STRONG_NAME_EDGE_RE.test(haystack[start - 1]) || STRONG_NAME_PREFIX_RE.test(haystack.slice(Math.max(0, start - 8), start)) || STRONG_NAME_COUNT_PREFIX_RE.test(haystack.slice(Math.max(0, start - 24), start)));
         const right = end < haystack.length && (STRONG_NAME_EDGE_RE.test(haystack[end]) || STRONG_NAME_SUFFIX_RE.test(haystack.slice(end, end + 8)));
         if ((start === 0 || left) && (end === haystack.length || right)) ranges.push([start, end]);
         from = start + 1;
@@ -3232,6 +3282,32 @@ async function characterFactsByTag(tag) {
       .filter((part) => part.length >= 2 || (/^[\u4e00-\u9fa5]$/.test(part)));
   }
 
+  // 同一角色可以在一个画面里出现多次（同一人物换装 / 同貌双生）。
+  // 只在用户明确用数量词修饰该名字，或同一强指称出现多次时返回实例数；
+  // 「一个女孩和一个澜灯」中澜灯只出现一次，不会误判成两个澜灯。
+  function requestedInstanceCount(text, row) {
+    const raw = String(text || "");
+    const zh = String(row?.zh || "").replace(/[（(][^）)]*[）)]/g, " ").trim();
+    const names = [...new Set([zh, row?.tag, row?.name, ...(row?.aliases || [])].map((x) => String(x || "").trim()).filter((x) => x.length >= 2))]
+      .sort((a, b) => b.length - a.length);
+    const nums = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
+    let explicit = 0;
+    let mentions = 1;
+    for (const name of names) {
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`([0-9０-９]+|[一两二三四五六七八九十百千万几半]+|one|two|three|four|five|six)\\s*(?:个|位|名|只|头|幅)?\\s*(?:同样的?|相同的?|一模一样的?)?\\s*${escaped}`, "gi");
+      let m;
+      while ((m = re.exec(raw))) {
+        const token = m[1].toLowerCase();
+        const n = /^[0-9０-９]+$/.test(token) ? Number(token.replace(/[０-９]/g, (d) => String("０１２３４５６７８９".indexOf(d)))) : (nums[token] || (/^[一两二三四五六七八九十百千万几半]+$/.test(token) ? 2 : 1));
+        explicit = Math.max(explicit, Math.min(6, Number.isFinite(n) ? n : 1));
+      }
+      mentions = Math.max(mentions, Math.min(6, findStrongNameMentions(raw, name).length));
+    }
+    // 「两个澜灯，她们都是澜灯本人」显式数量词才是实例数；后文复提名字只是指代，不能越数越多。
+    return explicit >= 2 ? explicit : mentions;
+  }
+
   async function characterFactsFor(text) {
     if (isOriginalCharacterRequest(text)) return "";
     const rows = await loadCharacterCatalog();
@@ -3314,9 +3390,12 @@ async function characterFactsByTag(tag) {
       return baseRow || row;
     };
 
+    const repeatInfo = [];
     const lines = picked.slice(0, 3).map((pickedEntry) => {
       const row = collapseToBase(pickedEntry.row);
       const tags = Array.isArray(row.tags) ? row.tags.filter(Boolean) : [];
+      const instances = requestedInstanceCount(text, row);
+      if (instances >= 2) repeatInfo.push({ tag: row.tag, count: instances });
       return [
         `CANONICAL: ${row.tag}`,
         `work: ${row.work || ""}`,
@@ -3326,6 +3405,9 @@ async function characterFactsByTag(tag) {
           : "MISSING_ATTRIBUTES（本库没有该角色的外观标签：禁止编造发色/瞳色/服装，只写通用描述，并在未确认项注明）",
       ].filter(Boolean).join(" | ");
     });
+    if (repeatInfo.length === 1 && lines.length === 1) {
+      lines.push(`INSTANCE_COUNT: ${repeatInfo[0].count} | SAME_CHARACTER_REPEAT: yes | 用户明确要求同一个角色 ${repeatInfo[0].count} 个实例；总人数=${repeatInfo[0].count}，CANONICAL 必须按实例重复而非去重，所有实例共享同一套发色/发型/瞳色/头饰等稳定长相，只允许衣着不同。`);
+    }
     if (works.length) {
       lines.push(`WORK_HINT: ${works.join(" | ")}（用户明确提到的作品，work 字段必须填这个，禁止改成别的作品）`);
     }
@@ -3664,6 +3746,9 @@ async function characterFactsByTag(tag) {
       .filter(Boolean);
     const canonical = canonicalLines[0] || "";
     const multiCharacters = canonicalLines.length >= 2 ? canonicalLines.slice(0, 3) : [];
+    const instanceCount = Math.max(1, Math.min(6, Number((String(factsText || "").match(/INSTANCE_COUNT:\s*(\d+)/) || [])[1]) || 1));
+    // 同一个人物出现多次不是“多角色”，而是同一 canonical 的多个实例。
+    const sameCharacterRepeat = instanceCount >= 2 && canonicalLines.length === 1 && Boolean(canonical);
     // Multi-character facts have one CANONICAL/tags line per character. Use the union so
     // the second character's hair/eye/costume facts are not lost (e.g. Ganyu's blue hair).
     const factsTags = originalOnly ? [] : [...String(factsText || "").matchAll(/tags:\s*([^\n]+)/g)]
@@ -3707,7 +3792,9 @@ async function characterFactsByTag(tag) {
       data.character = cleanTagValue(String(data.character || "").replace(/,\s*(undefined|null|none|n\/a|nan)\b/gi, ""));
       if (!data.character) data.character = canonical;
       if (canonical) {
-        data.character = multiCharacters.length ? multiCharacters.join(", ") : canonical;
+        data.character = sameCharacterRepeat
+          ? Array.from({ length: instanceCount }, () => canonical).join(", ")
+          : (multiCharacters.length ? multiCharacters.join(", ") : canonical);
       }
       data.work = workHint || factsWork || cleanTagValue(data.work);
 
@@ -3987,7 +4074,39 @@ async function characterFactsByTag(tag) {
       extra += 1;
     }
 
-    data.prompt = aiUniqueTagList(promptTags.join(", ")).slice(0, 76).join(", ");
+    let finalPromptTags = aiUniqueTagList(promptTags.join(", "));
+    if (sameCharacterRepeat) {
+      // 扩散模型对同一 canonical 只出现一次时，常把两套服装和身份特征分给两个不同的人。
+      // 同一 canonical 按实例重复，并把库里的稳定外观随每个实例成组前置；衣服标签留在后面由模型按左右绑定。
+      const canonicalKey = canonical.toLowerCase();
+      const stableFacts = factsTags.filter((tag) => !/^(1girl|1boy|2girls|2boys|solo)$/i.test(tag)).slice(0, 16);
+      const repeatAnchors = ["identical twins", "same face", "same eye color", "same hairstyle"];
+      const skipKeys = new Set([canonicalKey, ...repeatAnchors, ...stableFacts.map((tag) => tag.toLowerCase())]);
+      const canonicalStem = canonical.replace(/\s*\([^()]*\)\s*$/, "").trim().toLowerCase();
+      const workSlug = (String(factsText || "").match(/(?:^|\n|\|)\s*work:\s*([^|\n]+)/) || [])[1];
+      finalPromptTags = finalPromptTags.filter((tag) => {
+        const key = tag.toLowerCase();
+        if (skipKeys.has(key)) return false;
+        // 模型偶尔会把同一名字拼成 (lumen studio flow) 之类的虚构变体，或在 prompt 里
+        // 把作品名当角色 tag；它们会把原始角色拉向错误人设，必须清掉，只保留库里的 canonical。
+        if (canonicalStem && key.startsWith(canonicalStem + " (")) return false;
+        if (workSlug && key === String(workSlug).trim().toLowerCase()) return false;
+        return true;
+      });
+      const group = [];
+      for (let i = 0; i < instanceCount; i += 1) {
+        group.push(canonical, ...stableFacts);
+        if (i === instanceCount - 1) group.push(...repeatAnchors);
+      }
+      const countIndex = finalPromptTags.findIndex((tag) => /^(2girls|2boys|3girls|3boys|4girls|4boys|5girls|5boys|6girls|6boys|multiple girls|multiple boys)$/i.test(tag));
+      finalPromptTags.splice(countIndex >= 0 ? countIndex + 1 : 0, 0, ...group);
+    }
+    if (sameCharacterRepeat) {
+      // 仅此分支允许“同一 canonical + 同一组稳定外观”逐实例重复；其余标签仍去重。
+      data.prompt = finalPromptTags.slice(0, 92).join(", ");
+    } else {
+      data.prompt = aiUniqueTagList(finalPromptTags.join(", ")).slice(0, 76).join(", ");
+    }
     data.negative_prompt = aiUniqueTagList(builtNeg.join(", ")).slice(0, 48).join(", ");
 
     // ⑧ 非人形时，notes 里不该出现猫耳/发髻/发色这类人类特征描述
@@ -4659,9 +4778,16 @@ async function characterFactsByTag(tag) {
         if (originalCharacterOnly || state.visionContext || previousDraft || !characterFacts) throw new Error("use library facts only, skip character guessing");
         const segments = splitCharacterMentions(text);
         const covered = (segment) => String(characterFacts || "").toLowerCase().includes(segment.toLowerCase());
+        // 已识别的角色（含“两个澜灯”这种带数量词的写法）绝不能再交给小模型猜名字。
+        // 之前的 resolver 会把“白色水手服/红领结”等服装描述猜成明日香，连带注入
+        // 橙色长发、蓝眼睛等错误外观，把同一角色的两个实例彻底改成两个人。
+        const coveredNames = [characterFacts.match(/CANONICAL:\s*([^|\n]+)/)?.[1], characterFacts.match(/(?:^|\|)\s*zh:\s*([^|\n]+)/)?.[1]].filter(Boolean).map((x) => String(x).trim());
         const extras = [];
         for (const segment of segments.slice(0, 3)) {
           if (segment.length < 2 || covered(segment)) continue;
+          if (coveredNames.some((name) => name.length >= 2 && findStrongNameMentions(segment, name).length)) continue;
+          // 只把简短、像专名的片段交给 resolver；带句法/服装说明的长句不能猜角色。
+          if (segment.length > 14 || /穿|穿搭|服装|衣|裙|领结|蝴蝶结|站|画|生成|请|帮我|同样|相同|不同|版本|左右|人物|角色|全身|半身|场景|光线/.test(segment)) continue;
           if (!/[\u4e00-\u9fa5]/.test(segment)) continue;
           const guess = await bridge.llmResolveTag({ text: segment });
           if (!guess) continue;
@@ -4809,7 +4935,12 @@ async function characterFactsByTag(tag) {
           .map((item) => item.trim())
           .filter((item) => item && allowed.some((tag) => tag.toLowerCase() === item.toLowerCase()
             || tag.toLowerCase().startsWith(item.toLowerCase() + " (")));
-        data.character = Array.from(new Set(kept)).join(", ");
+        const uniqueKept = Array.from(new Set(kept));
+        const instances = Math.max(1, Math.min(6, Number((String(facts || "").match(/INSTANCE_COUNT:\s*(\d+)/) || [])[1]) || 1));
+        // 同一角色多实例时，character 按实例重复同一个 canonical；clamp 不能再把它 Set 成一次。
+        data.character = instances >= 2 && uniqueKept.length === 1
+          ? Array.from({ length: instances }, () => uniqueKept[0]).join(", ")
+          : uniqueKept.join(", ");
       }
       if (typeof data.work === "string") {
         const workLower = data.work.toLowerCase().trim();
