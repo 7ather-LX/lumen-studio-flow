@@ -2333,6 +2333,7 @@ async function runComfy(payload) {
         height: built.height,
         model: payload.unet || config.unet,
         lora: payload.lora || config.lora || "",
+        style: String(payload.style || ""),
         performanceProfile: payload.performanceProfile || "manual",
         createdAt: new Date().toISOString(),
       };
@@ -2348,7 +2349,7 @@ async function runComfy(payload) {
   const repairNote = String(payload.repairNote || "").trim();
   if (payload.autoUpscale && images.length) {
     const factor = Math.max(1, Math.min(4, Number(payload.upscaleFactor) || 2));
-    const model = String(payload.upscaleModel || "") || pickBestUpscaleModel(config);
+    const model = String(payload.upscaleModel || "auto");
     for (let index = 0; index < images.length; index += 1) {
       try {
         send("flow:progress", {
@@ -2384,14 +2385,14 @@ function preserveTextureScript() {
     : path.join(__dirname, "preserve-texture.py");
 }
 
-// copy original fine texture (fishnet / screentone / hair strands) back onto AI result
-function preserveTexture(config, aiPath, sourcePath, strength = 1.0) {
+// copy original fine texture back onto AI result. classic = 二次元高频；photo = 真实模拟照片级微纹理。
+function preserveTexture(config, aiPath, sourcePath, strength = 1.0, mode = "classic") {
   const script = preserveTextureScript();
   if (!fs.existsSync(script)) return { ok: false, reason: "script missing" };
   const python = resolvePythonForTools(config);
   if (!python) return { ok: false, reason: "python missing" };
   const tmp = path.join(writableTempDir(), `texture-${Date.now()}${path.extname(aiPath) || ".png"}`);
-  const result = spawnSync(python, [script, aiPath, sourcePath, tmp, String(strength)], { encoding: "utf8", timeout: 180000, windowsHide: true });
+  const result = spawnSync(python, [script, aiPath, sourcePath, tmp, String(strength), mode], { encoding: "utf8", timeout: 180000, windowsHide: true });
   if (!fs.existsSync(tmp)) {
     return { ok: false, reason: String(result?.stderr || result?.stdout || "").slice(-140) };
   }
@@ -3482,9 +3483,35 @@ function listUpscaleModels(config) {
   }
 }
 
-function pickBestUpscaleModel(config) {
+const PHOTO_TEXTURE_STYLE_IDS = new Set(["real-simulation", "semi-real-simulation", "ultrareal", "fine-texture"]);
+
+// 旧作品的元数据不一定写了 style；从实际保存的模型/提示词指纹兼容识别。
+// 这些标记来自本应用自己的画风配置，不改用户提示词，也不参与任何生成。
+function inferPhotoTextureStyle(meta = {}) {
+  if (!meta || typeof meta !== "object") return "";
+  const explicit = String(meta.style || "").trim().toLowerCase();
+  if (PHOTO_TEXTURE_STYLE_IDS.has(explicit)) return explicit;
+  const model = String(meta.model || "").toLowerCase();
+  const prompt = [meta.rawPrompt, meta.originalPrompt, meta.prompt].map((part) => String(part || "")).join("\n").toLowerCase();
+  if (model.includes("animaultrareal") || /@dslr_photo|@professional_photo/.test(prompt)) return "ultrareal";
+  if (/@anifr|@semi2realisti|@skintexture/.test(prompt)) return "fine-texture";
+  if (/raw photograph of a real human woman|real human woman, real human, photorealistic/.test(prompt)) {
+    return /anima-2\.9b/.test(model) ? "semi-real-simulation" : "real-simulation";
+  }
+  return "";
+}
+
+function pickBestUpscaleModel(config, { style = "", factor = 2 } = {}) {
   const models = listUpscaleModels(config);
   if (!models.length) return "";
+  if (PHOTO_TEXTURE_STYLE_IDS.has(style)) {
+    // 照片/真实系：优先通用模型，动漫 6B 会把湿润皮肤、水珠和织物勾成线稿。
+    const generalX2 = models.find((name) => /^RealESRGAN_x2plus\.pth$/i.test(name)) || models.find((name) => /x2plus/i.test(name) && !/anime/i.test(name));
+    const generalX4 = models.find((name) => /^RealESRGAN_x4plus\.pth$/i.test(name)) || models.find((name) => /x4plus/i.test(name) && !/anime/i.test(name));
+    const general = models.filter((name) => !/anime/i.test(name));
+    if (factor <= 2) return generalX2 || generalX4 || general[0] || models.find((name) => /anime/i.test(name)) || models[0];
+    return generalX4 || general.find((name) => /x4/i.test(name)) || general[0] || models.find((name) => /anime/i.test(name)) || models[0];
+  }
   return models.find((name) => /anime/i.test(name)) || models.find((name) => /x4/i.test(name)) || models[0];
 }
 
@@ -3561,7 +3588,7 @@ async function runWorkflowRaw(config, workflow) {
 
 async function upscaleImage(config, options) {
   const factor = Math.max(1, Math.min(4, Number(options?.factor) || 2));
-  const model = String(options?.model || "");
+  let model = String(options?.model || "");
   let sourcePath = "";
   if (options?.name) {
     const name = path.basename(String(options.name));
@@ -3579,6 +3606,16 @@ async function upscaleImage(config, options) {
     await fsp.writeFile(sourcePath, Buffer.from(match[2], "base64"));
   }
   if (!sourcePath || !fs.existsSync(sourcePath)) throw new Error("找不到要高清化的图片");
+
+  // 继承原图元数据（提示词 / 步数 / CFG / 种子 / 模型等），并据此匹配真实系高清策略。
+  let sourceMeta = {};
+  try {
+    sourceMeta = JSON.parse(await fsp.readFile(sourcePath.replace(/\.[^.]+$/, ".json"), "utf8"));
+  } catch {}
+  if (!sourceMeta || typeof sourceMeta !== "object" || Array.isArray(sourceMeta)) sourceMeta = {};
+  const photoStyle = inferPhotoTextureStyle(sourceMeta);
+  const photoFinish = PHOTO_TEXTURE_STYLE_IDS.has(photoStyle);
+  if (model === "auto") model = pickBestUpscaleModel(config, { style: photoStyle, factor });
 
   await ensureComfyReady(config);
   const buffer = await fsp.readFile(sourcePath);
@@ -3599,24 +3636,33 @@ async function upscaleImage(config, options) {
   const outName = `${baseName}-hd${factor}x.png`;
   const outPath = path.join(outputDir(), outName);
   await fsp.copyFile(files[0].path, outPath);
-  // 放大后强化线条与细节（可由 options.sharpen = false 关闭）
+  // 放大后处理：二次元仍用经典高频回叠 + 线稿 USM；
+  // 真实模拟四种画风改用通用照片超分模型 + 自然照片级保纹理（避免水渍被描成墨线）。
   let textureOk = false;
-  if (texture > 0) {
-    try { textureOk = Boolean(preserveTexture(config, outPath, sourcePath, texture)?.ok); } catch {}
-  }
   let sharpened = false;
-  if (options?.sharpen !== false) {
-    try {
-      const result = enhanceDetail(config, outPath, Number(options?.sharpenStrength) || 1.0);
-      sharpened = Boolean(result?.ok);
-    } catch {}
+  let finish = "raw";
+  if (photoFinish) {
+    finish = "ai-only";
+    if (options?.sharpen !== false && texture > 0) {
+      try {
+        const result = preserveTexture(config, outPath, sourcePath, texture, "photo");
+        textureOk = Boolean(result?.ok);
+        sharpened = textureOk;
+        finish = textureOk ? "photo-natural-v2" : "ai-only";
+      } catch {}
+    }
+  } else {
+    if (texture > 0) {
+      try { textureOk = Boolean(preserveTexture(config, outPath, sourcePath, texture, "classic")?.ok); } catch {}
+    }
+    if (options?.sharpen !== false) {
+      try {
+        const result = enhanceDetail(config, outPath, Number(options?.sharpenStrength) || 1.0);
+        sharpened = Boolean(result?.ok);
+      } catch {}
+    }
+    finish = sharpened ? (textureOk ? "classic-texture+usm" : "classic-usm") : (textureOk ? "classic-texture" : "raw");
   }
-  // 继承原图元数据（提示词 / 步数 / CFG / 种子 / 模型等），再叠加放大信息
-  let sourceMeta = {};
-  try {
-    sourceMeta = JSON.parse(await fsp.readFile(sourcePath.replace(/\.[^.]+$/, ".json"), "utf8"));
-  } catch {}
-  if (!sourceMeta || typeof sourceMeta !== "object" || Array.isArray(sourceMeta)) sourceMeta = {};
   const imported = Boolean(options?.dataUrl);
   const meta = {
     ...sourceMeta,
@@ -3631,8 +3677,11 @@ async function upscaleImage(config, options) {
     model: sourceMeta.model ?? "",
     lora: sourceMeta.lora ?? "",
     upscaled: true,
+    style: String(sourceMeta.style || photoStyle || ""),
     sharpened,
     texture: textureOk ? texture : 0,
+    finish,
+    ...(photoStyle ? { upscaleStyle: photoStyle } : {}),
     source: path.basename(sourcePath),
     factor,
     engine: model ? `model:${model}` : "lanczos",

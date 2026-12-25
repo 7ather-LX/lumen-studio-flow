@@ -1420,19 +1420,19 @@ let upscaleEngineFilled = false;
       if (/x4/i.test(name)) return `通用超分 4x（${name}）`;
       return `AI 超分（${name}）`;
     };
-    const preferred = info.models.find((name) => /anime/i.test(name)) || info.models[0];
     const select = $("#upscaleEngine");
     if (select && (!upscaleEngineFilled || select.options.length <= 1)) {
       select.innerHTML = [
+        '<option value="auto">自动（写实作品用通用模型，二次元用动漫模型）</option>',
         ...info.models.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(labelFor(name))}</option>`),
         '<option value="lanczos">Lanczos 快速（仅像素放大，细节不增强）</option>',
       ].join("");
-      select.value = preferred || "lanczos";
+      select.value = "auto";
     }
     const autoEngine = $("#autoUpscaleEngine");
     if (autoEngine && autoEngine.options.length <= 1) {
       autoEngine.innerHTML = [
-        '<option value="">自动（优先 AI 模型）</option>',
+        '<option value="auto">自动（写实作品用通用模型，二次元用动漫模型）</option>',
         ...info.models.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`),
         '<option value="lanczos">Lanczos（快速）</option>',
       ].join("");
@@ -1486,7 +1486,7 @@ function upscaleSettings() {
     const factor = Number($("#upscaleFactor")?.value || 2);
     const engine = String($("#upscaleEngine")?.value || "lanczos");
     const texture = Number($("#upscaleTexture")?.value ?? 1);
-    return { factor, model: engine === "lanczos" ? "" : engine, texture };
+    return { factor, model: engine, texture };
   }
 
   async function upscaleWorks(names, options = {}) {
@@ -1566,7 +1566,7 @@ function setupUpscaleImport() {
     const status = $("#upscaleStatus");
     const factor = Number($("#upscaleFactor")?.value || 2);
     const engine = String($("#upscaleEngine")?.value || "lanczos");
-    const model = engine === "lanczos" ? "" : engine;
+    const model = engine;
     const texture = Number($("#upscaleTexture")?.value ?? 1);
     if (button) button.disabled = true;
     if (status) status.textContent = `高清化中（${factor}x）…`;
@@ -1579,7 +1579,9 @@ function setupUpscaleImport() {
       const info = $("#upscaleResultInfo");
       if (img) img.src = result.url;
       if (info) {
-        info.textContent = `${result.name} · ${result.sourceWidth}x${result.sourceHeight} → ${result.width}x${result.height} · ${result.engine === "lanczos" ? "Lanczos" : "AI 模型"}`;
+        const engineText = result.engine === "lanczos" ? "Lanczos" : String(result.engine || "").replace(/^model:/, "AI ");
+        const finishText = result.finish === "photo-natural-v2" ? " · 照片级自然保纹理" : (String(result.finish || "").startsWith("classic-texture") ? " · 高频保纹理" : "");
+        info.textContent = `${result.name} · ${result.sourceWidth}x${result.sourceHeight} → ${result.width}x${result.height} · ${engineText}${finishText}`;
       }
       $("#upscaleResult")?.classList.remove("hidden");
       if (status) status.textContent = "完成，已保存到作品栏。";
@@ -2027,10 +2029,7 @@ function setupUpscaleImport() {
         customWorkflow: state.customWorkflow,
         autoUpscale: Boolean($("#autoUpscale")?.checked),
         upscaleFactor: Number($("#autoUpscaleFactor")?.value || 2),
-        upscaleModel: (() => {
-          const value = String($("#autoUpscaleEngine")?.value || "");
-          return value === "lanczos" ? "" : value;
-        })(),
+        upscaleModel: String($("#autoUpscaleEngine")?.value || "auto"),
       });
       if (res?.images?.length) {
         renderResults(res.images);

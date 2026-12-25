@@ -95,7 +95,7 @@ add("删除作品时清理缩略图与隐藏标记", () => {
 });
 
 add("批量高清不删原图、不改覆盖", () => {
-  return main.includes("upscaleImage(config, { name: original.name, factor, model })") &&
+  return main.includes("upscaleImage(config, { name: original.name, factor, model, texture: Number(config.upscaleTexture ?? 1) })") &&
     !main.includes("overwrite: true") && !main.includes("safeToRemove");
 });
 
