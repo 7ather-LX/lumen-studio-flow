@@ -242,7 +242,7 @@
   <p>点“负向词 + / −”展开隐藏框。默认含 <code>worst quality, low quality, blurry, jpeg artifacts, text, watermark, bad anatomy, extra fingers</code> 等。负向词表示不希望出现的内容；过多冲突词可能让画面僵硬。不要写想看到的主体。真实系画风自身还带反塑料/反CGI等负向，软件按画风追加。</p>
   <h3>4.5 同一角色出现两次：同一个人，不同衣服</h3>
   <p>可以明确说“画两个澜灯，左边穿白色水手服配红领结，右边穿黑色哥特洛丽塔裙，两人是同一个人的不同衣着版本”。v0.3.71 修复了三个连续问题：①“两个澜灯”这种数量词+中文名以前不能识别为角色，AI 会把原创澜灯误猜成别的作品并编造白发紫瞳；现在数量词前缀是合法的名称语境。②已经识别出的角色不会再交给小模型对服装长句猜名字，避免“水手服→别的作品角色→橙发蓝眼”的外貌污染。③AI 后处理和最终工作流去重阶段会保留同一 canonical 的多个实例，把库里的全部稳定外观（澜灯：短发、蓝发/水蓝渐变、呆毛、琥珀+水蓝异瞳、圆框眼镜）随每个实例重复，并加入 identical twins、same face、same eye color、same hairstyle 等身份锚点；左右两套服装分别写成独立组。</p>
-  <p><b>实测对照（Anima 基础高像素本机复现，3:4）：</b>旧流程的 AI 输出把澜灯写成 <code>lan deng (genshin impact)</code>，编造 long hair、twin tails、purple eyes、white hair，实际出图是两名白长发紫瞳水手服少女，完全不是澜灯；修复后 AI 正确识别 <code>lan deng (lantern in the deep)</code>、work=lumen studio flow，最终提交中 canonical 与 11 个稳定外观各出现两次。seed 424242 的卡通赛璐珞样张得到两名同样蓝青短发、圆框眼镜、琥珀与水蓝异瞳的角色，左边白水手服、右边黑哥特裙；seed 424243 仍保持同身份与服装左右对应。2.5D 柔光画风同样实测通过：两人都是蓝发、眼镜、异色瞳，白水手服与黑裙没有互换。模型不是像素级复制机，不同 seed 的发长/瞳色左右分布仍可能漂移；建议固定 seed 多抽几张择优。</p>
+  <p><b>实测对照（Anima 基础低像素/低显存快速档，768×1024，24 步，3:4）：</b>旧流程的 AI 输出把澜灯写成 <code>lan deng (genshin impact)</code>，编造 long hair、twin tails、purple eyes、white hair，实际出图是两名白长发紫瞳水手服少女，完全不是澜灯；修复后 AI 正确识别 <code>lan deng (lantern in the deep)</code>、work=lumen studio flow，最终提交中 canonical 与 11 个稳定外观各出现两次。seed 424242 的卡通赛璐珞样张得到两名同样蓝青短发、圆框眼镜、琥珀与水蓝异瞳的角色，左边白水手服、右边黑哥特裙；seed 424243 仍保持同身份与服装左右对应。2.5D 柔光画风同样实测通过：两人都是蓝发、眼镜、异色瞳，白水手服与黑裙没有互换。模型不是像素级复制机，不同 seed 的发长/瞳色左右分布仍可能漂移；建议固定 seed 多抽几张择优。此次真实出图验证集中在上述两个画风的轻量档，其余画风共用同一套提示后处理路径，但未逐画风逐 seed 做全量矩阵。</p>
 </section>
 
 <section id="styles">
