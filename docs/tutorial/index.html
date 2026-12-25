@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Lumen Studio Flow 图文手册 · v0.3.69</title>
+<title>Lumen Studio Flow 图文手册 · v0.3.70</title>
 <style>
   :root { color-scheme: dark; --bg:#0c100d; --panel:#111711; --panel2:#151c15; --line:#2a3329; --text:#e7ece3; --muted:#aebbaa; --dim:#7d8c7e; --lime:#d6ff79; --lime-dim:#b0d667; --gold:#e2c27a; --blue:#8bddff; --danger:#ff9c9c; }
   * { box-sizing: border-box; }
@@ -137,8 +137,8 @@
 <header class="hero">
   <div class="eyebrow">Lumen Studio Flow · Local-first AI Image Studio</div>
   <h1>本地 AI 绘画图文手册</h1>
-  <p class="lead">从下载安装、第一张图，到每个按钮、每组参数和故障排查。对应 <b>v0.3.69</b>：新增全新环境的画风依赖预检，缺 LoRA/底模/Checkpoint 时先标注并解释；数量滑杆始终按用户选择生成。同时包含高低像素档、显存自动分档、Hires 省 10 步、自然保纹理与 GitHub 部署加固。</p>
-  <div class="badges"><span class="badge hot">v0.3.69</span><span class="badge">缺依赖先预检</span><span class="badge">数量不被覆盖</span><span class="badge">全部本机生成</span><span class="badge">离线可查</span><span class="badge">新手路线</span><span class="badge">逐按钮说明</span></div>
+  <p class="lead">从下载安装、第一张图，到每个按钮、每组参数和故障排查。对应 <b>v0.3.70</b>：部署时可按需勾选画风扩展 LoRA／专用底模／Checkpoint，安装后自动校验解锁；缺依赖先标注并解释，数量滑杆始终按用户选择生成。同时包含高低像素档、显存自动分档、Hires 省 10 步、自然保纹理与 GitHub 部署加固。</p>
+  <div class="badges"><span class="badge hot">v0.3.70</span><span class="badge">可选画风扩展部署</span><span class="badge">精确校验可续传</span><span class="badge">缺依赖先预检</span><span class="badge">数量不被覆盖</span><span class="badge">全部本机生成</span></div>
 </header>
 
 <div class="quick-grid">
@@ -289,6 +289,9 @@
   </tbody></table></div>
   <p>依赖分三类：<b>额外 LoRA</b>（如精细质感需要 anima_context_detailer_base10、anima-base-1-light-concepts-v31、@skintextureV1 三层）、<b>专用底模</b>（插件现实模拟用 UltraReal 微调底模；半现实模拟除底模 Anima-2.9B 外还需要 _40 版三层 LoRA）、<b>Checkpoint + LoRA</b>（Galgame 3D 需要 MeinaMix-V10 与 make25d_type2_v100）。2.5D 半写实用另需 25d_anima_v4；2.5D LoRA也用v4；目标2.5D需要v5；清透赛璐珞/柔和萌系/B站系列各有对应动画LoRA，具体文件名可在界面点该画风查看。</p>
   <p>如果你已经自行保存了这些模型/LoRA，界面会按实际清单点亮对应画风，不需要改设置里的文件名。已自备完整模型库的电脑会显示28种可用；截图里的“全部可选”不等于新电脑刚装完就有所有扩展。<b>这不是下载损坏或显卡性能问题</b>：缺可选风格包时先用上面15种基础画风，不要反复重装约7.8GB核心环境。游戏/真实系专属底模与扩展 LoRA 涉及各自的发布授权，不要从不明来源下载或改名冒充缺失文件。</p>
+  <h3>5.6 v0.3.70：安装时按需部署／以后补装</h3>
+  <ol class="steps"><li><b>首次部署窗口：</b>核心约7.8GB保持轻量。下方“可选画风扩展”默认勾选推荐的 <b>基础画风扩展 LoRA 包约1.20GB</b>；UltraReal底模、半现实模拟包、Galgame3D包默认不勾，可自行选择。点开始部署先完成核心，再按所选分档下载校验；扩展失败不回滚核心，可稍后重试续传。</li><li><b>已安装用户：</b>06设置 → “画风扩展管理…”；显示每档已装文件数、大小与解锁画风，可单独补装，无需重新部署核心。</li><li><b>四个分档：</b>基础LoRA包（11个LoRA，解锁额外10种，累计25/28）；UltraReal专用底模4.18GB（解锁插件现实模拟）；半现实模拟包6.28GB（Anima2.9B底模+3个40层适配LoRA）；Galgame3D包3.55GB（MeinaMix V10 Checkpoint+共享make25d LoRA）。全选新增下载约15.2GB，加上核心约23GB，预留30–35GB磁盘。</li><li><b>下载与校验：</b>底层复用流式curl多源下载；官方HF文件优先hf-mirror再官方直连；项目自训及已获准打包的小LoRA由Release资产提供；每文件校验固定字节大小和SHA-256，大文件断点续传，已完整存在的跳过。任何失败日志会保留部分供重试，绝不把坏文件当已安装。</li><li><b>装完：</b>自动重读模型清单，对应“缺依赖”金色标记消失，返回创作页即可选这些画风。<b>CPU笔记本注意：</b>1.2GB LoRA包最现实；其余大底模/Checkpoint能装，但CPU极慢且吃内存，不建议小显存或纯CPU设备默认勾选，更不会让CPU变成GPU加速。</li></ol>
+  <div class="callout"><b>来源与合规：</b>Anima2.9B、UltraReal、MeinaMix、make25d取自各自公开Hugging Face上游（保留原许可/归属）；项目自训LoRA属于本软件训练产物；三项真实系辅助LoRA按Civitai作者公开许可标注来源，转换的40层适配仅用于半现实包。重要用途请自行复核上游最新许可；不要将这些权重用于侵权或违法用途。</div>
 </section>
 
 <section id="tags">
@@ -633,7 +636,7 @@
   <h3>20.2 隐私与安全边界</h3>
   <p>生成、放大、阅读参考图/文档、训练素材收集都在本机完成；只有你主动配置外部API/本地AI外部模式时相关请求才发外部。API Key仅存本机（密码框），不要把密钥或含敏感内容的日志发公开Issue。成人内容遵守当地法律与平台规则，不生成真实未成年人性化内容；AI解剖/手部并非完美，重要用途请人工审核。</p>
   <h3>20.3 发布/帮助版本</h3>
-  <p>本手册随 Lumen Studio Flow v0.3.69 更新：新增全新环境画风依赖预检与数量不被性能档覆盖；继续与 v0.3.67 的像素档/自动显存分档/部署加固和 v0.3.66 的真实系高清化保持同步。软件更新后界面标签可能精进，以应用实际控件为准；可从应用“使用说明”再次跳转各专项。</p>
+  <p>本手册随 Lumen Studio Flow v0.3.70 更新：新增可选画风扩展分档部署/校验/补装；继续包含 v0.3.69 的缺依赖预检与数量不被覆盖、v0.3.67 的像素档/部署加固、v0.3.66 的真实系高清化。软件更新后界面标签可能精进，以应用实际控件为准。</p>
 </section>
 
 <footer><p>Lumen Studio Flow · 本地优先 AI 绘画工作台 · 项目 GitHub：7ather-LX/lumen-studio-flow · 作者：Banan1ce_up。本教程为离线文件，所有样式、脚本与截图均在安装包内，不加载外部统计或广告。</p></footer>

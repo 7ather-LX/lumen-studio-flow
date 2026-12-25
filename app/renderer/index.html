@@ -711,6 +711,11 @@
               <span class="modal-note" id="runtimeSetupStatus">检查 ComfyUI / Python / 模型</span>
             </div>
             <p class="modal-note">首次约 8GB，包含 ComfyUI 便携版、Python、Anima Base、Qwen3、VAE 和节点。</p>
+            <div class="dir-row">
+              <button class="mini-button" id="openStylePacks">画风扩展管理…</button>
+              <span class="modal-note" id="stylePackSummary">可选 LoRA／专用底模／Checkpoint，分档安装</span>
+            </div>
+            <p class="modal-note">核心环境保持轻量。扩展包按需下载，可稍后补装；CPU 机器不建议大底模。</p>
           </div>
           <label class="field">
             <span>ComfyUI API</span>
@@ -877,7 +882,7 @@
       <div class="modal help-modal">
         <div class="modal-head">
           <div>
-            <span class="eyebrow">GUIDE · v0.3.69</span>
+            <span class="eyebrow">GUIDE · v0.3.70</span>
             <h2>Lumen Studio Flow 使用手册 · 速查版</h2>
           </div>
           <button class="icon-button" id="closeHelp" title="关闭">×</button>
@@ -948,6 +953,7 @@
               <li><b>低显存：</b>旧 Anima、无 Hires；数量仍按滑杆（CPU 生成多张会更慢）；实际像素仍取决于画幅+像素档。</li>
               <li><b>自定义：</b>不覆盖 Hires（可手勾），步数/CFG/数量按滑杆；不等于打开全部模型选项。</li>
             </ul>
+            <p><b>可选画风扩展（v0.3.70）：</b>核心部署仍只下基础环境；部署窗口可选勾选扩展，已安装用户到“设置 → 画风扩展管理…”随时补装，无需重装核心。分档：①基础画风扩展 LoRA 包约1.20GB（推荐，解锁精细质感、现实模拟等10种，之后25/28可用）；②UltraReal专用底模约4.18GB；③半现实模拟包约6.28GB（Anima2.9B底模+三层_40 LoRA）；④Galgame3D包约3.55GB（MeinaMix Checkpoint+共享make25d LoRA）。全部精确检查大小/SHA-256，可续传、完整文件跳过。纯CPU机器不建议②③④大底模：能装但会非常慢且更吃内存；先用推荐LoRA包或基础15种。</p>
             <p><b>出图档位：</b>轻修细节=重绘30%/风格0.35；保构图换质感=45%/0.55；换角色保构图=70%/0.75；换角色+2.5D厚涂=88%/1.0。只是快捷设置，可选“自定义”不干预。</p>
             <p><b>构图档位：</b>特写=3:4/88%；半身=2:3/82%；全身或全景=16:9/75%。同时改画幅与重绘幅度，画风参数、提示词构图词要和它一致。</p>
             <p><b>步数：</b>8–60，默认/画风预设常见28–32；步数太少易糊，32以后收益递减。“CFG”：1–10，步长0.5；Anima 常见4.5，真实系预设6；过高易硬、过饱和。“数量”：1–10；设几张就实际生成几张，性能档不再覆盖。低显存/CPU 多张会按倍数增加耗时，可自行先设1省时间。</p>
@@ -1010,7 +1016,7 @@
             </ul>
           </details>
 
-          <p class="help-foot">本页是 v0.3.69 的界面速查；完整步骤、实拍截图、专项路线见“打开完整图文教程”。项目：GitHub <code>7ather-LX/lumen-studio-flow</code>；作者：Banan1ce_up。软件完全免费，全部生成本机完成。</p>
+          <p class="help-foot">本页是 v0.3.70 的界面速查；完整步骤、实拍截图、专项路线见“打开完整图文教程”。项目：GitHub <code>7ather-LX/lumen-studio-flow</code>；作者：Banan1ce_up。软件完全免费，全部生成本机完成。</p>
         </div>
       </div>
     </div>
@@ -1211,6 +1217,10 @@
             </div>
           </label>
           <div class="dir-row"><button class="mini-button primary-mini" id="startRuntimeInstall">开始部署</button><button class="mini-button hidden" id="cancelRuntimeInstall">取消部署</button><span class="modal-note">约 8GB，需要网络；下载过程会显示进度</span></div>
+          <div class="runtime-pack-box">
+            <b>可选画风扩展（可与核心一起部署，也可稍后在设置里补装）</b>
+            <div id="runtimePackList" class="pack-choice-list"></div>
+          </div>
           <div class="dir-row">
             <button class="mini-button" id="importRuntimeArchive">导入已下载的压缩包…</button>
             <button class="mini-button" id="useExistingComfy">使用已有 ComfyUI…</button>
@@ -1218,6 +1228,27 @@
           <pre id="runtimeSetupLog" class="runtime-log hidden"></pre>
           <p class="modal-note" id="runtimeSetupHint">首次部署需要下载 ComfyUI 便携包和三个模型文件，视网络情况约 5–30 分钟。</p>
           <p class="modal-note">完成后会写入 ComfyUI、Python 和模型路径；不会覆盖原有 ComfyUI。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-backdrop hidden" id="stylePacksModal">
+      <div class="modal style-packs-modal">
+        <div class="modal-head">
+          <div><span class="eyebrow">OPTIONAL STYLE PACKS</span><h2>画风扩展管理</h2></div>
+          <button class="icon-button" id="closeStylePacks">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-note">核心环境始终轻量；以下扩展按需选择、可之后补装。全部文件精确校验大小与 SHA-256，已完整的文件不会重复下载。大底模在 CPU 上很慢，不建议小显存或纯 CPU 笔记本安装。</p>
+          <div id="stylePackList" class="pack-manager-list"><p class="modal-note">读取扩展清单…</p></div>
+          <pre id="stylePackLog" class="runtime-log hidden"></pre>
+          <p class="modal-note" id="stylePackHint">勾选尚未安装的扩展，然后开始安装。</p>
+          <p class="modal-note" id="stylePackRootHint"></p>
+        </div>
+        <div class="modal-footer">
+          <button class="ghost-button" id="refreshStylePacks">刷新状态</button>
+          <button class="ghost-button" id="cancelStylePacks">关闭</button>
+          <button class="primary-button" id="installStylePacks">安装所选扩展</button>
         </div>
       </div>
     </div>

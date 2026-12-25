@@ -39,6 +39,8 @@ extraResources:
     to: bootstrap_runtime.ps1
   - from: runtime-download.ps1
     to: runtime-download.ps1
+  - from: style-packs.ps1
+    to: style-packs.ps1
   - from: runtime-plugins
     to: runtime-plugins
   - from: icon.ico

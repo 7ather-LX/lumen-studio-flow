@@ -33,6 +33,13 @@ contextBridge.exposeInMainWorld("flow", {
   setupLocalAi: () => ipcRenderer.invoke("flow:llm:setup"),
   checkRuntime: () => ipcRenderer.invoke("flow:runtime:check"),
   installRuntime: (payload) => ipcRenderer.invoke("flow:runtime:install", payload),
+  stylePacksList: () => ipcRenderer.invoke("flow:stylepacks:list"),
+  installStylePacks: (payload) => ipcRenderer.invoke("flow:stylepacks:install", payload),
+  onStylePackLog: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on("flow:stylepacks:log", listener);
+    return () => ipcRenderer.removeListener("flow:stylepacks:log", listener);
+  },
   cancelRuntime: () => ipcRenderer.invoke("flow:runtime:cancel"),
   pickArchive: () => ipcRenderer.invoke("flow:dialog:pick-archive"),
   useExistingComfy: (payload) => ipcRenderer.invoke("flow:runtime:use-existing", payload),

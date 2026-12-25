@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "release": "v0.3.70",
+  "note": "按需下载，全部文件精确大小+SHA-256校验；已存在的完整文件跳过。",
+  "packs": [
+    {
+      "id": "lora-core",
+      "name": "基础画风扩展 LoRA 包",
+      "badge": "推荐",
+      "sizeHint": "约 1.20 GB",
+      "description": "解锁精细质感、现实模拟、2.5D半写实、清透赛璐珞、柔和萌系、B站精选3种、2.5D LoRA、目标2.5D 共10种；之后可用25/28。",
+      "files": [
+        {
+          "name": "anima_context_detailer_base10.safetensors",
+          "type": "loras",
+          "size": 91851400,
+          "sha256": "aaaca6107e97bf98d03482464583a0d89fbf14acec8e01685682f11a02915d22",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/anima_context_detailer_base10.safetensors"
+          ],
+          "attribution": "Anima Detail Tweaker · lse14 · Civitai 2945421（署名，允许衍生）"
+        },
+        {
+          "name": "anima-base-1-light-concepts-v31.safetensors",
+          "type": "loras",
+          "size": 148902616,
+          "sha256": "98afa7627640814006b5b1cc1c2ee024deba411e2810bbb9620f076d6282db41",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/anima-base-1-light-concepts-v31.safetensors"
+          ],
+          "attribution": "Light Concepts v3.1 · motimalu · Civitai 2952873（允许衍生/不同许可）"
+        },
+        {
+          "name": "@skintextureV1.safetensors",
+          "type": "loras",
+          "size": 193050800,
+          "sha256": "370281ca31b10a3f3bbda6e5f9e26f773b80296ba432a70967566d0beb926968",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/%40skintextureV1.safetensors"
+          ],
+          "attribution": "3d skin v2 · liaola · Civitai 2947740（允许衍生/商用）"
+        },
+        {
+          "name": "25d_anima_v4.safetensors",
+          "type": "loras",
+          "size": 91855248,
+          "sha256": "177f9fae1f6ea9063a1bfc45056a25d21ab043bf9c5b4bf4df4871cdaef363bb",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/25d_anima_v4.safetensors"
+          ],
+          "attribution": "项目自训 2.5D v4（Anima）"
+        },
+        {
+          "name": "ririko_anima_v2.safetensors",
+          "type": "loras",
+          "size": 91855000,
+          "sha256": "b54d2af6a0c121bd9311a3814f262a3c269d767c278da832241e0c8e495d4800",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/ririko_anima_v2.safetensors"
+          ],
+          "attribution": "项目自训 清透赛璐珞 v2"
+        },
+        {
+          "name": "mushroom_anima_v2.safetensors",
+          "type": "loras",
+          "size": 91855128,
+          "sha256": "4133477333562cf692521359a7b7a42641c0eaa2d98bc65690139b21e1e6b88b",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/mushroom_anima_v2.safetensors"
+          ],
+          "attribution": "项目自训 柔和萌系 v2"
+        },
+        {
+          "name": "bilibili_flat_cel_anima_v1.safetensors",
+          "type": "loras",
+          "size": 91856072,
+          "sha256": "36db1927b3c7437843a627ba7e512c26a99d7061043b5ae1d12b7bffb4c0abe3",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/bilibili_flat_cel_anima_v1.safetensors"
+          ],
+          "attribution": "项目自训 B站精选赛璐珞"
+        },
+        {
+          "name": "bilibili_2_5d_semi_anima_v1.safetensors",
+          "type": "loras",
+          "size": 91855496,
+          "sha256": "8a0979c5aea0f0b9931320aba43a468584389b22cce5eac13e2d36a841e5a103",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/bilibili_2_5d_semi_anima_v1.safetensors"
+          ],
+          "attribution": "项目自训 B站精选2.5D"
+        },
+        {
+          "name": "bilibili_moe_2d_anima_v1.safetensors",
+          "type": "loras",
+          "size": 91855064,
+          "sha256": "de8751d0d1d35c9b6138d992ab2f49bb9440432a301ee221f42e56394855f77f",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/bilibili_moe_2d_anima_v1.safetensors"
+          ],
+          "attribution": "项目自训 B站精选萌系"
+        },
+        {
+          "name": "25d_anima_v5.safetensors",
+          "type": "loras",
+          "size": 183607200,
+          "sha256": "1d5b0693dd0d8af4e5642d6991a8360c5d5d5077f9058bb5be515591f4d45eb6",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/25d_anima_v5.safetensors"
+          ],
+          "attribution": "项目自训 目标2.5D v5"
+        },
+        {
+          "name": "make25d_type2_v100.safetensors",
+          "type": "loras",
+          "size": 27215728,
+          "sha256": "3fbb47c46f24292e32525c2753a8541bbf7e1b0ebd40113d515619d7b98b3ec9",
+          "urls": [
+            "https://hf-mirror.com/JujoHotaru/lora/resolve/main/make25d_type2_v100.safetensors",
+            "https://huggingface.co/JujoHotaru/lora/resolve/main/make25d_type2_v100.safetensors"
+          ],
+          "attribution": "JujoHotaru/lora · MIT / OpenRAIL"
+        }
+      ]
+    },
+    {
+      "id": "ultrareal",
+      "name": "UltraReal 专用底模",
+      "badge": "显存要求高",
+      "sizeHint": "约 4.18 GB",
+      "description": "解锁“插件现实模拟”。Apache-2.0 社区微调；CPU 模式非常慢，不建议小显存/纯CPU机器选择。",
+      "files": [
+        {
+          "name": "Anima_UltraReal_finetune_v3.safetensors",
+          "type": "diffusion_models",
+          "size": 4182219812,
+          "sha256": "e9975a9216da9a8afdde42f08ac44450ff50ee023d8d559f932ccad94400ec2b",
+          "urls": [
+            "https://hf-mirror.com/Danrisi/UltraReal_FineTune_Anima_base1_v3/resolve/main/Anima_UltraReal_finetune_v3.safetensors",
+            "https://huggingface.co/Danrisi/UltraReal_FineTune_Anima_base1_v3/resolve/main/Anima_UltraReal_finetune_v3.safetensors"
+          ],
+          "attribution": "Danrisi UltraReal FineTune v3 · Apache-2.0"
+        }
+      ]
+    },
+    {
+      "id": "semi-real",
+      "name": "半现实模拟包",
+      "badge": "CPU 不推荐",
+      "sizeHint": "约 6.28 GB",
+      "description": "解锁“半现实模拟”：Anima 2.9B 40层底模＋三层 _40 适配 LoRA。大底模在 CPU 上很慢并占用更多内存。",
+      "files": [
+        {
+          "name": "Anima-2.9B-preview-v1.safetensors",
+          "type": "diffusion_models",
+          "size": 5843204206,
+          "sha256": "0b3020d1b906155f7eb30667622723e87160632c8c7a5f1c93bdce685f2a346d",
+          "urls": [
+            "https://hf-mirror.com/Gazingstars123/Anima-2.9B/resolve/main/Anima-2.9B-preview-v1.safetensors",
+            "https://huggingface.co/Gazingstars123/Anima-2.9B/resolve/main/Anima-2.9B-preview-v1.safetensors"
+          ],
+          "attribution": "Gazingstars123/Anima-2.9B（遵循上游 Anima 许可）"
+        },
+        {
+          "name": "anima_context_detailer_base10_40.safetensors",
+          "type": "loras",
+          "size": 91850320,
+          "sha256": "050f6cd09f4efbf38857357016d8a8c171de1b32a987d6ac10b2393fbafe72de",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/anima_context_detailer_base10_40.safetensors"
+          ],
+          "attribution": "由 Anima Detail Tweaker 转换的40层半现实适配"
+        },
+        {
+          "name": "anima-base-1-light-concepts-v31_40.safetensors",
+          "type": "loras",
+          "size": 148902896,
+          "sha256": "3608067831b485b7723446f94cf66047143418444d91dbb4a558c8286211b778",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/anima-base-1-light-concepts-v31_40.safetensors"
+          ],
+          "attribution": "由 Light Concepts v3.1 转换的40层半现实适配"
+        },
+        {
+          "name": "@skintextureV1_40.safetensors",
+          "type": "loras",
+          "size": 193050968,
+          "sha256": "b5187cda06f1cc7355bfed8fba8251618c0f8b5b6d330fb4e4c186fd26f2551a",
+          "urls": [
+            "https://github.com/7ather-LX/lumen-studio-flow/releases/download/v0.3.70/%40skintextureV1_40.safetensors"
+          ],
+          "attribution": "由 3d skin v2 转换的40层半现实适配"
+        }
+      ]
+    },
+    {
+      "id": "galgame",
+      "name": "Galgame 3D 包",
+      "badge": "CPU 不推荐",
+      "sizeHint": "约 3.55 GB",
+      "description": "解锁“Galgame 3D”：MeinaMix V10 Checkpoint＋make25d LoRA。若已装基础 LoRA 包则共享其中的 LoRA，只补大 Checkpoint。",
+      "files": [
+        {
+          "name": "MeinaMix-V10.safetensors",
+          "type": "checkpoints",
+          "size": 3526112242,
+          "sha256": "77b7dc4ef0fca64ed8c3c38e80efa3e559488ee377f4138ec4bce488ef6c8412",
+          "urls": [
+            "https://hf-mirror.com/Meina/MeinaMix/resolve/main/Meina%20V10%20-%20baked%20VAE.safetensors",
+            "https://huggingface.co/Meina/MeinaMix/resolve/main/Meina%20V10%20-%20baked%20VAE.safetensors"
+          ],
+          "attribution": "MeinaMix V10 baked VAE · Meina · CreativeML OpenRAIL-M"
+        },
+        {
+          "name": "make25d_type2_v100.safetensors",
+          "type": "loras",
+          "size": 27215728,
+          "sha256": "3fbb47c46f24292e32525c2753a8541bbf7e1b0ebd40113d515619d7b98b3ec9",
+          "urls": [
+            "https://hf-mirror.com/JujoHotaru/lora/resolve/main/make25d_type2_v100.safetensors",
+            "https://huggingface.co/JujoHotaru/lora/resolve/main/make25d_type2_v100.safetensors"
+          ],
+          "attribution": "JujoHotaru/lora · MIT / OpenRAIL"
+        }
+      ]
+    }
+  ]
+}

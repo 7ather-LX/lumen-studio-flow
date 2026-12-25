@@ -5194,6 +5194,71 @@ async function characterFactsByTag(tag) {
     renderCatalog();
   }
 
+  // ---------- 0.3.70 可选画风扩展：分档选择、安装、补装 ----------
+  let stylePackState = null;
+  let stylePackBusy = false;
+  function stylePackChoices(status, target) {
+    if (!target) return;
+    target.innerHTML = status.packs.map((pack) => {
+      if (target.id === "runtimePackList") {
+        return `<label><input type="checkbox" class="runtime-pack-check" value="${escapeHtml(pack.id)}" ${pack.id === "lora-core" ? "checked" : ""} ${pack.installed ? "disabled" : ""}><span><b>${escapeHtml(pack.name)} · ${escapeHtml(pack.sizeHint)}</b>${pack.badge ? `<span class="pack-badge">${escapeHtml(pack.badge)}</span>` : ""}${pack.installed ? '<span class="pack-badge">已安装</span>' : ""}<small>${escapeHtml(pack.description)}</small></span></label>`;
+      }
+      return `<label class="pack-row ${pack.installed ? "installed" : ""}"><input type="checkbox" class="style-pack-check" value="${escapeHtml(pack.id)}" ${pack.installed ? "disabled" : ""}><span><b>${escapeHtml(pack.name)} · ${escapeHtml(pack.sizeHint)}</b>${pack.badge ? `<span class="pack-badge">${escapeHtml(pack.badge)}</span>` : ""}<small>${escapeHtml(pack.description)}</small></span><span class="pack-state">${pack.installed ? "✓ 已安装" : `${pack.installedFiles}/${pack.totalFiles} 个文件`}</span></label>`;
+    }).join("");
+  }
+  async function refreshStylePackStatus() {
+    if (!bridge?.stylePacksList) return null;
+    try {
+      stylePackState = await bridge.stylePacksList();
+      const installed = stylePackState.packs.filter((p) => p.installed).length;
+      if ($("#stylePackSummary")) $("#stylePackSummary").textContent = `可选扩展已安装 ${installed}/${stylePackState.packs.length} 档`;
+      stylePackChoices(stylePackState, $("#stylePackList"));
+      stylePackChoices(stylePackState, $("#runtimePackList"));
+      if ($("#stylePackRootHint")) $("#stylePackRootHint").textContent = `模型目录：${stylePackState.root}`;
+      return stylePackState;
+    } catch (error) {
+      if ($("#stylePackHint")) $("#stylePackHint").textContent = `扩展清单读取失败：${error?.message || error}`;
+      return null;
+    }
+  }
+  async function openStylePackManager() {
+    $("#settingsModal")?.classList.add("hidden");
+    $("#stylePacksModal")?.classList.remove("hidden");
+    $("#stylePackList").innerHTML = '<p class="modal-note">读取扩展清单…</p>';
+    await refreshStylePackStatus();
+  }
+  async function installSelectedStylePacks() {
+    if (stylePackBusy || !bridge?.installStylePacks) return;
+    const ids = [...document.querySelectorAll("#stylePackList .style-pack-check:checked")].map((x) => x.value);
+    if (!ids.length) { toast("先勾选要安装的画风扩展。"); return; }
+    stylePackBusy = true;
+    const button = $("#installStylePacks");
+    const log = $("#stylePackLog");
+    const hint = $("#stylePackHint");
+    if (button) { button.disabled = true; button.textContent = "下载校验中…"; }
+    if (log) { log.classList.remove("hidden"); log.textContent = ""; }
+    const lines = [];
+    const off = bridge.onStylePackLog?.((data) => { if (!data?.line) return; lines.push(data.line); if (lines.length > 60) lines.shift(); if (log) { log.textContent = lines.join("\n"); log.scrollTop = log.scrollHeight; } });
+    const started = Date.now();
+    const timer = setInterval(() => { if (hint) hint.textContent = `正在下载并校验扩展…已用 ${Math.round((Date.now() - started) / 1000)} 秒，可续传，请勿关闭窗口。`; }, 1000);
+    try {
+      const result = await bridge.installStylePacks({ packs: ids });
+      await refreshStylePackStatus();
+      await refreshModelInventory();
+      if (hint) hint.textContent = `安装完成并校验通过：${ids.length} 个扩展包。画风可用性已刷新。`;
+      toast("画风扩展安装完成，可用画风已更新。");
+      return result;
+    } catch (error) {
+      if (hint) hint.textContent = String(error?.message || error).slice(0, 500);
+      toast("画风扩展未全部完成，详情见安装日志；可重试续传。");
+    } finally {
+      clearInterval(timer);
+      stylePackBusy = false;
+      if (button) { button.disabled = false; button.textContent = "安装所选扩展"; }
+      try { off?.(); } catch {}
+    }
+  }
+
   async function refreshRuntimeState() {
     try {
       const runtime = await bridge.checkRuntime();
@@ -5202,6 +5267,7 @@ async function characterFactsByTag(tag) {
         : "未检测到完整运行环境，请一键部署";
       if ($("#runtimeSetupStatus")) $("#runtimeSetupStatus").textContent = text;
       if (!runtime.ready) $("#runtimeSetupModal")?.classList.remove("hidden");
+      await refreshStylePackStatus();
       return runtime;
     } catch {
       return null;
@@ -5257,6 +5323,20 @@ async function characterFactsByTag(tag) {
     try {
       const result = await bridge.installRuntime({ root, archivePath: pendingArchivePath || undefined });
       state.config = await bridge.getConfig();
+
+      // 可选画风扩展：核心部署完成后再下载所选分档，失败不回滚核心，可稍后从设置补装。
+      const runtimePacks = [...document.querySelectorAll("#runtimePackList .runtime-pack-check:checked")].map((x) => x.value).filter(Boolean);
+      if (runtimePacks.length && bridge?.installStylePacks) {
+        if (hintNode) hintNode.textContent = `核心环境就绪，正在下载所选 ${runtimePacks.length} 个画风扩展包…`;
+        try {
+          const packResult = await bridge.installStylePacks({ packs: runtimePacks });
+          if (logNode) { logNode.classList.remove("hidden"); logNode.textContent += `\n画风扩展安装完成并校验通过：${packResult.installed.join("、")}\n`; }
+          await refreshStylePackStatus();
+        } catch (packError) {
+          const msg = String(packError?.message || packError).replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, "");
+          if (logNode) { logNode.classList.remove("hidden"); logNode.textContent += `\n可选画风扩展未全部完成：${msg}\n核心环境已可用；可稍后在设置 → 画风扩展管理续传补装。\n`; }
+        }
+      }
 
       // 运行环境就绪后继续准备本地 AI（失败不阻断，可在设置里重试）
       if (hintNode) hintNode.textContent = "运行环境就绪，正在准备本地 AI（首次约 1–2 GB）…";
@@ -5674,9 +5754,14 @@ async function characterFactsByTag(tag) {
     }
     void generate();
   });
-    $("#startRuntimeInstall")?.addEventListener("click", () => void installRuntimeFlow());
+  $("#startRuntimeInstall")?.addEventListener("click", () => void installRuntimeFlow());
   $("#installRuntimeButton")?.addEventListener("click", () => void installRuntimeFlow());
   $("#closeRuntimeSetup")?.addEventListener("click", () => $("#runtimeSetupModal")?.classList.add("hidden"));
+  $("#openStylePacks")?.addEventListener("click", () => void openStylePackManager());
+  $("#closeStylePacks")?.addEventListener("click", () => $("#stylePacksModal")?.classList.add("hidden"));
+  $("#cancelStylePacks")?.addEventListener("click", () => $("#stylePacksModal")?.classList.add("hidden"));
+  $("#refreshStylePacks")?.addEventListener("click", () => void refreshStylePackStatus());
+  $("#installStylePacks")?.addEventListener("click", () => void installSelectedStylePacks());
   $("#importRuntimeArchive")?.addEventListener("click", async () => {
     try {
       const picked = await bridge.pickArchive();

@@ -1403,6 +1403,25 @@ input[type="range"]::-webkit-slider-thumb {
   border-top: 1px solid var(--line);
 }
 
+/* ---------- 0.3.70：可选画风扩展分档安装 ---------- */
+.style-packs-modal { width: min(760px, 100%); }
+.pack-choice-list { display: grid; gap: 5px; margin-top: 7px; }
+.pack-choice-list label, .pack-row {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: rgba(255, 255, 255, 0.02); color: var(--text); font-size: 11px; line-height: 1.55;
+}
+.pack-choice-list input, .pack-row input { margin-top: 3px; flex: none; }
+.pack-choice-list small, .pack-row small { display: block; color: var(--dim); font-size: 10px; }
+.pack-row .pack-badge { color: var(--lime-dim); border: 1px solid rgba(214, 255, 121, .25); border-radius: 999px; padding: 1px 6px; font-size: 9px; margin-left: 6px; white-space: nowrap; }
+.pack-row .pack-state { margin-left: auto; white-space: nowrap; font-size: 10px; color: var(--dim); align-self: center; }
+.pack-row.installed { border-color: rgba(214, 255, 121, .24); }
+.pack-row.installed .pack-state { color: var(--lime-dim); }
+.pack-row.unavailable { opacity: .6; }
+.pack-manager-list { display: grid; gap: 7px; }
+.runtime-pack-box { padding: 9px 11px; border: 1px solid rgba(214, 255, 121, .18); border-radius: 8px; background: rgba(214, 255, 121, .035); font-size: 11px; }
+.runtime-pack-box > b { color: var(--lime-dim); font-weight: 500; }
+
 /* ---------- 0.3.68：内置使用手册（速查 + 教程专项跳转） ---------- */
 .help-modal {
   width: min(900px, 100%);

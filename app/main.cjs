@@ -32,6 +32,7 @@ const LLM_MODEL = process.env.LUMEN_LLM_MODEL || "F:\\novel\\DeepSeek-V4-Pro-Qwe
 let llmProcess = null;
 let runtimeProcess = null;
 let runtimeCancelled = false;
+let stylePackProcess = null;
 let llmStartPromise = null;
 let llmAbortController = null;
 
@@ -3199,6 +3200,8 @@ ipcMain.handle("flow:choose-dir", async () => {
 });
 
 ipcMain.handle("flow:runtime:install", (event, payload) => installRuntime(payload, event.sender));
+ipcMain.handle("flow:stylepacks:list", () => stylePackStatus());
+ipcMain.handle("flow:stylepacks:install", (event, payload) => installStylePacks(payload, event.sender));
 ipcMain.handle("flow:dialog:pick-archive", async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   const result = await dialog.showOpenDialog(win, {
@@ -3544,6 +3547,89 @@ async function installUpscaleModels() {
     if (!done) failed.push(item.name);
   }
   return { installed, failed, dir };
+}
+
+// ---------- 0.3.70 可选画风扩展：分档下载、续传、精确校验、之后可补装 ----------
+function stylePackManifest() {
+  const override = String(process.env.LUMEN_STYLE_MANIFEST || "").trim();
+  return JSON.parse(fs.readFileSync(override || path.join(__dirname, "style-packs.json"), "utf8"));
+}
+function stylePackModelsRoot(config = readConfig()) {
+  const override = String(process.env.LUMEN_STYLE_MODEL_ROOT || "").trim();
+  if (override) return override;
+  const comfy = resolveComfyDir(config);
+  const direct = path.join(comfy, "models");
+  const nested = path.join(comfy, "ComfyUI", "models");
+  if (fs.existsSync(direct)) return direct;
+  if (fs.existsSync(nested)) return nested;
+  return /ComfyUI_windows_portable$/i.test(comfy) ? nested : direct;
+}
+function stylePackStatus() {
+  const manifest = stylePackManifest();
+  const root = stylePackModelsRoot();
+  const seen = new Map();
+  const check = (file) => {
+    const key = `${file.type}/${file.name}`;
+    if (seen.has(key)) return seen.get(key);
+    const dest = path.join(root, file.type, file.name);
+    let installed = false;
+    try { installed = fs.statSync(dest).isFile() && fs.statSync(dest).size === Number(file.size); } catch {}
+    // README / license are not model files and are reported separately.
+    seen.set(key, installed);
+    return installed;
+  };
+  const packs = manifest.packs.map((pack) => {
+    const total = pack.files.length;
+    const installedFiles = pack.files.filter(check).length;
+    return { id: pack.id, name: pack.name, badge: pack.badge || "", sizeHint: pack.sizeHint || "", description: pack.description || "", totalFiles: total, installedFiles, installed: installedFiles === total };
+  });
+  return { root, release: manifest.release || "", packs };
+}
+async function installStylePacks(payload = {}, sender = null) {
+  if (stylePackProcess) throw new Error("已有画风扩展正在下载，请等待当前任务结束。");
+  const manifest = stylePackManifest();
+  const ids = [...new Set((Array.isArray(payload.packs) ? payload.packs : []).map(String).filter((id) => manifest.packs.some((pack) => pack.id === id)))];
+  if (!ids.length) throw new Error("请先勾选要安装的画风扩展包。");
+  const selected = manifest.packs.filter((pack) => ids.includes(pack.id));
+  const root = stylePackModelsRoot();
+  await fsp.mkdir(root, { recursive: true });
+  const temp = path.join(writableTempDir(), `style-packs-${Date.now()}.json`);
+  await fsp.writeFile(temp, JSON.stringify({ ...manifest, packs: selected }, null, 2), "utf8");
+  const script = app.isPackaged ? path.join(process.resourcesPath, "style-packs.ps1") : path.join(__dirname, "style-packs.ps1");
+  if (!fs.existsSync(script)) throw new Error("画风扩展安装脚本缺失，请重新安装应用。");
+  return await new Promise((resolve, reject) => {
+    const tail = [];
+    const child = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-ManifestPath", temp, "-ModelRoot", root, "-Packs", ids.join(",")], { windowsHide: true });
+    stylePackProcess = child;
+    const onData = (buffer) => {
+      for (const raw of String(buffer).split(/\r?\n/)) {
+        const line = raw.trim();
+        if (!line) continue;
+        tail.push(line);
+        if (tail.length > 24) tail.shift();
+        try { sender?.send("flow:stylepacks:log", { line: line.slice(0, 500) }); } catch {}
+      }
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    child.on("error", (error) => { stylePackProcess = null; reject(new Error(`无法启动画风扩展安装：${error?.message || error}`)); });
+    child.on("close", async (code) => {
+      stylePackProcess = null;
+      try { await fsp.unlink(temp); } catch {}
+      if (code !== 0) {
+        reject(new Error(`画风扩展下载或校验未完成（退出码 ${code}）。已下载部分会保留用于续传。\n${tail.slice(-8).join("\n")}`));
+        return;
+      }
+      comfyCapsCache = { at: 0, value: null };
+      const status = stylePackStatus();
+      const remaining = status.packs.filter((pack) => ids.includes(pack.id) && !pack.installed);
+      if (remaining.length) {
+        reject(new Error(`下载结束但以下扩展仍未通过完整检查：${remaining.map((pack) => `${pack.name} (${pack.installedFiles}/${pack.totalFiles})`).join("、")}。请重试续传或检查目录权限。`));
+        return;
+      }
+      resolve({ ok: true, installed: ids, ...status });
+    });
+  });
 }
 
 // ---------- 局部修正（框选：修复 / 擦除） ----------
