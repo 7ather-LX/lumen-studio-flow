@@ -380,6 +380,15 @@
         <button class="aspect" data-aspect="3:2"><span class="aspect-shape photo"></span><strong>3:2</strong><small>照片</small></button>
         <button class="aspect" data-aspect="21:9"><span class="aspect-shape cinema"></span><strong>21:9</strong><small>宽银幕</small></button>
                 </div>
+                <label class="control pixel-profile-control">
+                  <span>像素档（同一画幅可选高低像素）</span>
+                  <select id="pixelProfile" class="setting-select">
+                    <option value="auto" selected>自动（按显卡 / 显存选择）</option>
+                    <option value="high">高像素 · 保留原尺寸（与 Hires 搭配）</option>
+                    <option value="low">低像素 · 省显存（免 Hires 额外 10 步）</option>
+                  </select>
+                </label>
+                <p class="hint pixel-profile-hint" id="pixelHint">自动像素正在等待设备检测…</p>
                 <label class="control">
                   <span>性能档</span>
                   <select id="performanceProfile" class="setting-select">
@@ -1103,7 +1112,7 @@
           <p class="modal-note">还没有检测到可用的 ComfyUI / Python。Lumen Flow 只会安装一个应用包，运行环境在首次启动时用一次点击下载。</p>
           <label class="field"><span>安装目录</span>
             <div class="dir-row">
-              <input id="runtimeRoot" type="text" value="F:\LumenFlow" style="flex:1" />
+              <input id="runtimeRoot" type="text" value="" placeholder="留空自动选择：有 F 盘用 F:\LumenFlow，否则应用数据目录\runtime" style="flex:1" />
               <button class="mini-button" id="pickRuntimeRoot">浏览…</button>
             </div>
           </label>

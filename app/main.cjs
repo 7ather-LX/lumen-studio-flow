@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { createWorkNotesStore } = require("./work-notes-store.cjs");
 
@@ -64,6 +65,7 @@ const DEFAULT_CONFIG = {
   pythonExe: "",
   modelMode: "anima",
   performanceProfile: "auto",
+  pixelProfile: "auto",
   lowVram: false,
   reserveVram: 1,
   checkpoint: "",
@@ -300,6 +302,18 @@ function send(channel, payload) {
 // 默认运行时位置：%APPDATA%\Lumen Studio Flow\runtime（可由用户改）
 function defaultRuntimeDir() {
   return path.join(dataRoot(), "runtime");
+}
+
+// Other computers may not have an F: drive. Prefer the historical F:\LumenFlow only when it
+// exists and is writable; otherwise keep the runtime inside the user's application data.
+function recommendedRuntimeRoot() {
+  if (process.platform === "win32") {
+    try {
+      fs.accessSync("F:\\", fs.constants.W_OK);
+      return "F:\\LumenFlow";
+    } catch {}
+  }
+  return defaultRuntimeDir();
 }
 
 function comfyDirHasComfyUi(dir) {
@@ -1674,7 +1688,7 @@ function runtimeCheck() {
 async function installRuntime(payload, sender) {
   const paths = runtimePaths();
   if (!fs.existsSync(paths.script)) throw new Error("安装脚本缺失，请重新安装应用");
-  const root = String(payload?.root || (fs.existsSync("F:\\") ? "F:\\LumenFlow" : path.join(dataRoot(), "runtime"))).trim();
+  const root = String(payload?.root || recommendedRuntimeRoot()).trim();
   if (!root) throw new Error("请填写安装目录");
 
   // 目录可写性检查：提前给出明确错误，而不是让 powershell 静默失败
@@ -1765,22 +1779,40 @@ async function setupLocalLlm(onLog = sendLlmLog) {
   const dir = path.join(dataRoot(), "llm");
   fs.mkdirSync(dir, { recursive: true });
 
-  const downloadFile = async (urls, dest) => {
-    if (fs.existsSync(dest) && fs.statSync(dest).size > 1024 * 1024) return true;
-    for (const url of urls) {
+  const fileSha256 = (file) => new Promise((resolve, reject) => {
+    const digest = crypto.createHash("sha256");
+    const input = fs.createReadStream(file);
+    input.on("data", (chunk) => digest.update(chunk));
+    input.on("end", () => resolve(digest.digest("hex")));
+    input.on("error", reject);
+  });
+  const downloadFile = async (urls, dest, expected = {}) => {
+    const existingSize = fs.existsSync(dest) ? fs.statSync(dest).size : 0;
+    if (existingSize > 1024 * 1024 && (!expected.size || existingSize === expected.size)) {
+      if (!expected.sha256 || await fileSha256(dest) === expected.sha256) return true;
+      try { fs.unlinkSync(dest); } catch {}
+    }
+    for (const url of withGithubMirrors(urls)) {
       onLog(`下载 ${url.split("/").pop()} …`);
       try {
-        await run("curl.exe", ["-L", "-sS", "--fail", "--retry", "3", "--retry-delay", "3", "-o", dest, url], {
+        await run("curl.exe", ["-L", "-sS", "--fail", "--retry", "3", "--retry-delay", "3", "--connect-timeout", "20", "--speed-time", "90", "--speed-limit", "1024", "-o", dest, url], {
           windowsHide: true, timeout: 40 * 60 * 1000, maxBuffer: 1024 * 1024,
         });
       } catch {
         try {
           await run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
             `$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -Uri '${url}' -OutFile '${dest.replace(/'/g, "''")}' -UseBasicParsing`],
-            { windowsHide: true, timeout: 40 * 60 * 1000 });
+          { windowsHide: true, timeout: 40 * 60 * 1000 });
         } catch {}
       }
-      if (fs.existsSync(dest) && fs.statSync(dest).size > 1024 * 1024) return true;
+      if (fs.existsSync(dest)) {
+        const size = fs.statSync(dest).size;
+        const sizeOk = size > 1024 * 1024 && (!expected.size || size === expected.size);
+        const hashOk = !expected.sha256 || await fileSha256(dest) === expected.sha256;
+        if (sizeOk && hashOk) return true;
+        onLog("下载文件大小或校验值不符，删除损坏文件后换下一个线路…");
+        try { fs.unlinkSync(dest); } catch {}
+      }
     }
     return false;
   };
@@ -1794,7 +1826,10 @@ async function setupLocalLlm(onLog = sendLlmLog) {
     const ok = await downloadFile([
       "https://hf-mirror.com/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
       "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-    ], dest);
+    ], dest, {
+      size: 1117320736,
+      sha256: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+    });
     if (!ok) throw new Error("本地 AI 模型下载失败，请检查网络后重试");
     model = dest;
   }
@@ -1819,8 +1854,10 @@ async function setupLocalLlm(onLog = sendLlmLog) {
     const zip = path.join(dir, "llama-cpu.zip");
     const ok = await downloadFile([
       "https://github.com/ggml-org/llama.cpp/releases/download/b12600/llama-b12600-bin-win-cpu-x64.zip",
-      "https://ghproxy.net/https://github.com/ggml-org/llama.cpp/releases/download/b12600/llama-b12600-bin-win-cpu-x64.zip",
-    ], zip);
+    ], zip, {
+      size: 25012254,
+      sha256: "a31a14f1630408422228d02ff2a3fc41c06a6b3b3849d8d2782c37f0f6e30951",
+    });
     if (!ok) throw new Error("本地 AI 运行时下载失败，请检查网络后重试");
     onLog("解压本地 AI 运行时 …");
     await run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
@@ -2335,6 +2372,8 @@ async function runComfy(payload) {
         lora: payload.lora || config.lora || "",
         style: String(payload.style || ""),
         performanceProfile: payload.performanceProfile || "manual",
+        pixelProfile: payload.pixelProfile || "manual",
+        pixelTier: payload.pixelTier || "",
         createdAt: new Date().toISOString(),
       };
       await fsp.writeFile(filePath.replace(/\.png$/i, ".json"), JSON.stringify(metadata, null, 2), "utf8");
@@ -2746,6 +2785,8 @@ async function runApi(payload) {
         model: payload.unet || config.unet,
         lora: payload.lora || config.lora || "",
         performanceProfile: payload.performanceProfile || "manual",
+        pixelProfile: payload.pixelProfile || "manual",
+        pixelTier: payload.pixelTier || "",
         createdAt: new Date().toISOString(),
       };
       await fsp.writeFile(filePath.replace(/\.png$/i, ".json"), JSON.stringify(metadata, null, 2), "utf8");
@@ -3350,6 +3391,31 @@ async function setHiddenWorks(payload) {
 }
 
 // ---------- 放大模型安装（其他设备首次使用时补齐） ----------
+// GitHub 加速镜像只作传输，不改变内容；每个文件完成后再校验官方大小与 SHA-256。
+// 可通过 LUMEN_GH_PROXY 自定义（分号/逗号分隔的 URL 前缀），内置线路自动回退官方直连。
+const GITHUB_MIRROR_PREFIXES = [
+  "https://ghproxy.net/",
+  "https://gh-proxy.org/",
+  "https://gh-proxy.com/",
+  "https://gh.gh-proxy.cn/github/",
+];
+function githubDownloadUrls(url) {
+  if (!/^https:\/\/(github\.com|raw\.githubusercontent\.com)\//i.test(url)) return [url];
+  const custom = String(process.env.LUMEN_GH_PROXY || "").split(/[;,\r\n]+/).map((item) => item.trim()).filter(Boolean);
+  const prefixes = [...custom, ...GITHUB_MIRROR_PREFIXES];
+  const candidates = [];
+  for (const rawPrefix of prefixes) {
+    const prefix = rawPrefix.endsWith("/") ? rawPrefix : `${rawPrefix}/`;
+    const candidate = `${prefix}${url}`;
+    if (!candidates.includes(candidate)) candidates.push(candidate);
+  }
+  if (!candidates.includes(url)) candidates.push(url);
+  return candidates;
+}
+function withGithubMirrors(urls) {
+  return [...new Set((urls || []).flatMap((url) => githubDownloadUrls(String(url))))];
+}
+
 const UPSCALE_MODEL_SOURCES = [
   {
     name: "RealESRGAN_x4plus_anime_6B.pth",
@@ -3357,6 +3423,8 @@ const UPSCALE_MODEL_SOURCES = [
       "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth",
     ],
     minBytes: 10 * 1024 * 1024,
+    size: 17938799,
+    sha256: "f872d837d3c90ed2e05227bed711af5671a6fd1c9f7d7e91c911a61f155e99da",
   },
   {
     name: "RealESRGAN_x4plus.pth",
@@ -3364,6 +3432,8 @@ const UPSCALE_MODEL_SOURCES = [
       "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
     ],
     minBytes: 40 * 1024 * 1024,
+    size: 67040989,
+    sha256: "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
   },
   {
     name: "RealESRGAN_x2plus.pth",
@@ -3371,21 +3441,29 @@ const UPSCALE_MODEL_SOURCES = [
       "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth",
     ],
     minBytes: 40 * 1024 * 1024,
+    size: 67061725,
+    sha256: "49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb",
   },
 ];
 
-async function downloadTo(url, dest, minBytes = 1024 * 1024, tries = 3) {
+async function downloadTo(url, dest, minBytes = 1024 * 1024, tries = 3, expected = {}) {
   let lastError = null;
   for (let attempt = 1; attempt <= tries; attempt += 1) {
     try {
-      const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(20 * 60 * 1000) });
+      // 每次请求有硬超时，避免某个境外线路 SYN 挂住几十分钟；镜像不可用会快速换下一个。
+      const response = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(8 * 60 * 1000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const buffer = Buffer.from(await response.arrayBuffer());
       if (buffer.length < minBytes) throw new Error(`文件过小（${buffer.length} 字节）`);
-      await fsp.writeFile(dest, buffer);
+      if (expected.size && buffer.length !== expected.size) throw new Error(`大小不符（${buffer.length} / ${expected.size}）`);
+      if (expected.sha256 && crypto.createHash("sha256").update(buffer).digest("hex") !== expected.sha256) throw new Error("SHA-256 校验失败");
+      const tmp = `${dest}.download`;
+      await fsp.writeFile(tmp, buffer);
+      await fsp.rename(tmp, dest);
       return buffer.length;
     } catch (error) {
       lastError = error;
+      try { await fsp.unlink(`${dest}.download`); } catch {}
       if (attempt < tries) await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
     }
   }
@@ -3402,17 +3480,29 @@ async function installUpscaleModels() {
   for (let index = 0; index < UPSCALE_MODEL_SOURCES.length; index += 1) {
     const item = UPSCALE_MODEL_SOURCES[index];
     if (existing.includes(item.name)) {
-      installed.push(item.name);
-      continue;
+      let valid = false;
+      try {
+        const file = path.join(dir, item.name);
+        const stat = await fsp.stat(file);
+        if (!item.size || stat.size === item.size) {
+          const digest = crypto.createHash("sha256").update(await fsp.readFile(file)).digest("hex");
+          valid = !item.sha256 || digest === item.sha256;
+        }
+      } catch {}
+      if (valid) {
+        installed.push(item.name);
+        continue;
+      }
+      try { await fsp.unlink(path.join(dir, item.name)); } catch {}
     }
     send("flow:progress", {
       stage: `下载放大模型 ${index + 1}/${UPSCALE_MODEL_SOURCES.length}：${item.name}`,
       progress: (index + 1) / (UPSCALE_MODEL_SOURCES.length + 1),
     });
     let done = false;
-    for (const url of item.urls) {
+    for (const url of withGithubMirrors(item.urls)) {
       try {
-        await downloadTo(url, path.join(dir, item.name), item.minBytes || 1024 * 1024);
+        await downloadTo(url, path.join(dir, item.name), item.minBytes || 1024 * 1024, 3, item);
         installed.push(item.name);
         done = true;
         break;

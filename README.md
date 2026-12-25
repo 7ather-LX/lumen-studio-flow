@@ -2,6 +2,13 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.3.67 主要更新
+
+- **同一画幅可选高/低像素，默认按电脑性能自动选择**：画面面板在画幅下方新增“像素档”。八种画幅各有高低两档且都保持画幅、尺寸为64倍数；低像素面积约为高档的41%–56%（例如3:4：高1152×1536、低768×1024）。实测在线12GB RTX4070 SUPER默认自动判为高像素；8GB及以下笔记本/NVIDIA、CPU或引擎离线自动走低像素。可随时手动高/低覆盖，选择会写入配置。
+- **低像素档是真正的降载路径**：自动关闭 `Hires` 放大并省略其额外10步，不再仅缩小底图却继续跑高分辨率重采样。隔离实测（同一模型/8基础步/3:4，各生成一张相近的单人眼镜肖像）：低档输出768×1024、总步数8、Hires关闭、`pixelTier=low`；当前机器默认自动高档输出1328×1768、总步数18（8+10）、`pixelTier=high`，证明高像素路径保持而低档确实省去那10步。作品详情显示高/低像素与“低像素档免 Hires 10 步”，新元数据保存 `pixelProfile/pixelTier`。
+- **其他电脑下载/部署加固**：部署目录不再默认硬写 `F:\LumenFlow`——留空时有可写F盘才用，否则回落 `%APPDATA%\Lumen Studio Flow\runtime`。ComfyUI GitHub 下载从单一直连升级为多条 GitHub 加速线路自动回退官方直连，支持断点续传、90秒无速度自动换线；运行时/模型/放大模型/本地AI全部固定官方大小与SHA-256，代理返回错误页、短文件或同长度坏数据会拒绝而不是误判完成。下载失败提示会保留“重试续传/导入压缩包”指引，不再与显卡性能或高像素不足混为一谈。可用 `LUMEN_GH_PROXY` 添加私有前缀。
+- 新增 `scripts/qa-resolution-deploy.cjs` **6/6**：覆盖八画幅像素表/面积与比例、CPU/离线/4–8GB/12GB+自动档、低档Hires/10步/元数据/持久化接线、Node与PowerShell多线路与固定校验值、PowerShell5.1解析。独立本地HTTP回归6项全过：已有完整文件复用、HTTP500换线、同长度错SHA拒绝、半文件Range续传、全坏源抛错、自定义代理顺序。详见[下载与首次部署指南](docs/DOWNLOAD_AND_DEPLOY.md)。
+
 ## 0.3.66 主要更新
 
 - **真实模拟系列高清化不再把水渍、湿润皮肤和织物反光勾成硬线**。旧流程默认优先动漫专用超分，随后在 RGB 上对称回叠原图高频并做全图线稿 USM，容易把水珠变成黑边空心线或过亮小刺；新版针对 `real-simulation`、`semi-real-simulation`、`ultrareal`、`fine-texture` 自动匹配通用超分模型（2x → `RealESRGAN_x2plus`，3x/4x → `RealESRGAN_x4plus`）与新的自然照片级保纹理。
@@ -108,6 +115,8 @@ powershell -ExecutionPolicy Bypass -File bootstrap_models.ps1 -LlmModel coder-3b
 
 > 只下载**最新一个 Release**。旧版本不需要保留，覆盖安装即可升级。
 
+> 另一台电脑打不开 GitHub 时，可换网络或给 Release 文件使用可用的 GitHub 加速前缀；项目同时发布 `SHA256SUMS_<版本>.txt` 供下载后校验。首次运行环境部署的多线路、断点续传、完整性校验与手动导入见[下载与首次部署指南](docs/DOWNLOAD_AND_DEPLOY.md)。
+
 ---
 
 ## 二、系统要求
@@ -116,7 +125,7 @@ powershell -ExecutionPolicy Bypass -File bootstrap_models.ps1 -LlmModel coder-3b
 |---|---|---|
 | 系统 | Windows 10 64 位 | Windows 11 64 位 |
 | 显卡 | 无独显也能跑（CPU，很慢） | NVIDIA RTX 3060 12GB 及以上 |
-| 显存 | — | 8GB+（6GB 可用低显存档） |
+| 显存 | 无独显可 CPU 模式（慢） | 12GB+ 自动高像素；8GB 及以下自动低像素 |
 | 内存 | 16 GB | 32 GB |
 | 磁盘 | 20 GB 可用空间 | 40 GB（含模型与作品） |
 | 网络 | 首次启动需要联网下载运行时 | — |
@@ -149,16 +158,16 @@ powershell -ExecutionPolicy Bypass -File bootstrap_models.ps1 -LlmModel coder-3b
 
 ### 3. 首次启动
 
-双击桌面图标。首次启动会**自动部署运行时**（只有第一次需要）：
+双击桌面图标。首次启动若提示缺少运行环境，在部署窗口点“开始部署”（只有第一次需要）：
 
 ```
-下载 ComfyUI 便携版（约 300 MB）
-下载 Anima 模型 / 文本编码器 / VAE（约 4 GB，走 hf-mirror 镜像）
+下载 ComfyUI 便携版（约 2.0 GB；GitHub 多线路自动回退、断点续传、固定 SHA-256）
+下载 Anima 模型 / 文本编码器 / VAE（约 5.6 GB，优先 hf-mirror，固定大小与 SHA-256）
 安装 Python 依赖（CPU 机器会额外安装 CPU 版 PyTorch）
 ```
 
 进度会显示在界面左下角。**中途不要关闭软件**，网络慢时可能需要 10–30 分钟。
-部署失败可以重开软件重试，已下载的部分不会重复下载。
+部署失败可以重试，已下载的部分会保留并续传；也可导入浏览器预先下载的官方 ComfyUI 压缩包。下载/校验失败不是显卡性能不足，详见[下载与首次部署指南](docs/DOWNLOAD_AND_DEPLOY.md)。
 
 ### 4. 确认可用
 
@@ -217,7 +226,7 @@ powershell -ExecutionPolicy Bypass -File bootstrap_models.ps1 -LlmModel coder-3b
 ## 七、常见问题
 
 **Q：模型/运行时下载失败**
-首次部署走 `hf-mirror.com`（国内镜像）。失败就重开软件重试；也可以手动运行安装目录下 `resources\bootstrap_runtime.ps1`。
+GitHub 资源会自动尝试多条加速线路并回退直连，模型优先 `hf-mirror.com`；大文件支持断点续传并校验固定 SHA-256。失败时保留已下载部分，可直接重试，或在部署窗口导入预先下载的 `ComfyUI_windows_portable_nvidia.7z`。目录留空会自动选择可写位置，不再要求 F 盘；详见[下载与首次部署指南](docs/DOWNLOAD_AND_DEPLOY.md)。
 
 **Q：ComfyUI 一直离线**
 1. 看 `%APPDATA%\Lumen Studio Flow\comfyui.log` 末尾报错

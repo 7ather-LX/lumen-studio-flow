@@ -37,6 +37,8 @@ electronDist: F:\\DSH WORKSPACE\\node_modules\\electron\\dist
 extraResources:
   - from: bootstrap_runtime.ps1
     to: bootstrap_runtime.ps1
+  - from: runtime-download.ps1
+    to: runtime-download.ps1
   - from: runtime-plugins
     to: runtime-plugins
   - from: icon.ico

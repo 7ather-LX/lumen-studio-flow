@@ -42,6 +42,7 @@
     editingPromptId: null,
     favorites: new Set(JSON.parse(localStorage.getItem("lumen-favorites") || "[]")),
     hiddenMode: "visible",
+    pixelProfile: "auto",
     galleryNotesOnly: false,
     workNotes: {},
     workNotesLoaded: false,
@@ -59,15 +60,17 @@
     progressUnsubscribe: null,
   };
 
+  // width×height 是高像素档（保持 0.3.60 起的原有尺寸）；lowWidth×lowHeight 是同一画幅的低像素档。
+  // 低像素档全部为 64 的倍数、与高像素档同画幅，面积约为其 41%–56%，并自动省略 Hires 的额外 10 步。
   const ASPECTS = {
-    "1:1": { width: 1280, height: 1280, label: "1280 × 1280" },
-    "3:4": { width: 1152, height: 1536, label: "1152 × 1536" },
-    "2:3": { width: 1024, height: 1536, label: "1024 × 1536" },
-    "9:16": { width: 896, height: 1600, label: "896 × 1600" },
-    "4:3": { width: 1536, height: 1152, label: "1536 × 1152" },
-    "3:2": { width: 1536, height: 1024, label: "1536 × 1024" },
-    "16:9": { width: 1600, height: 896, label: "1600 × 896" },
-    "21:9": { width: 1792, height: 768, label: "1792 × 768" },
+    "1:1": { width: 1280, height: 1280, lowWidth: 896, lowHeight: 896, label: "1280 × 1280" },
+    "3:4": { width: 1152, height: 1536, lowWidth: 768, lowHeight: 1024, label: "1152 × 1536" },
+    "2:3": { width: 1024, height: 1536, lowWidth: 768, lowHeight: 1152, label: "1024 × 1536" },
+    "9:16": { width: 896, height: 1600, lowWidth: 576, lowHeight: 1024, label: "896 × 1600" },
+    "4:3": { width: 1536, height: 1152, lowWidth: 1024, lowHeight: 768, label: "1536 × 1152" },
+    "3:2": { width: 1536, height: 1024, lowWidth: 1152, lowHeight: 768, label: "1536 × 1024" },
+    "16:9": { width: 1600, height: 896, lowWidth: 1024, lowHeight: 576, label: "1600 × 896" },
+    "21:9": { width: 1792, height: 768, lowWidth: 1344, lowHeight: 576, label: "1792 × 768" },
   };
 
   const STYLE_MODELS = {
@@ -934,6 +937,7 @@
     if (state.config?.engine === "api") {
       applyEngineUI();
       $("#gpuLabel").textContent = "API";
+      updateFrameHint();
       return;
     }
     setStatus(false, "检测中", "正在连接 ComfyUI");
@@ -959,6 +963,7 @@
     } catch (error) {
       setStatus(false, "离线", error?.message || String(error));
     }
+    updateFrameHint();
   }
 
   function setBusy(busy) {
@@ -1122,19 +1127,71 @@
     $("#fontScaleValue").textContent = `${Math.round(scale * 100)}%`;
   }
 
+  // 自动像素档只看硬件能力（显存总量），不根据当前偶然的剩余显存来回跳档。
+  // 11.5GiB 阈值：12GB 卡（含本机 RTX 4070 SUPER）走原有高像素；8GB/6GB 笔记本与 CPU 走低像素。
+  function recommendPixelTier(health) {
+    const device = health?.devices?.[0] || {};
+    const name = String(device.name || "");
+    const total = Number(device.vram_total) || 0;
+    if (!health?.ok || !name || /(^|:)cpu($|:)/i.test(name) || total <= 0) {
+      return { tier: "low", reason: health?.ok ? "未检测到可用 CUDA 显卡" : "引擎离线，先按低像素保守启动" };
+    }
+    const gb = total / 1024 ** 3;
+    if (gb >= 11.5) return { tier: "high", reason: `检测到 ${gb.toFixed(gb >= 9.95 ? 0 : 1)} GB 显存` };
+    return { tier: "low", reason: `显存 ${gb.toFixed(1)} GB 低于高像素自动门槛 12 GB` };
+  }
+
+  function resolvePixelPlan() {
+    const raw = String($("#pixelProfile")?.value || state.pixelProfile || "auto");
+    const policy = ["auto", "high", "low"].includes(raw) ? raw : "auto";
+    const detected = recommendPixelTier(state.health);
+    const tier = policy === "auto" ? detected.tier : policy;
+    const aspect = ASPECTS[state.aspect] || ASPECTS["3:4"];
+    const low = tier === "low";
+    return {
+      policy,
+      tier,
+      width: low ? aspect.lowWidth : aspect.width,
+      height: low ? aspect.lowHeight : aspect.height,
+      reason: policy === "auto" ? detected.reason : "",
+    };
+  }
+
+  function updateFrameHint() {
+    const hint = $("#sizeHint");
+    const detail = $("#pixelHint");
+    const hires = $("#hires");
+    if (state.initImage && state.referenceAutoSize && state.referenceSize) {
+      if (hint) hint.textContent = "跟随参考图";
+      if (detail) detail.textContent = "当前尺寸跟随参考图；低像素档仍会省略 Hires 的额外 10 步。";
+      if (hires) hires.disabled = resolvePixelPlan().tier === "low";
+      return;
+    }
+    const plan = resolvePixelPlan();
+    if (hint) hint.textContent = `${plan.width} × ${plan.height}`;
+    if (hires) hires.disabled = plan.tier === "low";
+    if (!detail) return;
+    const who = plan.policy === "auto" ? `自动 · ${plan.reason}` : (plan.tier === "low" ? "手动低像素" : "手动高像素");
+    const pixels = (plan.width * plan.height / 1e6).toFixed(2);
+    detail.textContent = `${who} → ${plan.tier === "low" ? "低像素" : "高像素"} ${plan.width} × ${plan.height}（${pixels} MP）${plan.tier === "low" ? " · 省略 Hires 额外 10 步" : ""}`;
+  }
+
   function applyAspect(aspect) {
-    state.aspect = aspect;
-    document.querySelectorAll(".aspect").forEach((node) => node.classList.toggle("active", node.dataset.aspect === aspect));
-    $("#sizeHint").textContent = ASPECTS[aspect].label;
+    state.aspect = ASPECTS[aspect] ? aspect : "3:4";
+    document.querySelectorAll(".aspect").forEach((node) => node.classList.toggle("active", node.dataset.aspect === state.aspect));
+    updateFrameHint();
   }
 
   function resolvePerformanceProfile() {
     const requested = $("#performanceProfile")?.value || "auto";
     const device = state.health?.devices?.[0] || {};
+    const name = String(device.name || "");
+    const total = Number(device.vram_total) || 0;
     const free = Number(device.vram_free) || 0;
     let mode = requested;
     if (mode === "auto") {
-      mode = free > 0 && free < 3.5 * 1024 ** 3 ? "low" : "quality";
+      // CPU/离线/4–6GB 级小显存先在低负载档，别在未知状态默认把 2.9B + Hires 压给弱机。
+      mode = (!name || /(^|:)cpu($|:)/i.test(name) || total <= 0 || total < 6 * 1024 ** 3 || (free > 0 && free < 3.5 * 1024 ** 3)) ? "low" : "quality";
     }
     if (mode === "fast") {
       return { mode, unet: "anima-base-v1.0.safetensors", steps: null, cfg: null, hires: false, hiresScale: 1, batch: 1, label: "快速档" };
@@ -1342,10 +1399,10 @@
     $("#imageDetailSize").textContent = image.width && image.height
       ? (image.upscaled && image.sourceWidth
         ? `${image.sourceWidth} × ${image.sourceHeight} → ${image.width} × ${image.height}`
-        : `${image.width} × ${image.height}`)
+        : `${image.width} × ${image.height}${image.pixelTier === "low" ? " · 低像素" : (image.pixelTier === "high" ? " · 高像素" : "")}`)
       : "—";
     $("#imageDetailSteps").textContent = image.steps
-      ? `${image.steps}${image.hires && image.totalSteps && image.totalSteps > image.steps ? " (+" + (image.totalSteps - image.steps) + " 高清修复)" : ""}`
+      ? `${image.steps}${image.hires && image.totalSteps && image.totalSteps > image.steps ? " (+" + (image.totalSteps - image.steps) + " 高清修复)" : ""}${image.pixelTier === "low" && !image.hires ? "（低像素档免 Hires 10 步）" : ""}`
       : "—";
     $("#imageDetailCfg").textContent = image.cfg ?? "—";
     $("#imageDetailSeed").textContent = image.seed ?? "—";
@@ -1863,7 +1920,7 @@ function setupUpscaleImport() {
     const prompt = state.animaMode
       ? composeAnimaPrompt(style)
       : composeFreePrompt(style);
-    const aspect = ASPECTS[state.aspect];
+    const pixelPlan = resolvePixelPlan();
     const seedValue = Number($("#seed").value);
     return {
       style: state.style,
@@ -1871,13 +1928,13 @@ function setupUpscaleImport() {
       prompt,
       forbiddenTags: Array.isArray(state.forbiddenTags) ? state.forbiddenTags : [],
       negative: [$("#negative").value.trim(), style?.negative || ""].filter(Boolean).join(", "),
-      width: aspect.width,
-      height: aspect.height,
+      width: pixelPlan.width,
+      height: pixelPlan.height,
       steps: Number($("#steps").value),
       cfg: Number($("#cfg").value),
       batch: Number($("#batch").value),
       seed: Number.isFinite(seedValue) && seedValue >= 0 ? Math.floor(seedValue) : -1,
-      hires: Boolean($("#hires")?.checked),
+      hires: pixelPlan.tier !== "low" && Boolean($("#hires")?.checked),
       hiresScale: 1.25,
       hiresSteps: 10,
       lora: STYLE_MODELS[state.style]?.lora || state.styleLoras?.[state.style] || STYLES[state.style]?.lora || "",
@@ -1950,7 +2007,7 @@ function setupUpscaleImport() {
       toast("先写提示词，或在 ANIMA 标准提示词里填写角色。");
       return;
     }
-    const aspect = ASPECTS[state.aspect];
+    const pixelPlan = resolvePixelPlan();
     const performance = applyPerformanceProfile();
     let steps = Number($("#steps").value);
     let cfg = Number($("#cfg").value);
@@ -1966,9 +2023,14 @@ function setupUpscaleImport() {
       hires = performance.hires;
       hiresScale = performance.hiresScale;
     }
+    // 低像素档是真正的轻量路径：不跑 Hires 的额外 10 步，也不再放大 latent。
+    if (pixelPlan.tier === "low") {
+      hires = false;
+      hiresScale = 1;
+    }
     // Match the source framing instead of center-cropping it into a fixed aspect.
-    let outputWidth = aspect.width;
-    let outputHeight = aspect.height;
+    let outputWidth = pixelPlan.width;
+    let outputHeight = pixelPlan.height;
     if (state.initImage && state.referenceAutoSize && state.referenceSize) {
       const source = state.referenceSize;
       const scale = Math.min(1, 1024 / source.width, 1024 / source.height);
@@ -1998,9 +2060,11 @@ function setupUpscaleImport() {
         modelMode: STYLE_MODELS[state.style]?.modelMode || state.config?.modelMode || "anima",
         checkpoint: STYLE_MODELS[state.style]?.checkpoint || state.config?.checkpoint || "",
         performanceProfile: performance?.mode || "quality",
+        pixelProfile: pixelPlan.policy,
+        pixelTier: pixelPlan.tier,
         hires,
         hiresScale,
-        hiresSteps: 10,
+        hiresSteps: pixelPlan.tier === "low" ? 0 : 10,
         faceDetail: false,
         initImage: state.initImage,
         characterImage: state.characterImage,
@@ -2151,6 +2215,7 @@ function setupUpscaleImport() {
       pythonExe: $("#settingPython").value.trim(),
       modelMode: $("#settingModelMode").value,
       performanceProfile: $("#performanceProfile").value,
+      pixelProfile: $("#pixelProfile").value,
       lowVram: $("#settingLowVram").checked,
       checkpoint: $("#settingCheckpoint").value,
       unet: $("#settingUnet").value.trim(),
@@ -2272,7 +2337,7 @@ function setupUpscaleImport() {
     probe.onload = () => {
       state.referenceSize = { width: probe.naturalWidth, height: probe.naturalHeight };
       $("#referenceMeta").textContent = `参考库 ${probe.naturalWidth} × ${probe.naturalHeight} · 画幅跟随参考图`;
-      $("#sizeHint").textContent = "跟随参考图";
+      updateFrameHint();
     };
     probe.src = data;
     $("#referenceModal").classList.add("hidden");
@@ -4997,8 +5062,8 @@ async function characterFactsByTag(tag) {
     const logNode = $("#runtimeSetupLog");
     const hintNode = $("#runtimeSetupHint");
     const rootInput = $("#runtimeRoot");
-    const root = String(rootInput?.value || "").trim() || "F:\\LumenFlow";
-    if (rootInput) rootInput.value = root;
+    const root = String(rootInput?.value || "").trim();
+    if (rootInput && root) rootInput.value = root;
 
     let unsubscribe = null;
     try {
@@ -5058,12 +5123,16 @@ async function characterFactsByTag(tag) {
       await checkHealth();
     } catch (error) {
       const raw = String(error?.message || error);
-      const message = raw
-        .replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, "")
-        .split("\n")[0]
-        .trim() || raw;
-      const cancelled = /已取消部署/.test(message);
-      const text = cancelled ? "已取消部署" : `部署失败：${message}`;
+      const cleaned = raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, "").trim();
+      const lines = cleaned.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      const useful = lines.find((line) => /下载失败|Download failed|磁盘空间|不可写|运行时|deploy|bootstrap/i.test(line)) || lines[lines.length - 1] || raw;
+      const cancelled = /已取消部署/.test(cleaned);
+      const networkFailure = /Download failed|下载失败|SHA-256|校验失败|curl exit|mirrors/i.test(cleaned);
+      const text = cancelled
+        ? "已取消部署（已下载的部分会保留，下次可继续）"
+        : networkFailure
+          ? `下载或校验未完成：${useful}。已下载的部分会保留，可直接重试；也可在 GitHub 下载压缩包后点“导入已下载的压缩包”。`
+          : `部署失败：${useful}`;
       toast(text);
       if (hintNode) hintNode.textContent = text;
       if (logNode) logNode.classList.remove("hidden");
@@ -5176,7 +5245,7 @@ async function characterFactsByTag(tag) {
           state.referenceSize = { width: probe.naturalWidth, height: probe.naturalHeight };
           state.referenceAutoSize = true;
           $("#referenceMeta").textContent = `参考图 ${probe.naturalWidth} × ${probe.naturalHeight} · 画幅跟随参考图`;
-          $("#sizeHint").textContent = "跟随参考图";
+          updateFrameHint();
         };
         probe.src = state.initImage;
         toast("参考图已加载，只在本机使用。");
@@ -5206,7 +5275,7 @@ async function characterFactsByTag(tag) {
       $("#referenceEmpty").classList.remove("hidden");
       $("#referenceClear").classList.add("hidden");
       $("#referenceMeta").textContent = "未选择参考图 · 当前按所选画幅生成";
-      $("#sizeHint").textContent = ASPECTS[state.aspect]?.label || "";
+      updateFrameHint();
     });
     const setCharacterFile = (file) => {
       if (!file || !file.type.startsWith("image/")) return;
@@ -5432,6 +5501,15 @@ async function characterFactsByTag(tag) {
       $("#negative").classList.toggle("hidden");
     });
     $("#performanceProfile").addEventListener("change", () => applyPerformanceProfile());
+    $("#pixelProfile")?.addEventListener("change", async () => {
+      state.pixelProfile = $("#pixelProfile").value;
+      updateFrameHint();
+      try {
+        state.config = await bridge.setConfig({ pixelProfile: state.pixelProfile });
+      } catch (error) {
+        toast(error?.message || String(error));
+      }
+    });
     syncNsfwPanel();
   $("#generateButton").addEventListener("click", () => {
     if (state.busy) {
@@ -6014,6 +6092,8 @@ async function characterFactsByTag(tag) {
       return;
     }
     state.config = await bridge.getConfig();
+    state.pixelProfile = ["auto", "high", "low"].includes(state.config.pixelProfile) ? state.config.pixelProfile : "auto";
+    if ($("#pixelProfile")) $("#pixelProfile").value = state.pixelProfile;
     applyUiScale(state.config.fontScale || 1);
     applyEngineUI();
     $("#steps").value = state.config.steps || 30;
