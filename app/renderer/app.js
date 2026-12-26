@@ -59,6 +59,10 @@
     repairRect: null,
     characterCatalog: null,
     currentImage: null,
+    detailImages: [],
+    storyViewer: null,
+    storyViewerCache: new Map(),
+    storyViewerToken: 0,
     busy: false,
     progressUnsubscribe: null,
   };
@@ -1188,6 +1192,9 @@
     const scale = Math.max(0.8, Math.min(1.4, Number(value) || 1));
     document.body.style.zoom = String(scale);
     document.documentElement.style.setProperty("--ui-zoom", String(scale));
+    const syncViewport = () => { document.documentElement.style.setProperty("--ui-vw", `${window.innerWidth / scale}px`); document.documentElement.style.setProperty("--ui-vh", `${window.innerHeight / scale}px`); };
+    syncViewport();
+    if (!applyUiScale.resizeBound) { applyUiScale.resizeBound = true; window.addEventListener("resize", () => { const current = Number(document.body.style.zoom) || 1; document.documentElement.style.setProperty("--ui-vw", `${window.innerWidth / current}px`); document.documentElement.style.setProperty("--ui-vh", `${window.innerHeight / current}px`); }); }
     $("#fontScaleValue").textContent = `${Math.round(scale * 100)}%`;
   }
 
@@ -1554,6 +1561,12 @@
 
   function openImageDetail(image) {
     state.detailImage = image;
+    state.detailImages = Array.isArray(state.images) ? state.images.slice() : [];
+    if (!state.detailImages.some((entry) => entry.path === image.path)) state.detailImages.push(image);
+    const detailIndex = state.detailImages.findIndex((entry) => entry.path === image.path), detailTotal = state.detailImages.length;
+    $("#imageDetailCounter").textContent = `第 ${detailIndex + 1} / ${detailTotal} 张`;
+    $("#imageDetailPrev").disabled = detailIndex <= 0; $("#imageDetailNext").disabled = detailIndex < 0 || detailIndex >= detailTotal - 1;
+    $("#imageDetailPrev").classList.toggle("hidden", detailTotal <= 1); $("#imageDetailNext").classList.toggle("hidden", detailTotal <= 1);
     $("#imageDetailPreview").src = image.url;
     $("#imageDetailName").textContent = image.name || "";
     $("#imageDetailTime").textContent = image.createdAt ? new Date(image.createdAt).toLocaleString() : (image.mtime ? new Date(image.mtime).toLocaleString() : "");
@@ -1585,6 +1598,11 @@
     $("#imageDetailFav").classList.toggle("active", fav);
     resetDetailZoom();
     $("#imageDetailModal").classList.remove("hidden");
+  }
+  function stepImageDetail(delta) {
+    const current = state.detailImage, list = state.detailImages || []; if (!current || list.length < 2) return;
+    const index = list.findIndex((entry) => entry.path === current.path), next = index + delta; if (next < 0 || next >= list.length) return;
+    openImageDetail(list[next]);
   }
 
   async function saveDetailNotes() {
@@ -1942,6 +1960,82 @@ function setupUpscaleImport() {
     }
   }
 
+  // Archive flip-through: one large frame, manual prev/next, optional keyboard/strip jump.
+  // Uses only actual local files; missing records are skipped instead of showing broken frames.
+  async function openStoryViewer(projectId, startPageId = "") {
+    let project;
+    try { project = await bridge.storyLoad(projectId); } catch (error) { toast(`无法打开故事逐张查看：${error?.message || error}`); return; }
+    const items = [];
+    for (let pi = 0; pi < project.pages.length; pi += 1) {
+      const page = project.pages[pi], raw = Array.isArray(page.candidates) ? page.candidates : [];
+      const ordered = [...raw.map((c, i) => ({ c, number: i + 1 })).filter((x) => x.c.id === page.adoptedCandidateId), ...raw.map((c, i) => ({ c, number: i + 1 })).filter((x) => x.c.id !== page.adoptedCandidateId)];
+      for (const { c, number } of ordered) {
+        let exists = false; try { exists = await bridge.storyImageExists(c.path); } catch {}
+        if (exists) items.push({ path: c.path, name: c.name, seed: c.seed, id: c.id, pageId: page.id, pageNumber: pi + 1, pageCount: project.pages.length, pageTitle: page.title || `第 ${pi + 1} 页`, approved: Boolean(page.approved), adopted: c.id === page.adoptedCandidateId, candidateNumber: number, candidateCount: raw.length });
+      }
+    }
+    state.storyViewerCache.clear(); state.storyViewerToken += 1;
+    const startIndex = Math.max(0, items.findIndex((it) => startPageId && it.pageId === startPageId));
+    state.storyViewer = { projectId, title: project.title || "未命名故事", items, index: startIndex };
+    $("#imageDetailModal").classList.add("hidden");
+    renderStoryViewer();
+    $("#storyViewer").classList.remove("hidden");
+    if (items.length) void loadStoryViewerFrame();
+  }
+  window.addEventListener("lumen-open-frame-viewer", (event) => { if (event.detail?.projectId) void openStoryViewer(event.detail.projectId, event.detail.pageId || ""); });
+  function closeStoryViewer() {
+    $("#storyViewer").classList.add("hidden");
+    state.storyViewer = null; state.storyViewerCache.clear(); state.storyViewerToken += 1;
+    const img = $("#storyViewerImage"); if (img) { img.onload = null; img.onerror = null; img.removeAttribute("src"); }
+  }
+  function renderStoryViewer() {
+    const viewer = state.storyViewer; if (!viewer) return;
+    const items = viewer.items, current = items[viewer.index] || null, total = items.length;
+    $("#storyViewerTitle").textContent = viewer.title;
+    $("#storyViewerCounter").textContent = total ? `第 ${viewer.index + 1} / ${total} 张` : "无可用画面";
+    $("#storyViewerPrev").disabled = !total || viewer.index <= 0;
+    $("#storyViewerNext").disabled = !total || viewer.index >= total - 1;
+    $("#storyViewerPrev").hidden = !total; $("#storyViewerNext").hidden = !total;
+    $("#storyViewerEdit").textContent = current ? `编辑第 ${current.pageNumber} 页 ↗` : "进入画册审稿补画 ↗";
+    $("#storyViewerPage").textContent = current ? `第 ${current.pageNumber} 页 · ${current.pageTitle}` : "暂无图片";
+    $("#storyViewerMeta").textContent = current ? ` · ${current.adopted ? "当前采用" : "候选 " + current.candidateNumber}/${current.candidateCount}${current.approved ? " · ★ 满意稿" : ""} · seed ${current.seed ?? "—"}` : "";
+    $("#storyViewerEmpty").classList.toggle("hidden", total > 0);
+    $("#storyViewerLoading").classList.toggle("hidden", !total);
+    const img = $("#storyViewerImage"); img.classList.toggle("hidden", !total); if (!total) { img.onload = null; img.removeAttribute("src"); }
+    const strip = $("#storyViewerStrip");
+    strip.innerHTML = items.map((it, i) => `<button type="button" class="story-viewer-jump${i === viewer.index ? " active" : ""}${it.adopted ? " adopted" : ""}" data-story-frame="${i}" title="第${it.pageNumber}页 · ${escapeHtml(it.pageTitle)} · ${it.adopted ? "当前采用" : "候选 " + it.candidateNumber}" aria-label="查看第 ${i + 1} 张"><b>${String(it.pageNumber).padStart(2, "0")}${it.adopted ? "" : "." + it.candidateNumber}</b><small>${i + 1}</small></button>`).join("");
+    strip.querySelectorAll("[data-story-frame]").forEach((button) => button.addEventListener("click", () => gotoStoryViewerFrame(Number(button.dataset.storyFrame))));
+    const active = strip.querySelector(".active"); active?.scrollIntoView({ block: "nearest", inline: "center" });
+  }
+  async function loadStoryViewerFrame() {
+    const viewer = state.storyViewer; if (!viewer) return;
+    const item = viewer.items[viewer.index], img = $("#storyViewerImage"), loading = $("#storyViewerLoading"); if (!item) return;
+    const token = ++state.storyViewerToken;
+    img.classList.add("waiting"); loading.classList.remove("hidden"); loading.textContent = "正在读取本机图片…";
+    let url = state.storyViewerCache.get(item.path);
+    if (!url) { try { url = await bridge.storyImage(item.path); } catch {} if (token !== state.storyViewerToken || state.storyViewer !== viewer) return; if (url) state.storyViewerCache.set(item.path, url); }
+    if (!url) {
+      viewer.items.splice(viewer.index, 1);
+      if (viewer.items.length) { viewer.index = Math.min(viewer.index, viewer.items.length - 1); renderStoryViewer(); return loadStoryViewerFrame(); }
+      renderStoryViewer(); return;
+    }
+    img.onload = () => { if (state.storyViewer === viewer && viewer.index === viewer.items.indexOf(item)) { img.classList.remove("waiting"); loading.classList.add("hidden"); } };
+    img.onerror = () => { if (state.storyViewer === viewer && viewer.index === viewer.items.indexOf(item)) { img.classList.remove("waiting"); loading.textContent = "这张本地图片无法解码，请切换到下一张"; } };
+    img.src = url;
+  }
+  function gotoStoryViewerFrame(index) {
+    const viewer = state.storyViewer; if (!viewer || !viewer.items.length) return;
+    const next = Math.max(0, Math.min(viewer.items.length - 1, Number(index) || 0)); if (next === viewer.index) return;
+    const img = $("#storyViewerImage"); img.classList.add("waiting"); viewer.index = next; renderStoryViewer(); void loadStoryViewerFrame();
+  }
+  function moveStoryViewer(delta) { const viewer = state.storyViewer; if (viewer) gotoStoryViewerFrame(viewer.index + delta); }
+  function enterStoryEditorFromViewer() {
+    const viewer = state.storyViewer; if (!viewer) return;
+    const projectId = viewer.projectId, pageId = viewer.items[viewer.index]?.pageId || null;
+    closeStoryViewer(); setView("story");
+    window.dispatchEvent(new CustomEvent("lumen-open-story", { detail: { projectId, stage: "album", pageId } }));
+  }
+
   async function loadGallery(options = {}) {
     if (!bridge) return;
     const append = options.append === true;
@@ -1989,7 +2083,7 @@ function setupUpscaleImport() {
               ${group.coverUrl ? `<img src="${escapeHtml(group.coverUrl)}" alt="${escapeHtml(group.title)}" loading="lazy" />` : `<span class="gallery-story-blank">STORY BOOK</span>`}
               <span class="gallery-story-badge">连环画 · 多页合一</span>
               <button type="button" class="gallery-story-delete" data-story-delete="${escapeHtml(group.projectId)}" title="删除这册故事的全部作品图片（项目保留，可重新生成）">删除作品</button>
-              <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿合并为这一项${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><em>点开进入故事画室 · 审稿 / 编辑 →</em></span>
+              <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿合并为这一项${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><em>点开大图逐张查看 · ← → 手动切换 →</em></span>
             </div>`).join("");
       const html = groupHtml + images
         .map((image) => {
@@ -2008,8 +2102,7 @@ function setupUpscaleImport() {
       grid.querySelectorAll(".gallery-story-item").forEach((node) => {
         const openStory = () => {
           const projectId = node.dataset.storyOpen;
-          setView("story");
-          window.dispatchEvent(new CustomEvent("lumen-open-story", { detail: { projectId, stage: "album" } }));
+          void openStoryViewer(projectId);
         };
         node.addEventListener("click", (event) => { if (!event.target.closest("[data-story-delete]")) openStory(); });
         node.addEventListener("keydown", (event) => { if (event.target === node && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openStory(); } });
@@ -6062,6 +6155,30 @@ async function characterFactsByTag(tag) {
     $("#imageDetailModal").addEventListener("click", (event) => {
       if (event.target.id === "imageDetailModal") $("#imageDetailModal").classList.add("hidden");
     });
+    $("#imageDetailPrev").addEventListener("click", (event) => { event.stopPropagation(); stepImageDetail(-1); });
+    $("#imageDetailNext").addEventListener("click", (event) => { event.stopPropagation(); stepImageDetail(1); });
+    $("#storyViewerPrev").addEventListener("click", () => moveStoryViewer(-1));
+    $("#storyViewerNext").addEventListener("click", () => moveStoryViewer(1));
+    $("#storyViewerEdit").addEventListener("click", enterStoryEditorFromViewer);
+    $("#closeStoryViewer").addEventListener("click", closeStoryViewer);
+    $("#storyViewer").addEventListener("click", (event) => { if (event.target.id === "storyViewer") closeStoryViewer(); });
+    document.addEventListener("keydown", (event) => {
+      const viewerOpen = !$("#storyViewer")?.classList.contains("hidden"), detailOpen = !$("#imageDetailModal")?.classList.contains("hidden");
+      if (viewerOpen) {
+        if (event.key === "Escape") { event.preventDefault(); closeStoryViewer(); }
+        else if (event.key === "ArrowLeft") { event.preventDefault(); moveStoryViewer(-1); }
+        else if (event.key === "ArrowRight") { event.preventDefault(); moveStoryViewer(1); }
+        else if (event.key === "Home") { event.preventDefault(); gotoStoryViewerFrame(0); }
+        else if (event.key === "End") { event.preventDefault(); gotoStoryViewerFrame((state.storyViewer?.items.length || 1) - 1); }
+        return;
+      }
+      if (detailOpen) {
+        if (event.key === "Escape") { event.preventDefault(); $("#imageDetailModal").classList.add("hidden"); return; }
+        const editable = event.target?.matches?.("input, textarea, select, [contenteditable=true]"); if (editable) return;
+        if (event.key === "ArrowLeft") { event.preventDefault(); stepImageDetail(-1); }
+        else if (event.key === "ArrowRight") { event.preventDefault(); stepImageDetail(1); }
+      }
+    });
     $("#imageDetailFav").addEventListener("click", () => {
       const image = state.detailImage;
       if (!image) return;
@@ -6087,7 +6204,7 @@ async function characterFactsByTag(tag) {
     }, { passive: false });
     let detailDrag = null;
     previewWrap.addEventListener("pointerdown", (event) => {
-      if (event.target.closest(".detail-image-tools, .detail-zoom-controls")) return;
+      if (event.target.closest(".detail-image-tools, .detail-zoom-controls, .image-detail-nav")) return;
       detailDrag = { x: event.clientX - state.detailPanX, y: event.clientY - state.detailPanY };
       previewWrap.classList.add("dragging");
       previewWrap.setPointerCapture?.(event.pointerId);
