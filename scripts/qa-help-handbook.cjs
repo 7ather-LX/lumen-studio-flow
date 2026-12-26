@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.4.2；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.4.2", "package version");
-  assert(tut.includes("v0.4.2") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.4.3；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.4.3", "package version");
+  assert(tut.includes("v0.4.3") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.4.2") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.4.3") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -82,6 +82,7 @@ add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHu
   for (const s of ["20.4 故事画室", "候选池", "局部重画", "Blue Slime", "第1页多次重抽仍出现多余史莱姆"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing story studio guidance: ${s}`);
   for (const s of ["多画风与资料库（v0.4.1）", "正常肤色", "adult woman", "动作/姿势库", "NSFW 标签库"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.4.1 advice: ${s}`);
   for (const s of ["严格本地、长故事与作品聚合（v0.4.2）", "最高120页", "只显示一张带封面的连环画卡片", "没有把NSFW默认开启"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.4.2 advice: ${s}`);
+  for (const s of ["实际AI来历、缺图补画、删除作品（v0.4.3）", "不是实验性的435B", "一键重新生成本页", "删除作品", "故事项目、文字大纲和关键词保留"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.4.3 advice: ${s}`);
   for (const s of ["20.5 v0.4.1", "蓝手套", "1439", "1747", "每seed稳定正确"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.4.1 advice: ${s}`);
   for (const s of ["4.5 同一角色出现两次", "lan deng (lantern in the deep)", "lan deng (genshin impact)", "seed 424242", "2.5D 柔光"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing duplicate-character guidance: ${s}`);
   for (const s of ["5.6 v0.3.70", "基础画风扩展 LoRA 包", "约1.20GB", "约15.2GB", "30–35GB", "画风扩展管理"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing optional-pack guidance: ${s}`);

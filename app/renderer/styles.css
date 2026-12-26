@@ -1160,6 +1160,10 @@ input[type="range"]::-webkit-slider-thumb {
 .gallery-story-item:hover img { opacity: 0.95; transform: scale(1.025); }
 .gallery-story-blank { display: grid; place-items: center; width: 100%; height: 100%; color: #9fbc99; font-family: var(--mono); letter-spacing: 0.13em; }
 .gallery-story-badge { position: absolute; top: 9px; left: 9px; padding: 4px 8px; border-radius: 12px; background: rgba(8, 19, 13, 0.88); border: 1px solid rgba(214, 255, 121, 0.56); color: var(--lime); font-size: 9px; font-weight: 650; letter-spacing: 0.03em; }
+.gallery-story-delete { position: absolute; top: 8px; right: 8px; z-index: 1; padding: 4px 8px; border: 1px solid rgba(241, 171, 173, 0.68); border-radius: 7px; background: rgba(26, 10, 12, 0.9); color: #ffc4c6; font: inherit; font-size: 9px; cursor: pointer; }
+.gallery-story-delete:hover { background: rgba(115, 35, 39, 0.96); border-color: #ffc4c6; }
+.gallery-story-delete:disabled { opacity: 0.55; cursor: wait; }
+.gallery-story-item:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
 .gallery-story-info { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 5px; padding: 34px 11px 11px; background: linear-gradient(transparent, rgba(4, 12, 8, 0.96) 48%); }
 .gallery-story-info strong { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
 .gallery-story-info small { color: #b0cbb7; font-size: 10px; line-height: 1.55; }

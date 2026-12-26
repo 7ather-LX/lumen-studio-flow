@@ -224,4 +224,8 @@
 .sx-collapsed-body { padding: 9px 15px 11px 52px; display: grid; gap: 5px; }
 .sx-collapsed-body p { margin: 0; color: #bad1bd; font-size: 12px; line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sx-collapsed-body small { color: #819e8d; font-size: 10px; line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sx-missing-image { border-style: dashed; border-color: rgba(241, 171, 173, 0.5); background: rgba(92, 35, 38, 0.16); }
+.sx-missing-image span { max-width: 440px; }
+.sx-missing-image .sx-btn { margin-top: 5px; }
+.sx-missing-image small { color: #e4b3b4; font-size: 10px; }
 @media (max-width: 1000px) { .sx-page-refs { grid-template-columns: 1fr; } }

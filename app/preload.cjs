@@ -71,6 +71,7 @@ contextBridge.exposeInMainWorld("flow", {
   storyExport: (id) => ipcRenderer.invoke("flow:story:export", id),
   storyImport: (text) => ipcRenderer.invoke("flow:story:import", text),
   storyImage: (file) => ipcRenderer.invoke("flow:story:image", file),
+  storyImageExists: (file) => ipcRenderer.invoke("flow:story:image-exists", file),
   upscale: (payload) => ipcRenderer.invoke("flow:upscale", payload),
   upscaleInfo: () => ipcRenderer.invoke("flow:upscale:info"),
   upscaleInstallModels: () => ipcRenderer.invoke("flow:upscale:install"),

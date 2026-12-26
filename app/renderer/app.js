@@ -1985,11 +1985,12 @@ function setupUpscaleImport() {
       }
       if (!images.length && append) return;
       const groupHtml = storyGroups.map((group) => `
-            <button type="button" class="gallery-story-item" data-story-open="${escapeHtml(group.projectId)}" title="点开进入故事画室审稿、改词或重画单页">
+            <div class="gallery-story-item" role="button" tabindex="0" data-story-open="${escapeHtml(group.projectId)}" title="点开进入故事画室审稿、改词或重画单页">
               ${group.coverUrl ? `<img src="${escapeHtml(group.coverUrl)}" alt="${escapeHtml(group.title)}" loading="lazy" />` : `<span class="gallery-story-blank">STORY BOOK</span>`}
               <span class="gallery-story-badge">连环画 · 多页合一</span>
+              <button type="button" class="gallery-story-delete" data-story-delete="${escapeHtml(group.projectId)}" title="删除这册故事的全部作品图片（项目保留，可重新生成）">删除作品</button>
               <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿合并为这一项${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><em>点开进入故事画室 · 审稿 / 编辑 →</em></span>
-            </button>`).join("");
+            </div>`).join("");
       const html = groupHtml + images
         .map((image) => {
           const marked = hasWorkNote(image);
@@ -2005,10 +2006,23 @@ function setupUpscaleImport() {
       if (append) grid.insertAdjacentHTML("beforeend", html);
       else grid.innerHTML = html;
       grid.querySelectorAll(".gallery-story-item").forEach((node) => {
-        node.addEventListener("click", () => {
+        const openStory = () => {
           const projectId = node.dataset.storyOpen;
           setView("story");
           window.dispatchEvent(new CustomEvent("lumen-open-story", { detail: { projectId, stage: "album" } }));
+        };
+        node.addEventListener("click", (event) => { if (!event.target.closest("[data-story-delete]")) openStory(); });
+        node.addEventListener("keydown", (event) => { if (event.target === node && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openStory(); } });
+        node.querySelector("[data-story-delete]")?.addEventListener("click", async (event) => {
+          event.stopPropagation();
+          const projectId = node.dataset.storyOpen, group = storyGroups.find((x) => x.projectId === projectId);
+          if (!group) return;
+          const names = Array.isArray(group.names) ? group.names : [];
+          if (!names.length) { toast("没有找到可删除的作品文件，请刷新作品栏后重试。"); return; }
+          if (!confirm(`确认删除《${group.title}》的全部 ${names.length} 张作品图片？\n\n将永久删除这些图片、元数据与缩略图；故事项目与文字大纲保留（可打开后一键重新生成），但删除的图片无法恢复。`)) return;
+          const button = event.currentTarget; button.disabled = true; button.textContent = "删除中…";
+          try { for (const name of names) await bridge.deleteOutput({ name }); state.selectedPaths.clear(); await loadGallery(); toast(`已删除《${group.title}》的 ${names.length} 张作品；故事项目与文字仍保留。`); }
+          catch (error) { toast(`删除未完成：${error?.message || error}`); await loadGallery(); }
         });
       });
       grid.querySelectorAll(".gallery-check").forEach((node) => {

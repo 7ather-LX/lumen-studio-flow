@@ -29,7 +29,9 @@ let comfyLog = null;
 
 const LLM_PORT = Number(process.env.LUMEN_LLM_PORT || 8091);
 const LLM_BIN = process.env.LUMEN_LLM_BIN || "";
-const LLM_MODEL = process.env.LUMEN_LLM_MODEL || "F:\\novel\\DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic.Q4_K_M.gguf";
+// Previously selected local uncensored runtime/model (lumen-local-ai). The experimental 435B
+// deployment is NOT a Lumen built-in and must never be selected implicitly.
+const LLM_MODEL = process.env.LUMEN_LLM_MODEL || "F:\\novel\\lumen-local-ai\\model\\Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf";
 let llmProcess = null;
 let runtimeProcess = null;
 let runtimeCancelled = false;
@@ -1653,6 +1655,7 @@ async function startLlm() {
   if (llmStartPromise) return llmStartPromise;
   let bin = resolveLlmBin(config) || LLM_BIN;
   let model = resolveLlmModelPath(config);
+  if (/435\s*[bB](?:[-_. ]|$)/.test(path.basename(model))) throw new Error("检测到实验性的435B模型配置。Lumen 故事画室使用此前选定的本地无审查9B GGUF与 llama-server，不加载435B；请到设置选择已选本地AI。");
   if (!fs.existsSync(bin) || !fs.existsSync(model)) {
     sendLlmLog("未检测到本地 AI，开始自动下载（首次约 1–2 GB）…");
     await setupLocalLlm();
@@ -3444,6 +3447,9 @@ ipcMain.handle("flow:story:image", (_event, requested) => {
     return `data:${ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg"};base64,${buf.toString("base64")}`;
   } catch { return ""; }
 });
+ipcMain.handle("flow:story:image-exists", (_event, requested) => {
+  try { const root = path.resolve(outputDir()), file = path.resolve(String(requested || "")); return file.startsWith(root + path.sep) && /\.(png|jpe?g|webp)$/i.test(file) && fs.existsSync(file) && fs.statSync(file).isFile(); } catch { return false; }
+});
 
 // ---------- 隐藏作品 ----------
 function hiddenWorksPath() {
@@ -4036,14 +4042,18 @@ function storyGalleryIndex() {
     let project;
     try { project = storyStore().load(item.id); } catch { continue; }
     if (!/^[a-zA-Z0-9_-]{4,100}$/.test(project.id)) continue;
-    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, approved: project.pages.filter((pg) => pg.approved).length, illustrated: project.pages.filter((pg) => pg.candidates?.length).length, updatedAt: project.updatedAt, coverName: "", coverPath: "", available: true };
+    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, coverName: "", coverPath: "", names: [], available: true };
     for (const page of project.pages) {
       const candidates = Array.isArray(page.candidates) ? page.candidates : [];
       const ordered = [...candidates.filter((c) => c.id === page.adoptedCandidateId), ...candidates.filter((c) => c.id !== page.adoptedCandidateId)];
+      const existingOnPage = ordered.filter((c) => { try { return Boolean(c.path) && fs.statSync(String(c.path)).isFile(); } catch { return false; } });
+      if (existingOnPage.length) group.illustrated += 1;
+      if (page.approved && existingOnPage.some((c) => c.id === page.adoptedCandidateId)) group.approved += 1;
       for (const c of ordered) {
         const filePath = String(c.path || ""), name = path.basename(filePath);
         if (!name || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
         owners.set(name, group.projectId);
+        if (!group.names.includes(name)) group.names.push(name);
         if (!group.coverName && fs.existsSync(filePath)) { group.coverName = name; group.coverPath = filePath; }
       }
     }
@@ -4081,10 +4091,11 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
       if (mode === "visible" && !hiddenSet.has(name)) {
         let group = storyIndex.groups.get(storyId);
         if (!group) {
-          group = { projectId: storyId, title: metadata.storyProjectTitle || "故事画册（项目记录已移除）", pageCount: Math.max(1, Number(metadata.storyPageNumber) || 1), imageCount: 0, approved: 0, illustrated: 0, updatedAt: new Date(mtime || Date.now()).toISOString(), coverName: name, coverPath: path.join(outputDir(), name), available: false };
+          group = { projectId: storyId, title: metadata.storyProjectTitle || "故事画册（项目记录已移除）", pageCount: Math.max(1, Number(metadata.storyPageNumber) || 1), imageCount: 0, approved: 0, illustrated: 0, updatedAt: new Date(mtime || Date.now()).toISOString(), coverName: name, coverPath: path.join(outputDir(), name), names: [], available: false };
           storyIndex.groups.set(storyId, group);
         }
         group.imageCount += 1;
+        if (!group.names.includes(name)) group.names.push(name);
         if (!group.coverName) { group.coverName = name; group.coverPath = path.join(outputDir(), name); }
       }
       continue;
