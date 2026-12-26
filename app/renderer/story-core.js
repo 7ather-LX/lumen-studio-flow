@@ -50,7 +50,7 @@
       styleId: txt(input.styleId || "anime-cel", 80),
       aspect: txt(input.aspect || "3:4", 12),
       createdAt: stamp, updatedAt: stamp, revision: 1,
-      settings: { pageCountHint: input.pageCountHint ? clampInt(input.pageCountHint, 1, MAX_PAGES, 5) : null, readingDirection: "ltr", titleSource: input.title ? "user" : "ai" },
+      settings: { pageCountHint: input.pageCountHint ? clampInt(input.pageCountHint, 1, MAX_PAGES, 5) : null, readingDirection: "ltr", titleSource: input.title ? "user" : "ai", adult: { enabled: false, tags: [] } },
       render: { preset: input.preset === "draft" ? "draft" : "standard", candidateCount: clampInt(input.candidateCount || 1, 1, 4, 1), lastSeed: null },
       characters: (Array.isArray(input.characters) ? input.characters : []).slice(0, MAX_CHARACTERS).map(normalizeCharacter),
       pages: [], status: "idea",
@@ -58,6 +58,7 @@
   }
 
   function normalizeCharacter(c) {
+    const originalLantern = String(c.canonical || c.tag || "").toLowerCase() === "lan deng (lantern in the deep)";
     return {
       id: txt(c.id || uid("char"), 80), name: txt(c.name || c.zh || c.canonical || "未命名角色", 100),
       canonical: txt(c.canonical || c.tag || "", 140), work: txt(c.work || "", 140), zh: txt(c.zh || c.name || "", 100),
@@ -65,6 +66,9 @@
       appearance: listTags(c.appearance || c.tags || []), aliases: Array.from(new Set([c.name, c.zh, c.canonical, ...(c.aliases || [])].map((x) => txt(x, 140)).filter(Boolean))),
       source: ["catalog", "ai", "user"].includes(c.source) ? c.source : "user",
       locked: c.locked !== false, needsReview: Boolean(c.needsReview),
+      // Lumen's own adult persona is depicted as an adult woman in photoreal reinterpretations.
+      // Never let a language model re-age the character into a child because of a short bob/androgynous look.
+      adultPresentation: originalLantern || c.adultPresentation === true, presentation: originalLantern ? "adult woman" : txt(c.presentation || "", 80),
     };
   }
 
@@ -72,7 +76,7 @@
     return {
       id: uid("page"), title: `第 ${ordinal} 页`, summary: "", beats: [],
       cast: [], setting: "", timeLight: "", mood: "", action: "", expression: "", camera: "full body, from front", notes: "",
-      locked: false, stale: false,
+      locked: false, stale: false, refs: { pose: null, costume: null },
       keywords: { status: "empty", draft: "", prompt: "", negative: "", notes: "", manual: false, updatedAt: null, revision: 0 },
       generation: { status: "idle", error: "", updatedAt: null },
       candidates: [], adoptedCandidateId: null, approved: false,
@@ -139,6 +143,7 @@
     p.styleId = txt(p.styleId || "anime-cel", 80); p.aspect = txt(p.aspect || "3:4", 12);
     p.characters = (Array.isArray(p.characters) ? p.characters : []).slice(0, MAX_CHARACTERS).map(normalizeCharacter);
     p.settings = { pageCountHint: clampInt(p.settings?.pageCountHint || 5, 1, MAX_PAGES, 5), readingDirection: "ltr", titleSource: "ai", ...(p.settings || {}) };
+    p.settings.adult = { enabled: p.settings.adult?.enabled === true, tags: uniqueTags(p.settings.adult?.tags || []) };
     p.render = { preset: p.render?.preset === "draft" ? "draft" : "standard", candidateCount: clampInt(p.render?.candidateCount || 1, 1, 4, 1), lastSeed: p.render?.lastSeed ?? null };
     p.pages = (Array.isArray(p.pages) ? p.pages : []).slice(0, MAX_PAGES).map((raw, i) => {
       const page = { ...createPage(i + 1), ...raw };
@@ -147,6 +152,7 @@
       page.cast = (Array.isArray(page.cast) ? page.cast : []).map((c) => ({ characterId: txt(c.characterId, 80), costume: txt(c.costume, 500), state: txt(c.state, 300), instances: clampInt(c.instances || 1, 1, 6, 1) })).filter((c) => p.characters.some((ch) => ch.id === c.characterId));
       page.keywords = { status: "empty", draft: "", prompt: "", negative: "", notes: "", manual: false, updatedAt: null, revision: 0, ...(raw.keywords || {}) };
       page.generation = { status: "idle", error: "", updatedAt: null, ...(raw.generation || {}) };
+      page.refs = { pose: raw.refs?.pose ? { id: txt(raw.refs.pose.id, 120), name: txt(raw.refs.pose.name, 240), promptEnglish: txt(raw.refs.pose.promptEnglish, 1800) } : null, costume: raw.refs?.costume ? { id: txt(raw.refs.costume.id, 120), name: txt(raw.refs.costume.name, 300), promptEnglish: txt(raw.refs.costume.promptEnglish, 2400) } : null };
       page.candidates = Array.isArray(raw.candidates) ? raw.candidates : []; page.adoptedCandidateId = raw.adoptedCandidateId || null; page.approved = Boolean(raw.approved); page.stale = Boolean(raw.stale);
       return page;
     });
@@ -259,6 +265,31 @@
   function setPageLock(project, pageId, locked) {
     const p = clone(project), pg = p.pages.find((x) => x.id === pageId); if (pg) pg.locked = Boolean(locked); return commit(p, "lock");
   }
+  function setPageReference(project, pageId, kind, entry) {
+    const p = clone(project), pg = p.pages.find((x) => x.id === pageId); if (!pg || pg.locked || !["pose", "costume"].includes(kind)) return p;
+    pg.refs = { pose: null, costume: null, ...(pg.refs || {}) };
+    pg.refs[kind] = entry ? { id: txt(entry.id, 120), name: txt(entry.name, 300), promptEnglish: txt(entry.promptEnglish, 2400) } : null;
+    return markStale(p, { pageId });
+  }
+  function addCharacter(project, incoming) {
+    const p = clone(project), c = normalizeCharacter({ ...incoming, source: "catalog", needsReview: false }); if (!c.canonical) return p;
+    if (p.characters.some((x) => x.canonical.toLowerCase() === c.canonical.toLowerCase())) return p;
+    if (p.characters.length >= MAX_CHARACTERS) return p;
+    p.characters.push(c); return commit(p, "add-character");
+  }
+  function removeCharacter(project, characterId) {
+    const p = clone(project); if (p.pages.some((pg) => pg.cast.some((c) => c?.characterId === characterId))) return p;
+    p.characters = p.characters.filter((c) => c.id !== characterId); return commit(p, "remove-character");
+  }
+  const ADULT_MINOR_RE = /(萝莉|loli|幼女|幼童|小女孩|女童|儿童|小学生|正太|shota|未成年|underage|child| toddler|kid|teen\s*age|teens?\b)/i;
+  function setAdultMode(project, enabled) {
+    const p = clone(project); if (enabled && ADULT_MINOR_RE.test([p.brief, p.title, ...p.pages.flatMap((pg) => [pg.summary, pg.action, ...pg.beats.map((b) => b.text), ...pg.cast.map((c) => c.costume + " " + c.state)]), ...p.characters.map((c) => c.name + " " + c.appearance.join(" "))].join(" "))) throw new Error("故事或角色含未成年相关词，成人标签库已锁定关闭");
+    p.settings.adult = { enabled: Boolean(enabled), tags: enabled ? (p.settings.adult?.tags || []) : [] }; return commit(p, "adult-mode");
+  }
+  function toggleAdultTag(project, tag) {
+    const p = clone(project); if (!p.settings.adult?.enabled) return p; const t = txt(tag, 160); if (!t) return p;
+    const set = new Set(p.settings.adult.tags || []); if (set.has(t)) set.delete(t); else set.add(t); p.settings.adult.tags = [...set].slice(0, 24); return commit(p, "adult-tag");
+  }
 
   const BASE_NEGATIVE = ["worst quality", "low quality", "blurry", "jpeg artifacts", "text", "watermark", "signature", "logo", "speech bubble", "comic panel", "border", "bad anatomy", "bad hands", "extra fingers", "missing fingers", "fused fingers", "deformed face", "asymmetrical eyes", "extra limbs", "extra legs", "fused limbs", "wrong hair color", "wrong eye color"];
 
@@ -272,29 +303,82 @@
   /** Compose saved AI keyword draft with project-lock identity and style. Only renderer's pure data. */
   function compileKeywords(project, page, draft, styleSpec = null) {
     const base = uniqueTags(draft?.prompt || "").filter((x) => !/[\u3400-\u9fff]/.test(x));
+    const styleId = String(styleSpec?.id || project.styleId || "");
+    const realFamily = ["real-simulation", "semi-real-simulation", "ultrareal"].includes(styleId);
+    const soft25 = /^(?:2\.5d-|painterly$|bilibili-25d$|25d-lora$|target-25d$|gal-3d$)/.test(styleId);
     const styleTags = uniqueTags(styleSpec?.tags || "");
     const blocks = castBlocks(project, page);
     const controlled = new Set(blocks.flatMap((b) => b.identity.map(tagKey)));
-    const rest = base.filter((x) => !controlled.has(tagKey(x)));
-    const quality = ["masterpiece", "best quality", "very aesthetic", "absurdres", "ultra detailed"];
+    const CEL_CONFLICTS = /^(?:anime cel shading|two-tone shading|crisp cel shadows|flat colors|clean lineart|2D animation key visual|cel shading|flat shading|lineart only)$/i;
+    const slimeWearingClothes = (tag) => /\b(?:clothing|clothes|dressed|wearing|outfit)\b[^,]{0,35}\bslime\b|\bslime\b[^,]{0,35}\b(?:clothing|clothes|dressed|wearing|outfit)\b/i.test(tag);
+    let rest = base.filter((x) => !controlled.has(tagKey(x)) && !((blocks.some((b) => !b.character.canonical)) && slimeWearingClothes(x)) && !(realFamily && /^(?:masterpiece|best quality|highres|absurdres|very aesthetic|ultra detailed|anime cel shading|two-tone shading|crisp cel shadows|flat colors|clean lineart|2D animation key visual|anime-cel style|anime cel style|japanese anime key visual|professional illustration)$/i.test(x)) && !(soft25 && (CEL_CONFLICTS.test(x) || /(?:--ar\s|--v\s|--q\s|octane render|unreal engine|8k resolution|\b8k\b|isometric perspective)/i.test(x))));
+    // 写实家族不能带二次元 booru 质量词；2.5D 保留通用细节质量词但剔除平涂赛璐珞冲突项。
+    const quality = realFamily ? [] : ["masterpiece", "best quality", "very aesthetic", "absurdres", "ultra detailed"];
+    const canonical = blocks.filter((b) => b.character.canonical);
+    const creatures = blocks.filter((b) => !b.character.canonical);
     const out = [...quality, ...styleTags];
-    for (const block of blocks) {
-      const n = clampInt(block.entry.instances, 1, 6, 1);
-      for (let i = 0; i < n; i += 1) out.push(...block.identity);
-      if (block.character.canonical && n >= 2) out.push("identical twins", "same face", "same eye color", "same hairstyle");
+    // 只有角色库中的人类/既有角色把稳定外观放在全局身份区。AI 生物的外观绝不紧跟
+    // 在人类外观后面平铺，否则 blue jelly body / blue skin 会泄漏到女孩皮肤和手。
+    const protectAdult = canonical.length > 0 && canonical.every((b) => b.character.adultPresentation === true);
+    if (protectAdult) {
+      // Language models occasionally turn this short-haired androgynous persona into "young boy" or
+      // "female child". Age/gender authority belongs to the project, not to a style-specific guess.
+      rest = rest.map((tag) => tag.replace(/\b(?:a\s+)?(?:young\s+)?(?:boy|girl|man|woman)\b|\bfemale child\b|\bmale child\b|\byoung appearance\b|\b(?:little|small)\s+(?:girl|boy)\b|\bchild\b|\bkid\b|\bloli\b|\bshota\b/gi, "adult woman").replace(/\bhis\b/gi, "her").replace(/\bhe\b/gi, "she"));
+      rest = rest.map((tag) => tag.replace(/\bno\s*$/i, "").trim()).filter(Boolean);
     }
+    for (const block of canonical) {
+      const n = clampInt(block.entry.instances, 1, 6, 1);
+      for (let i = 0; i < n; i += 1) {
+        if (realFamily) {
+          if (protectAdult) out.push("adult woman");
+          // Photo models respond to natural appearance phrases, not a booru character tag that may trigger anime priors.
+          out.push(...block.character.appearance.filter((t) => !/^(?:glasses|round eyewear|gradient hair|multicolored hair|aqua hair)$/i.test(t)), "round glasses", "heterochromia with warm amber and aqua eyes", "blue gradient short hair with aqua tips");
+        } else out.push(...block.identity);
+        if (soft25 && protectAdult) out.push("adult woman");
+      }
+      if (n >= 2) out.push("identical twins", "same face", "same eye color", "same hairstyle");
+    }
+    if (project.settings?.adult?.enabled && !ADULT_MINOR_RE.test(project.brief || "")) out.push(...uniqueTags(project.settings.adult.tags || []));
     out.push(...rest);
+    const selectedReferences = [];
+    for (const kind of ["pose", "costume"]) {
+      const ref = page.refs?.[kind]; if (!ref?.promptEnglish) continue; selectedReferences.push(ref.name);
+      // 用户在本页明确选择的本地参考库条目才进入最终词；只取英文参考标签，不让中文说明污染生图。
+      out.push(...uniqueTags(ref.promptEnglish).filter((x) => !/[\u3400-\u9fff]/.test(x)));
+    }
+    for (const block of creatures) {
+      const n = clampInt(block.entry.instances, 1, 6, 1);
+      for (let i = 0; i < n; i += 1) out.push(`the separate non-human ${block.character.kind} ${block.character.name}: ${block.identity.join(", ")}`);
+    }
+    const restText = rest.join(", ");
+    const hasRedBall = /\bred(?:\s+\w+){0,3}\s+ball\b|\btoy ball\b|\brubber ball\b/i.test(restText);
+    const isSlime = creatures.some((b) => /slime|史莱姆/i.test(`${b.character.name} ${b.identity.join(" ")}`));
+    if (isSlime && creatures.length === 1) out.push("exactly one slime creature only, the slime is blue and not red");
+    if (creatures.length && hasRedBall) out.push(`the red ball is an ordinary inanimate toy ball with no eyes and no face, the ${isSlime ? "blue slime" : "non-human creature"} is separate from the red ball`);
+    // Keep the human's skin/hand ownership at the END too: painterly/2.5D attention otherwise lets
+    // the last blue translucent creature tokens dominate the entire picture. Only add the
+    // natural-skin sentence when a real human coexists with a nonhuman; it is not a style claim.
+    if (creatures.length && canonical.length) out.push("normal natural human skin tone, normal human hands, solid opaque human skin, the human character is not made of slime and not blue");
     // Remove only ordinary duplicate tags; preserve intentional repeat groups of the SAME canonical/appearance.
-    const repeatKeys = new Set(blocks.filter((b) => b.character.canonical && b.entry.instances >= 2).flatMap((b) => b.identity.map(tagKey)));
+    const repeatKeys = new Set(canonical.filter((b) => b.entry.instances >= 2).flatMap((b) => b.identity.map(tagKey)));
     const counts = new Map(), finalTags = [];
     for (const t of out) { const k = tagKey(t); const c = counts.get(k) || 0; if (c && !repeatKeys.has(k)) continue; if (c >= 6) continue; counts.set(k, c + 1); finalTags.push(t); }
-    const neg = uniqueTags([...(styleSpec?.negative ? [styleSpec.negative] : []), ...BASE_NEGATIVE, ...(Array.isArray(draft?.negative_additions) ? draft.negative_additions : String(draft?.negative_additions || "").split(","))].join(", "));
-    let repeatIdentity = null;
-    const canonicalBlocks = blocks.filter((b) => b.character.canonical);
-    if (canonicalBlocks.length === 1 && canonicalBlocks[0].entry.instances >= 2) {
-      repeatIdentity = { tag: canonicalBlocks[0].character.canonical, count: clampInt(canonicalBlocks[0].entry.instances, 2, 6, 2), identity: canonicalBlocks[0].character.appearance.slice(0, 18) };
+    const extraNeg = [...BASE_NEGATIVE, ...(Array.isArray(draft?.negative_additions) ? draft.negative_additions : String(draft?.negative_additions || "").split(","))];
+    if (creatures.length && canonical.length) {
+      const colors = [...new Set(creatures.flatMap((b) => b.identity.join(" ").toLowerCase().match(/\b(?:blue|aqua|green|pink|purple|red|orange|yellow|cyan)\b/g) || []))];
+      for (const color of colors) extraNeg.push(`${color} skin`, `(${color} skin:1.5)`, `${color} hands`, `(${color} hands:1.45)`, `${color} human face`, `${color} gloves`, `${color} body paint`);
+      extraNeg.push("human-slime fusion", "fused bodies", "creature features on human", "slime covering human", "muddy colors");
     }
-    return { prompt: finalTags.join(", "), negative: neg.join(", "), repeatIdentity };
+    if (isSlime && hasRedBall) extraNeg.push("red slime", "red blob", "red jelly creature", "eyes on ball", "face on ball", "living ball", "ball with eyes");
+    if (creatures.length) extraNeg.push("clothes on slime", "slime wearing clothes", "dressed creature");
+    const neg = uniqueTags([...(styleSpec?.negative ? [styleSpec.negative] : []), ...extraNeg].join(", "));
+    let repeatIdentity = null;
+    if (canonical.length === 1 && canonical[0].entry.instances >= 2) {
+      repeatIdentity = { tag: canonical[0].character.canonical, count: clampInt(canonical[0].entry.instances, 2, 6, 2), identity: canonical[0].character.appearance.slice(0, 18) };
+    }
+    let prompt = finalTags.join(", ");
+    if (typeof styleSpec?.guard === "function") prompt = styleSpec.guard(prompt, styleId);
+    return { prompt, negative: neg.join(", "), repeatIdentity, selectedReferences, family: realFamily ? "real" : soft25 ? "2.5d" : "illustration" };
   }
 
   function saveAiKeywords(project, pageId, draft, styleSpec = null) {
@@ -382,27 +466,36 @@
     return [{ role: "system", content: sys }, { role: "user", content: user.join("\n\n") }];
   }
 
-  function buildKeywordMessages(project, pageId) {
+  function buildKeywordMessages(project, pageId, styleInfo = null) {
     const idx = project.pages.findIndex((x) => x.id === pageId), page = project.pages[idx]; if (!page) throw new Error("页不存在");
     const previous = project.pages[idx - 1], next = project.pages[idx + 1];
+    const styleId = String(styleInfo?.id || project.styleId || "anime-cel");
+    const realFamily = ["real-simulation", "semi-real-simulation", "ultrareal"].includes(styleId);
+    const soft25 = /^(?:2\.5d-|painterly$|bilibili-25d$|25d-lora$|target-25d$|gal-3d$)/.test(styleId);
+    const styleRules = realFamily
+      ? "【写实摄影模式】此项目为现实/半现实模拟：用自然英文短语描述可拍摄的布景、自然或现场光、真实镜头景深和真实布料/皮肤质感；绝不要写 anime, manga, illustration, cel shading, flat colors, 2D animation, booru 质量词、画师@或二次元面部模板。人物仍是澜灯的真人化/半现实演绎：保留渐变蓝青短发、呆毛、异色瞳、圆框眼镜和剧情服装。人类有正常自然肤色与真实手部；蓝色史莱姆是独立的真实胶质非人生物，不是人体彩绘或蓝色手套。现实模型对人体肤色极其敏感，必须明确 the human character has normal natural human skin tone and normal human hands, clearly separate from the nonhuman creature。负面补充重点写不同人物/生物颜色或肢体互相污染、融合。"
+      : soft25
+      ? "【2.5D 半写实模式】用英文标签描述立体体积、柔和分层光影、细致皮肤与发丝、真实布料垂感、镜头景深；这是半写实二次元而非硬边平涂。不要写 anime cel shading, two-tone shading, crisp cel shadows, flat colors, flat shading, lineart only, comic panel 等与当前画风负面冲突的词。保持角色面部/发型/瞳色/眼镜稳定，少量自然句可解释主体关系，但避免长篇散文导致截断。"
+      : "【动漫插画模式】使用精炼英文 booru 风格标签（可少量自然短语），描述清晰线稿/平涂或风格固有光影；人物、非人生物用独立明确措辞，不要把非人生物的颜色与身体材质写在人类稳定外观同一串里。";
     const sys = [
-      "你是本地 Anima 生图提示词改编员。只输出一个 JSON：{\"prompt\":\"英文逗号标签\",\"negative_additions\":[\"少量英文补充负面词\"],\"notes\":\"中文简短说明\"}。不要 Markdown，不要解释 JSON 外的文字。",
+      `你是本地故事画册的单页生图提示词改编员（当前锁定画风 ${styleId}）。只输出一个 JSON：{"prompt":"英文逗号标签","negative_additions":["少量英文补充负面词"],"notes":"中文简短说明"}。不要 Markdown，不要解释 JSON 外的文字。`,
+      styleRules,
       "这一页最终只画一张单幅完整画面，不是拼图、漫画格或角色设定表。禁止任何可见文字：no text, no speech bubble, no caption, no letters, no watermark。",
       "只输出当前页当刻，不要把上一页/下一页的动作、服装、地点混进同一张图。相邻页仅用于理解衔接，不是让当前页画多场景。",
       "角色稳定外观由程序权威注入；你的 prompt 必须明确写出本页每个实体的当前衣着、动作、表情、互动、地点、时间光线、镜头、构图。衣着随页可不同，但绝不能改稳定发色、瞳色、种族、年龄或换画师/画风。用户大纲写头发湿了、披毛巾、史莱姆变形等临时状态必须服从；已换掉的衣服不能再写回来。",
       "角色名请写对应 canonical（若由程序给出）；非人生物用固定英文外观描述其本页当前形态和颜色、材质。双人/互动画面要明确左右位置和谁接触谁，便于正确绑定。",
-      "prompt 用约35–75个不重复英文boooru风格标签（自然短语可以），涵盖：镜头景别、角色及衣着/动作/表情/互动、道具、背景、天气/光照、氛围。不要写任何中文、Markdown、括号说明、画面文字。negative_additions 最多8项，只写当前页特有风险（如多余触手/融合肢体）；通用质量与画风负面由程序生成。",
+      "prompt 用约35–70项完整英文短语/标签，涵盖：镜头景别、角色及衣着/动作/表情/互动、道具、背景、天气/光照、氛围。不要写任何中文、Markdown、括号说明、画面文字，不要写成小说，最后一项必须完整。negative_additions 最多8项，只写当前页特有风险；通用质量与画风负面由程序生成。",
     ].join("\n");
     const cast = castBlocks(project, page).map((b) => `- ${b.character.name}${b.character.canonical ? ` = ${b.character.canonical}` : " (AI创作实体)"}。稳定身份：${b.character.appearance.join(", ") || "未提供"}；本页衣着：${b.entry.costume || "大纲未指定，选适合场景的简洁衣着"}；本页临时状态：${b.entry.state || "无"}；本页实例数：${b.entry.instances}`).join("\n");
-    const user = [`【全册锁定画风】${project.styleId}（不要在页面级换风格）`, `【项目角色档案】\n${characterPrompt(project)}`, `【当前是第 ${idx + 1}/${project.pages.length} 页｜${page.title}】`, `剧情摘要：${page.summary || "（未填）"}`, `情节节拍：${page.beats.map((b) => b.text).join("；") || "（无）"}`, `本页出场与状态：\n${cast || "（没有绑定角色，只画环境/空镜，不新增角色）"}`, `地点：${page.setting || "（未指定）"}；时间光线：${page.timeLight || "（未指定）"}；氛围：${page.mood || "（未指定）"}`, `动作：${page.action || "按摘要"}; 表情：${page.expression || "自然"}；镜头：${page.camera || "full body, from front"}；画面建议：${page.notes || "无"}`, previous ? `【仅参考衔接，禁止画进当前图】上一页梗概：${previous.summary}` : "【本页是第1页】", next ? `【仅参考衔接，禁止画进当前图】下一页目标：${next.summary}` : "【本页是最后一页】", "现在只输出当前页这一张图的 JSON 提示词。"];
+    const user = [`【全册锁定画风】${styleId} / ${styleInfo?.label || ""}（不要在页面级换风格）`, `【项目角色档案】\n${characterPrompt(project)}`, `【当前是第 ${idx + 1}/${project.pages.length} 页｜${page.title}】`, `剧情摘要：${page.summary || "（未填）"}`, `情节节拍：${page.beats.map((b) => b.text).join("；") || "（无）"}`, `本页出场与状态：\n${cast || "（没有绑定角色，只画环境/空镜，不新增角色）"}`, `地点：${page.setting || "（未指定）"}；时间光线：${page.timeLight || "（未指定）"}；氛围：${page.mood || "（未指定）"}`, `动作：${page.action || "按摘要"}; 表情：${page.expression || "自然"}；镜头：${page.camera || "full body, from front"}；画面建议：${page.notes || "无"}`, previous ? `【仅参考衔接，禁止画进当前图】上一页梗概：${previous.summary}` : "【本页是第1页】", next ? `【仅参考衔接，禁止画进当前图】下一页目标：${next.summary}` : "【本页是最后一页】", page.refs?.pose ? `【用户为本页选择的动作/姿势库参考，优先融合到本页动作，不要照搬无关场景】${page.refs.pose.name}: ${page.refs.pose.promptEnglish}` : "", page.refs?.costume ? `【用户为本页选择的服装库参考，作为本页衣着细节依据，不可以覆盖角色稳定外观】${page.refs.costume.name}: ${page.refs.costume.promptEnglish}` : "", project.settings?.adult?.enabled && project.settings.adult.tags?.length ? `【本地 NSFW 标签库：用户明确选择的标签（仅成人虚构用途，保留已有剧情场景，不扩大尺度；必须逐项纳入）】${project.settings.adult.tags.join(", ")}` : "", "现在只输出当前页这一张图的 JSON 提示词。"].filter(Boolean);
     return [{ role: "system", content: sys }, { role: "user", content: user.join("\n\n") }];
   }
-  function buildKeywordRepairRequest(project,pageId,issue){ return [{role:"system",content:"上一轮不符合格式。只输出一个合法 JSON：{\"prompt\":\"英文逗号标签\",\"negative_additions\":[\"英文标签\"],\"notes\":\"中文短说明\"}。prompt 必须为纯英文标签，40到80项，且只描绘当前页单一画面。"},{role:"user",content:`问题：${issue}\n\n${buildKeywordMessages(project,pageId)[1].content}`}]; }
-  function buildKeywordPolishMessages(project,pageId) {
-    const base = buildKeywordMessages(project,pageId), page = project.pages.find((x) => x.id === pageId), current = page?.keywords?.prompt || "";
+  function buildKeywordRepairRequest(project,pageId,issue,styleInfo=null){ return [{role:"system",content:"上一轮不符合格式。只输出一个合法 JSON：{\"prompt\":\"完整英文短语/标签\",\"negative_additions\":[\"英文标签\"],\"notes\":\"中文短说明\"}。prompt 必须为纯英文，40到70项完整短语，且只描绘当前页单一画面；保留指定的画风家族，不要写截断的半句话。"},{role:"user",content:`问题：${issue}\n\n${buildKeywordMessages(project,pageId,styleInfo)[1].content}`}]; }
+  function buildKeywordPolishMessages(project,pageId,styleInfo=null) {
+    const base = buildKeywordMessages(project,pageId,styleInfo), page = project.pages.find((x) => x.id === pageId), current = page?.keywords?.prompt || "";
     base[1].content += `\n\n【现有提示词（优化，不是重新猜故事）】\n${current}\n保留大纲已确定的本页主体、衣着、状态、动作与场景；改善标签顺序、构图可读性、手部/互动可画性和一致性，删除矛盾或不属于当前页的旧衣服。返回完整新 JSON。`;
     return base;
   }
 
-  return { SCHEMA_VERSION, MAX_PAGES, MAX_BEATS, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeOutline, ensureProject, validateProject, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, setCharacter, setCast, setPageLock, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, extractJson, characterPrompt, buildOutlineMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPolishMessages, BASE_NEGATIVE };
+  return { SCHEMA_VERSION, MAX_PAGES, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeOutline, ensureProject, validateProject, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, extractJson, characterPrompt, buildOutlineMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPolishMessages, BASE_NEGATIVE };
 });

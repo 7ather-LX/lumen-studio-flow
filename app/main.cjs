@@ -1018,7 +1018,7 @@ const REAL_ANATOMY_POS = "anatomically correct human body, natural human anatomy
 const REAL_ANATOMY_NEG = "bad anatomy, bad hands, bad feet, extra fingers, missing fingers, fused fingers, extra toes, missing toes, fused toes, deformed hands, deformed feet, deformed limbs, extra limbs, extra hands, extra arms, extra legs, extra feet, multiple limbs, twisted limbs, fused limbs, missing limbs, malformed hands, malformed feet, polydactyly, duplicate feet, duplicate limbs";
 
 // 现实系画风的风险镜头/姿态人体结构保护。只追加结构约束，不改模型/LoRA/画风词。
-function applyRealSimulationSafetyGuard(prompt, negative, style) {
+function applyRealSimulationSafetyGuard(prompt, negative, style, externalMultiple = false) {
   if (!REALISTIC_STYLE_IDS.has(String(style || ""))) return { prompt, negative };
   let nextPrompt = prompt;
   let nextNegative = negative;
@@ -1029,7 +1029,7 @@ function applyRealSimulationSafetyGuard(prompt, negative, style) {
   }
   const base = String(nextPrompt || "");
   const coveredLegwear = footCoveringLegwearPieces(base).length > 0;
-  const multiplePeople = /\b(?:2girls|2boys|3girls|3boys|two (?:women|girls|men|boys|people)|three (?:women|girls|men|boys|people)|multiple (?:girls|boys|women|men)|couple|group|duo|trio)\b/i.test(base);
+  const multiplePeople = externalMultiple || /\b(?:2girls|2boys|3girls|3boys|two (?:women|girls|men|boys|people)|three (?:women|girls|men|boys|people)|multiple (?:girls|boys|women|men)|couple|group|duo|trio)\b/i.test(base);
   const unusualCamera = /\b(?:low[- ]angle|high[- ]angle|dutch|tilt(?:ed)?(?: angle)?|fisheye|wide[- ]angle|worm'?s[- ]eye|bird'?s[- ]eye|overhead|top[- ]down|bottom[- ]up|from below|from above|from behind|foreshorten\w*|extreme perspective|extreme angle)\b/i.test(base);
   const acrobaticPose = /\b(?:handstand|backbend|cartwheel|somersault|bridge|squat\w*|crouch\w*|kneel\w*|arched|twisted pose|lying on her back|arms raised|legs raised|legs spread)\b/i.test(base);
   if (unusualCamera || acrobaticPose) {
@@ -1212,7 +1212,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     if (missing.length) negative = `${missing.join(", ")}, ${negative}`;
   }
   if (REALISTIC_STYLE_IDS.has(String(payload.style || ""))) {
-    const safety = applyRealSimulationSafetyGuard(prompt, negative, String(payload.style || ""));
+    const safety = applyRealSimulationSafetyGuard(prompt, negative, String(payload.style || ""), payload.storyStudio === true && (Number(payload.storySubjectCount) > 1 || payload.storyHasNonhuman === true));
     prompt = safety.prompt;
     negative = safety.negative;
   }
@@ -1287,7 +1287,10 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
       : ["film still", "detailed background", "anamorphic", "anime cel shading", "flat colors", "clean lineart", "2D animation key visual", "professional illustration", "dynamic composition", "depth of field", "detailed eyes"];
     if (wantsSharpAnatomyFocus) DEFAULT_STYLE = DEFAULT_STYLE.filter((tag) => tag !== "shallow depth of field");
     const lowerPrompt = ", " + prompt.toLowerCase() + ", ";
-    const missing = DEFAULT_STYLE.filter((tag) => !lowerPrompt.includes(", " + tag + ", "));
+    // Story Studio already includes the chosen style's curated positive/negative set in its
+    // final compiler. Injecting the legacy anime-cel defaults here contradicts 2.5D/photo styles
+    // (e.g. adds "anime cel shading, flat colors" while their negative forbids cel shading).
+    const missing = payload.storyStudio === true ? [] : DEFAULT_STYLE.filter((tag) => !lowerPrompt.includes(", " + tag + ", "));
     if (missing.length) prompt = prompt + ", " + missing.join(", ");
   }
 
@@ -1482,7 +1485,9 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
     if (stackCount) workflow[7].inputs.model = modelRef;
   } else {
-    const loraName = payload.lora || config.lora;
+    // Story Studio sends an explicit style-owned LoRA (possibly empty). Never leak a stale
+    // global-config LoRA such as 25d_anima_v1 into a cel, 2.5D-soft or photography project.
+    const loraName = payload.lora || (payload.storyStudio === true ? "" : config.lora);
     if (loraName) {
       const strength = Math.max(0, Math.min(2, Number(payload.loraStrength ?? config.loraStrength) || 1));
       if (useCheckpoint) {
@@ -2450,7 +2455,7 @@ async function runComfy(payload) {
         width: built.width,
         height: built.height,
         model: payload.unet || config.unet,
-        lora: payload.lora || config.lora || "",
+        lora: payload.lora || (payload.storyStudio === true ? "" : config.lora) || "",
         style: String(payload.style || ""),
         performanceProfile: payload.performanceProfile || "manual",
         pixelProfile: payload.pixelProfile || "manual",
@@ -2864,7 +2869,7 @@ async function runApi(payload) {
         width: built.width,
         height: built.height,
         model: payload.unet || config.unet,
-        lora: payload.lora || config.lora || "",
+        lora: payload.lora || (payload.storyStudio === true ? "" : config.lora) || "",
         performanceProfile: payload.performanceProfile || "manual",
         pixelProfile: payload.pixelProfile || "manual",
         pixelTier: payload.pixelTier || "",

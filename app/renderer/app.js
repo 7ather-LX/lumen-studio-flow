@@ -7113,7 +7113,30 @@ async function characterFactsByTag(tag) {
         id, label: STYLES[id].label || id, tags: String(STYLES[id].tags || ""),
         negative: String(STYLES[id].negative || ""), hint: String(STYLES[id].hint || ""),
         model: STYLE_MODELS[id]?.modelMode === "checkpoint" ? "checkpoint" : "anima",
+        modelSpec: { ...(STYLE_MODELS[id] || {}) }, lora: STYLES[id].lora || "", loraStrength: STYLES[id].loraStrength ?? null,
+        loraStack: (STYLES[id].loraStack || []).map((x) => ({ ...x })), mappedLora: state.styleLoras?.[id] || "",
+        family: ["real-simulation", "semi-real-simulation", "ultrareal"].includes(id) ? "real" : /^(?:2\.5d-|painterly$|bilibili-25d$|25d-lora$|target-25d$|gal-3d$)/.test(id) ? "2.5d" : "illustration",
       }));
+    },
+    async searchCharacters(query, limit = 24) {
+      const tokens = String(query || "").toLowerCase().trim().split(/\s+/).filter(Boolean); if (!tokens.length) return [];
+      const rows = await loadCharacterCatalog(); const scored = [];
+      for (const row of rows) {
+        const names = [row.tag, row.zh, row.name, row.work_zh, row.work, ...(row.aliases || [])].filter(Boolean).join(" ").toLowerCase();
+        if (!tokens.every((token) => names.includes(token))) continue;
+        let score = 0; for (const token of tokens) { if (String(row.zh || "").toLowerCase().startsWith(token) || String(row.name || "").toLowerCase().startsWith(token)) score += 3; else score += 1; }
+        scored.push({ row, score: score + Math.min(3, Number(row.pop) || 0) });
+      }
+      return scored.sort((a, b) => b.score - a.score).slice(0, Math.min(40, limit)).map(({ row }) => ({
+        id: "ch-" + String(row.tag).toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 55), name: row.zh || row.name || row.tag, zh: row.zh || row.name || row.tag,
+        canonical: row.tag, work: row.work || "", aliases: [row.tag, row.zh, row.name, ...(row.aliases || [])].filter(Boolean), appearance: (row.tags || []).filter(Boolean), kind: "character", source: "catalog", locked: true,
+      }));
+    },
+    sanitizeStoryPrompt(styleId, prompt) {
+      const text = String(prompt || "");
+      if (styleId === "ultrareal") return cleanUltrarealPrompt(text) + ", @2025 score_8";
+      if (["real-simulation", "semi-real-simulation"].includes(styleId)) return guardRealSimulationPrompt(text);
+      return text;
     },
     async resolveCharacters(text) {
       const facts = await characterFactsFor(text || "");
@@ -7132,14 +7155,16 @@ async function characterFactsByTag(tag) {
     },
     async debugCharacterFacts(text) { return await characterFactsFor(text || ""); },
     renderPreset(preset, aspect, styleId) {
-      const a = ASPECTS[aspect] || ASPECTS["3:4"], draft = preset === "draft", auto = STYLE_AUTO_PARAMS[styleId] || STYLE_AUTO_PARAMS["anima-base"], model = STYLE_MODELS[styleId] || {};
+      const a = ASPECTS[aspect] || ASPECTS["3:4"], draft = preset === "draft", auto = STYLE_AUTO_PARAMS[styleId] || STYLE_AUTO_PARAMS["anima-base"], model = STYLE_MODELS[styleId] || {}, style = STYLES[styleId] || {};
+      const loraStrength = model.loraStrength ?? style.loraStrength ?? 1;
       return {
         width: draft ? a.lowWidth : a.width, height: draft ? a.lowHeight : a.height,
         steps: draft ? 24 : auto.steps, cfg: draft ? 4.5 : auto.cfg,
         pixelProfile: draft ? "low" : "high", pixelTier: draft ? "low" : "high", performanceProfile: draft ? "low" : "quality",
         hires: !draft, hiresScale: 1.5, hiresSteps: draft ? 0 : 10,
-        unet: model.unet || state.config?.unet || "anima-base-v1.0.safetensors", modelMode: model.modelMode || state.config?.modelMode || "anima", checkpoint: model.checkpoint || "",
-        lora: model.lora || "", loraStrength: model.loraStrength ?? 1, loraStack: (model.loraStack || STYLES[styleId]?.loraStack || []).map((item) => ({ ...item })), style: styleId,
+        unet: model.unet || (draft ? "anima-base-v1.0.safetensors" : "Anima-2.9B-preview-v1.safetensors"), modelMode: model.modelMode || "anima", checkpoint: model.checkpoint || "",
+        lora: model.lora || state.styleLoras?.[styleId] || style.lora || "", loraStrength,
+        loraStack: (model.loraStack || style.loraStack || []).map((item) => ({ name: item.name, strength: item.strength })), style: styleId,
       };
     },
     notify(message) { try { toast(String(message || "")); } catch {} },

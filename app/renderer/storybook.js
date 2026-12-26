@@ -4,10 +4,13 @@
   const bridge = window.flow, Core = window.LumenStoryCore, HOST = window.LumenStoryHost, $ = (s) => document.querySelector(s);
   if (!bridge || !Core || !HOST) return;
   const STYLES = HOST.getStyles(), ASPECTS = ["3:4", "2:3", "1:1", "4:3", "3:2", "16:9"];
-  const S = { list: [], project: null, stage: "outline", selectedPageId: null, history: [], future: [], busy: "", notice: "", error: "", saveTimer: null, saving: null, dirty: false, urls: {}, pendingUrls: new Set(), pendingPolish: null, queueRunning: false, queuePaused: false, queueStopped: false };
+  const S = { list: [], project: null, stage: "outline", selectedPageId: null, history: [], future: [], busy: "", notice: "", error: "", saveTimer: null, saving: null, dirty: false, urls: {}, pendingUrls: new Set(), pendingPolish: null, queueRunning: false, queuePaused: false, queueStopped: false, catalog: null, nsfwLib: null, charSearchResults: [] };
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const opt = (v, label, current) => `<option value="${esc(v)}"${String(v) === String(current) ? " selected" : ""}>${esc(label)}</option>`;
-  const styleNow = (p = S.project) => STYLES.find((s) => s.id === p?.styleId) || STYLES[0] || { id: "anime-cel", tags: "", negative: "" };
+  const styleNow = (p = S.project) => {
+    const base = STYLES.find((s) => s.id === p?.styleId) || STYLES[0] || { id: "anime-cel", tags: "", negative: "" };
+    return { ...base, guard: (text, id) => HOST.sanitizeStoryPrompt(id, text) };
+  };
   const pageNow = () => S.project?.pages.find((p) => p.id === S.selectedPageId) || S.project?.pages[0] || null;
   const statusLabel = { empty: "未生成", ready: "已生成", edited: "手改稿", stale: "待更新" };
   const busyText = () => ({ outline: "本地 AI 正在编排分页大纲…", keyword: "本地 AI 正在编写当前页关键词…", polish: "本地 AI 正在优化当前页关键词…", generate: "正在逐页生图…", save: "正在保存…" }[S.busy] || "");
@@ -15,6 +18,10 @@
   function notice(text, bad = false) { S.notice = bad ? "" : text; S.error = bad ? text : ""; }
   function renderNotice() { return `${S.notice ? `<div class="sx-notice ok">${esc(S.notice)}</div>` : ""}${S.error ? `<div class="sx-notice bad">${esc(S.error)}</div>` : ""}`; }
   async function refreshList() { try { S.list = await bridge.storyList(); } catch (e) { S.error = `读取项目列表失败：${e.message || e}`; } }
+  async function loadLibraries() {
+    try { const r = await fetch("./reference-catalog.json"); if (r.ok) { const d = await r.json(); S.catalog = { pose: (d.entries || []).filter((x) => x.kind === "pose"), costume: (d.entries || []).filter((x) => String(x.kind || "").startsWith("costume")) }; } } catch {}
+    try { const r = await fetch("./nsfw-tags.json"); if (r.ok) S.nsfwLib = await r.json(); } catch {}
+  }
   function render() {
     const scroller = $(".main"), top = scroller?.scrollTop || 0;
     $("#storyApp").innerHTML = `${rail()}${S.project ? renderWorkspace() : renderNewForm()}`;
@@ -56,8 +63,23 @@
       <div class="sx-style-lock"><b>画风锁定：${esc(st.label)}</b><span>${esc(st.hint || "所有页面使用同一套质量、画风与负面规则，镜头和情节可以变化。")}</span></div>
       <div class="sx-char-head"><div><span class="eyebrow">AUTHORITATIVE CAST</span><h4>角色与稳定外观</h4></div><small>姓名、canonical 与稳定外观是全册真相；服装和临时状态在每页单独写。</small></div>
       <div class="sx-character-grid">${p.characters.map(characterCard).join("") || `<div class="sx-empty">尚未识别到具名角色。AI 生成大纲后会列出新实体，你可以在生成前补充角色名。原生角色库中已有的名字会自动带入。</div>`}</div>
+      <div class="sx-char-add"><input id="sxCharacterSearch" placeholder="搜索角色库并添加：中文名 / 英文名 / 作品名" value="${esc(S.charQuery || "")}" /><button type="button" class="sx-btn" data-action="character-search">搜索角色库</button></div>
+      ${S.charSearchResults.length ? `<div class="sx-char-results">${S.charSearchResults.map((c, i) => `<div><b>${esc(c.name)}</b><span>${esc(c.canonical)} · ${esc(c.work)}</span><button type="button" class="sx-btn tiny" data-action="character-add" data-index="${i}">＋ 加入档案</button></div>`).join("")}</div>` : ""}
+      ${adultPanel(p)}
+      ${datalists()}
       <div class="sx-pages-head"><div><span class="eyebrow">PAGES / BEATS</span><h4>${p.pages.length} 个页面 · ${p.pages.reduce((n, x) => n + x.beats.length, 0)} 个情节节拍</h4></div><button type="button" class="sx-btn" data-action="page-add" data-after="${esc(p.pages[p.pages.length - 1]?.id || "")}" ${p.pages.length >= Core.MAX_PAGES ? "disabled" : ""}>＋ 添加空白页</button></div>
       ${p.pages.length ? `<div class="sx-pages">${p.pages.map((pg, i) => renderPageCard(pg, i)).join("")}</div>` : `<div class="sx-empty big"><b>还没有分页大纲</b><span>填写故事想法后，点击右上角“让本地 AI 编排大纲”。也可以创建空页面手动编写。</span></div>`}`;
+  }
+
+  function datalists() {
+    if (!S.catalog) return "";
+    return `<datalist id="sxPoseList">${S.catalog.pose.map((x) => `<option value="${esc(x.name)}">${esc(x.category || "")} · ${esc(String(x.prompt || "").slice(0, 100))}</option>`).join("")}</datalist><datalist id="sxCostumeList">${S.catalog.costume.map((x) => `<option value="${esc(x.name)}">${esc(x.category || "")} · ${esc(String(x.keywords || x.prompt || "").slice(0, 100))}</option>`).join("")}</datalist>`;
+  }
+  function adultPanel(p) {
+    const a = p.settings.adult || { enabled: false, tags: [] };
+    if (!a.enabled) return `<details class="sx-library-box"><summary>NSFW 标签库 · 默认关闭</summary><p>本地成人向参考标签，默认绝不注入。仅在故事与全部角色均为成年人虚构创作时，由你明确开启并手工选择；不会自动升级尺度。开启后标签按项目级应用到全册，请只选适合全册的项，具体页动作/场景仍写在页卡。</p><button type="button" class="sx-btn" data-action="adult-enable">我已确认，开启标签库</button></details>`;
+    const groups = S.nsfwLib?.groups || [];
+    return `<details class="sx-library-box adult-on" open><summary>NSFW 标签库 · 已开启（项目级，手动选择 ${a.tags.length} 项）</summary><p>只把明确勾选的标签原样注入关键词；取消勾选立即失效。系统仍拒绝含未成年相关词的故事开启此模式。</p><button type="button" class="sx-btn danger tiny" data-action="adult-disable">关闭并清空成人标签</button>${groups.map((g) => `<div class="sx-nsfw-group"><b>${esc(g.name)}</b><div>${g.items.map((it) => `<label class="sx-nsfw-chip${a.tags.includes(it.tag) ? " active" : ""}"><input type="checkbox" data-adult-tag="${esc(it.tag)}" ${a.tags.includes(it.tag) ? "checked" : ""}/>${esc(it.zh)}<small>${esc(it.tag)}</small></label>`).join("")}</div></div>`).join("")}</details>`;
   }
 
   function characterCard(c) {
@@ -73,7 +95,11 @@
       <div class="sx-field span3"><span>本页出场角色、衣着与临时状态 <small>${esc(missing)}</small></span><div class="sx-casts">${pg.cast.map((c) => castRow(pg, c)).join("") || `<div class="sx-empty">这一页还没绑定角色。</div>`}</div><div class="sx-add-cast"><select data-add-cast-select="${esc(pg.id)}">${p.characters.filter((ch) => !pg.cast.some((c) => c.characterId === ch.id)).map((ch) => opt(ch.id, `＋ 添加：${ch.name}`, "")).join("") || `<option value="">所有角色已在本页</option>`}</select><button type="button" class="sx-btn tiny" data-action="cast-add" data-page="${esc(pg.id)}" ${pg.locked || !p.characters.some((ch) => !pg.cast.some((c) => c.characterId === ch.id)) ? "disabled" : ""}>加入本页</button></div></div>
       <label class="sx-field"><span>地点</span><input data-page="${esc(pg.id)}" data-page-field="setting" value="${esc(pg.setting)}" ${pg.locked ? "disabled" : ""} placeholder="例如：室内游泳池边" /></label><label class="sx-field"><span>时间与光线</span><input data-page="${esc(pg.id)}" data-page-field="timeLight" value="${esc(pg.timeLight)}" ${pg.locked ? "disabled" : ""} placeholder="例如：午后，明亮自然光" /></label><label class="sx-field"><span>情绪氛围</span><input data-page="${esc(pg.id)}" data-page-field="mood" value="${esc(pg.mood)}" ${pg.locked ? "disabled" : ""} placeholder="例如：清凉、放松、期待" /></label>
       <label class="sx-field"><span>动作</span><input data-page="${esc(pg.id)}" data-page-field="action" value="${esc(pg.action)}" ${pg.locked ? "disabled" : ""} placeholder="一个清晰瞬间的主要动作" /></label><label class="sx-field"><span>表情</span><input data-page="${esc(pg.id)}" data-page-field="expression" value="${esc(pg.expression)}" ${pg.locked ? "disabled" : ""} placeholder="例如：轻松微笑，看向水面" /></label><label class="sx-field"><span>镜头 / 构图</span><input data-page="${esc(pg.id)}" data-page-field="camera" value="${esc(pg.camera)}" ${pg.locked ? "disabled" : ""} placeholder="例如：全身，正面略侧" /></label>
-      <label class="sx-field span3"><span>画面建议 <small>只写怎么画，不要要求图中出现文字</small></span><textarea rows="2" data-page="${esc(pg.id)}" data-page-field="notes" ${pg.locked ? "disabled" : ""}>${esc(pg.notes)}</textarea></label></div><footer class="sx-page-foot"><span>连续性：改动本页会保守地标记本页及后续页的旧关键词/旧图片过期，绝不会删除旧图。</span><button type="button" class="sx-btn tiny" data-action="page-add" data-after="${esc(pg.id)}" ${p.pages.length >= Core.MAX_PAGES ? "disabled" : ""}>＋ 在此页后插入一页</button></footer></article>`;
+      <label class="sx-field span3"><span>画面建议 <small>只写怎么画，不要要求图中出现文字</small></span><textarea rows="2" data-page="${esc(pg.id)}" data-page-field="notes" ${pg.locked ? "disabled" : ""}>${esc(pg.notes)}</textarea></label><div class="sx-field span3"><span>本页本地参考库 <small>可搜索动作/姿势与服装；只影响本页关键词，稳定角色外观仍优先</small></span><div class="sx-page-refs">${referencePicker(pg, "pose", "动作 / 姿势", "搜索动作库：游泳、蹲下、伸手、抬头…")}${referencePicker(pg, "costume", "服装参考", "搜索服装库：水手服、连衣裙、礼服、毛衣…")}</div></div></div><footer class="sx-page-foot"><span>连续性：改动本页会保守地标记本页及后续页的旧关键词/旧图片过期，绝不会删除旧图。</span><button type="button" class="sx-btn tiny" data-action="page-add" data-after="${esc(pg.id)}" ${p.pages.length >= Core.MAX_PAGES ? "disabled" : ""}>＋ 在此页后插入一页</button></footer></article>`;
+  }
+  function referencePicker(pg, kind, label, placeholder) {
+    const ref = pg.refs?.[kind];
+    return `<label class="sx-field"><span>${label}</span><div class="sx-ref-row"><input list="${kind === "pose" ? "sxPoseList" : "sxCostumeList"}" data-page-ref-search="${kind}" data-page="${esc(pg.id)}" value="${esc(ref?.name || "")}" placeholder="${esc(placeholder)}" ${pg.locked ? "disabled" : ""}/><button type="button" class="sx-btn tiny" data-action="ref-clear" data-page="${esc(pg.id)}" data-ref-kind="${kind}" ${!ref || pg.locked ? "disabled" : ""}>清除</button></div>${ref?.promptEnglish ? `<small class="sx-ref-hint">${esc(ref.name)} → ${esc(ref.promptEnglish.slice(0, 170))}${ref.promptEnglish.length > 170 ? "…" : ""}</small>` : `<small class="sx-ref-hint muted">未选参考条目；可从 ${S.catalog ? (kind === "pose" ? S.catalog.pose.length : S.catalog.costume.length) : "…"} 条本地${label}中搜索选择。</small>`}</label>`;
   }
   function castRow(pg, c) {
     const ch = S.project.characters.find((x) => x.id === c.characterId) || { name: c.characterId };
@@ -108,7 +134,7 @@
     if (!S.selectedPageId) S.selectedPageId = pg.id;
     const pending = pendingPages();
     const viewed = candidateView(pg), approvedCount = p.pages.filter((x) => x.approved).length;
-    return `<div class="sx-section-head"><div><span class="eyebrow">STORYBOOK / REVIEW & REPAIR</span><h3>成册审稿</h3><p>按顺序逐页生成；选中任意一页可看候选、改词或只重画这一页。满意稿默认受保护，旧候选始终保留。</p></div><div class="sx-actions"><button type="button" class="sx-btn primary" data-action="queue-start" ${S.busy || !pending.length ? "disabled" : ""}>${S.busy && S.queueRunning ? "逐页生成中…" : `开始 / 继续生成待办（${pending.length} 页）`}</button><button type="button" class="sx-btn" data-action="queue-pause" ${!S.busy || !S.queueRunning ? "disabled" : ""}>${S.queuePaused ? "继续出图" : "完成当前页后暂停"}</button><button type="button" class="sx-btn danger" data-action="queue-stop" ${!S.busy || !S.queueRunning ? "disabled" : ""}>停止当前生成</button></div></div>
+    return `<div class="sx-section-head"><div><span class="eyebrow">STORYBOOK / REVIEW & REPAIR</span><h3>成册审稿</h3><p>按顺序逐页生成；选中任意一页可看候选、改词或只重画这一页。满意稿默认受保护，旧候选始终保留。</p></div><div class="sx-actions"><label class="sx-inline-setting">每页候选<select data-project-field="candidateCount" ${S.busy ? "disabled" : ""}>${[1, 2, 3, 4].map((n) => opt(n, `${n} 张`, p.render.candidateCount)).join("")}</select></label><button type="button" class="sx-btn primary" data-action="queue-start" ${S.busy || !pending.length ? "disabled" : ""}>${S.busy && S.queueRunning ? "逐页生成中…" : `开始 / 继续生成待办（${pending.length} 页）`}</button><button type="button" class="sx-btn" data-action="queue-pause" ${!S.busy || !S.queueRunning ? "disabled" : ""}>${S.queuePaused ? "继续出图" : "完成当前页后暂停"}</button><button type="button" class="sx-btn danger" data-action="queue-stop" ${!S.busy || !S.queueRunning ? "disabled" : ""}>停止当前生成</button></div></div>
       <div class="sx-progress"><span style="width:${Math.round((p.pages.filter((x) => x.candidates.length).length / p.pages.length) * 100)}%"></span></div><div class="sx-filmstrip">${p.pages.map((x, i) => { const c = x.candidates.find((z) => z.id === x.adoptedCandidateId) || x.candidates[x.candidates.length - 1]; return `<button type="button" class="sx-film-card${x.id === pg.id ? " active" : ""} ${x.approved ? "approved" : ""}" data-action="select-page" data-page="${esc(x.id)}"><div class="sx-thumb">${c ? `<img data-src-path="${esc(c.path)}" alt="第${i + 1}页缩略图" />` : `<span>${x.generation.status === "running" ? "生成中…" : x.keywords.prompt ? "待生成" : "先写关键词"}</span>`}</div><b>${String(i + 1).padStart(2, "0")} · ${esc(x.title)}</b><small>${x.approved ? "★ 满意稿" : x.stale ? "已变更 · 待更新" : x.generation.status === "failed" ? "失败 · 可重试" : x.candidates.length ? `${x.candidates.length} 个候选` : x.generation.status === "running" ? "正在画…" : "待生成"}</small></button>`; }).join("")}</div>
       <div class="sx-review-grid"><div class="sx-stage-view"><div class="sx-stage-head"><div><span class="eyebrow">PAGE ${String(p.pages.indexOf(pg) + 1).padStart(2, "0")} / ${p.pages.length}</span><h4>${esc(pg.title)}</h4></div><div class="sx-actions">${pg.approved ? `<span class="sx-pill mint">★ 满意稿，受保护</span><button type="button" class="sx-btn tiny" data-action="unapprove" data-page="${esc(pg.id)}">取消保护</button>` : `<button type="button" class="sx-btn tiny" data-action="approve-viewed" data-page="${esc(pg.id)}" ${!viewed ? "disabled" : ""}>设为满意稿</button>`}<button type="button" class="sx-btn tiny" data-action="adopt-viewed" data-page="${esc(pg.id)}" ${!viewed || viewed.id === pg.adoptedCandidateId ? "disabled" : ""}>采用正在看的候选</button></div></div>
       <div class="sx-stage-image">${viewed ? `<img data-src-path="${esc(viewed.path)}" alt="第${p.pages.indexOf(pg) + 1}页正在审阅的候选" />` : `<div class="sx-empty big"><b>${pg.generation.status === "running" ? "正在画这一页…" : pg.generation.status === "failed" ? "这一页生成失败" : pg.keywords.prompt ? "这一页还没有图" : "先为这一页准备关键词"}</b><span>${esc(pg.generation.error || "无需一次成功：先出候选，再局部重抽，满意后设为满意稿。")}</span></div>`}</div>
@@ -190,6 +216,7 @@
     const prompt = String(data?.prompt || data?.positive || "").trim(); if (!prompt) throw new Error("缺少 prompt");
     if (/[\u3400-\u9fff]/.test(prompt)) throw new Error("prompt 混入中文，必须改为英文标签");
     if (prompt.length < 30) throw new Error("prompt 太短，未给出足够画面标签");
+    if (!/\b(?:wearing|dressed\s+in|clothed\s+in|outfit|clothes|clothing|cardigan|sweater|jacket|coat|dress|shirt|blouse|skirt|trousers|pants|shorts|uniform|swimsuit|swimwear|bikini|robe|gown|apron|hoodie|vest|kilt|jeans)\b/i.test(prompt)) throw new Error("prompt 没有写到本页衣着，可能把角色画成裸露或漏掉服装；请补全后再提交");
     const tail = prompt.split(/[,，]/).pop().trim();
     if (/^[a-z]$/i.test(tail) || /(?:^|\s)[a-z]$/i.test(tail)) throw new Error("prompt 最后一项像是被截断的半句话，未完整写完");
     if (/(?:^|,\s*)(?:lumen studio flow|lumen studio)(?:\s*,|$)/i.test(prompt)) throw new Error("prompt 混入作品/软件名，不是本页画面标签");
@@ -202,11 +229,11 @@
     if (!polish && ["ready", "edited"].includes(page.keywords.status) && !page.stale && !confirm("这一页已有保存的关键词。重新生成会替换当前关键词（若已手改也会被覆盖），旧项目版本仍可恢复。继续吗？")) return;
     await flushSave(); S.busy = polish ? "polish" : "keyword"; S.error = ""; S.notice = polish ? "正在比较并优化当前页关键词…" : `正在为第 ${S.project.pages.indexOf(page) + 1} 页编写关键词…`; render();
     try {
-      const p = S.project, messages = polish ? Core.buildKeywordPolishMessages(p, pageId) : Core.buildKeywordMessages(p, pageId);
+      const p = S.project, styleSpec = styleNow(p), messages = polish ? Core.buildKeywordPolishMessages(p, pageId, styleSpec) : Core.buildKeywordMessages(p, pageId, styleSpec);
       let draft = null, semanticError = null;
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const retryHint = attempt ? [{ role: "user", content: "上一次输出的 prompt 不完整（疑似在半个词或半句话处截断，或混入了非画面内容）。请从开头完整重写当前页的 JSON：prompt 用逗号分隔的完整英文标签，约40–70项即可，不要长段落小说；所有词必须完整，最后一项必须是完整标签。只输出 JSON。" }] : [];
-        const { data } = await llmJson(attempt ? [...messages, ...retryHint] : messages, (why) => Core.buildKeywordRepairRequest(p, pageId, why), "keywords");
+        const { data } = await llmJson(attempt ? [...messages, ...retryHint] : messages, (why) => Core.buildKeywordRepairRequest(p, pageId, why, styleSpec), "keywords");
         try { draft = parseKeywordDraft(data); break; } catch (e) { semanticError = e; }
       }
       if (!draft) throw semanticError || new Error("关键词不完整");
@@ -255,7 +282,9 @@
           const rp = HOST.renderPreset(p.render.preset, p.aspect, p.styleId);
           const lastSeed = pg.candidates[pg.candidates.length - 1]?.seed ?? pg.generation.lastSeed;
           const seed = seedMode === "fixed" && Number.isFinite(Number(lastSeed)) && Number(lastSeed) >= 0 ? Number(lastSeed) : Math.floor(Math.random() * 2147483000);
-          const payload = { ...rp, prompt: pg.keywords.prompt, originalPrompt: pg.keywords.prompt, negative: pg.keywords.negative, originalNegative: pg.keywords.negative, batch: p.render.candidateCount, seed, performanceProfile: rp.performanceProfile, pixelProfile: rp.pixelProfile, autoCorrect: false, faceDetail: false, repairNote: "", repeatIdentity: Core.compileKeywords(p, pg, { prompt: pg.keywords.draft || "", negative_additions: [] }, styleNow(p)).repeatIdentity };
+          const subjectCount = pg.cast.reduce((n, c) => n + Math.max(1, Number(c.instances) || 1), 0);
+          const storyHasNonhuman = pg.cast.some((c) => { const ch = p.characters.find((x) => x.id === c.characterId); return ch && !ch.canonical; });
+          const payload = { ...rp, prompt: pg.keywords.prompt, originalPrompt: pg.keywords.prompt, negative: pg.keywords.negative, originalNegative: pg.keywords.negative, batch: p.render.candidateCount, seed, performanceProfile: rp.performanceProfile, pixelProfile: rp.pixelProfile, autoCorrect: false, faceDetail: false, repairNote: "", storyStudio: true, storySubjectCount: subjectCount, storyHasNonhuman, repeatIdentity: Core.compileKeywords(p, pg, { prompt: pg.keywords.draft || "", negative_additions: [] }, styleNow(p)).repeatIdentity };
           const res = await bridge.generate(payload);
           if (!res?.images?.length) throw new Error("生成器没有返回图片");
           for (const im of res.images) if (im.url && im.path) S.urls[im.path] = im.url;
@@ -287,6 +316,11 @@
     if (action === "undo") { if (!S.history.length || S.busy) return; S.future.push(Core.clone(p)); S.project = S.history.pop(); S.dirty = true; scheduleSave(); render(); return; }
     if (action === "redo") { if (!S.future.length || S.busy) return; S.history.push(Core.clone(p)); S.project = S.future.pop(); S.dirty = true; scheduleSave(); render(); return; }
     if (action === "save-now") { await flushSave(); notice("项目已保存到本机。"); render(); return; }
+    if (action === "character-search") { const q = $("#sxCharacterSearch")?.value.trim() || ""; if (!q) { S.charSearchResults = []; render(); return; } S.charQuery = q; try { S.charSearchResults = await HOST.searchCharacters(q, 24); if (!S.charSearchResults.length) notice("角色库未找到匹配项。可试试中文名、英文名或作品名。"); render(); } catch (e) { notice(e.message, true); render(); } return; }
+    if (action === "character-add") { const c = S.charSearchResults[Number(el.dataset.index)]; if (!c) return; const before = p.characters.length, next = Core.addCharacter(p, c); S.charSearchResults = []; S.charQuery = ""; if (next.characters.length === before) { notice("该角色已在档案中。"); render(); } else { notice(`已从角色库加入 ${c.name}，请到对应页的“加入本页”选择登场。`); apply(next); } return; }
+    if (action === "ref-clear") { const next = Core.setPageReference(p, pageId, el.dataset.refKind, null); notice("已清除本页参考库条目，相关关键词标待更新。"); apply(next); return; }
+    if (action === "adult-enable") { if (!confirm("成人向标签仅限成年人虚构创作。确认故事与全部角色均为成年人，并自行选择需要的本地标签？默认关闭时绝不生效。")) return; try { const next = Core.setAdultMode(p, true); notice("已开启本地 NSFW 标签选择。只注入你明确勾选的标签。"); apply(next); await flushSave(); } catch (e) { notice(e.message, true); render(); } return; }
+    if (action === "adult-disable") { S.notice = "已关闭并清空成人标签。"; apply(Core.setAdultMode(p, false), { reason: "adult-disable" }); return; }
     if (action === "delete-project") { if (S.busy) return; if (!confirm(`删除《${p.title}》？故事项目记录将从本机移除（普通作品库里的图片不会自动删除）。`)) return; await bridge.storyDelete(p.id); S.project = null; S.history = []; S.future = []; await refreshList(); render(); return; }
     if (action === "export-project") { await flushSave(); try { const text = await bridge.storyExport(p.id); const blob = new Blob([text], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${p.title || "storybook"}.lumen-story.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); notice("项目备份已导出。"); render(); } catch (e) { notice(e.message, true); render(); } return; }
     if (action === "import-project") { $("#storyImportFile").value = ""; $("#storyImportFile").click(); return; }
@@ -322,6 +356,17 @@
   async function handleChange(el) {
     const p = S.project; if (!p) return;
     if (el.id === "storyNewPreset") return;
+    if (el.dataset.adultTag) { apply(Core.toggleAdultTag(p, el.dataset.adultTag), { reason: "adult-tags" }); return; }
+    if (el.dataset.pageRefSearch) {
+      const kind = el.dataset.pageRefSearch, pg = p.pages.find((x) => x.id === el.dataset.page); if (!pg) return;
+      const value = el.value.trim(); if (!value) { if (pg.refs?.[kind]) apply(Core.setPageReference(p, pg.id, kind, null)); return; }
+      const entry = S.catalog?.[kind]?.find((x) => x.name === value) || S.catalog?.[kind]?.find((x) => x.id === value); if (!entry) { notice("请从本地参考库候选中选择一个完整条目名称。", true); render(); return; }
+      const raw = kind === "pose" ? entry.prompt : (entry.keywords || entry.prompt);
+      const english = String(raw || "").split(/[,，；;]+/).map((x) => x.trim()).filter((x) => x && !/[\u3400-\u9fff]/.test(x)).join(", ");
+      if (!english) { notice("该参考条目没有可用的英文标签，请换一条。", true); render(); return; }
+      const next = Core.setPageReference(p, pg.id, kind, { id: entry.id, name: entry.name, promptEnglish: english });
+      notice(`已选用${kind === "pose" ? "动作/姿势" : "服装"}参考：${entry.name}。只影响本页，相关关键词标待更新。`); apply(next); return;
+    }
     if (el.dataset.projectField) {
       const f = el.dataset.projectField; let next = Core.clone(p);
       if (f === "title") { next.title = el.value.trim() || next.title; next.settings.titleSource = "user"; }
@@ -355,7 +400,7 @@
 
   const app = $("#storyApp");
   app.addEventListener("click", (ev) => { const node = ev.target.closest("[data-action]"); if (!node || node.disabled) return; ev.preventDefault(); void handleAction(node.dataset.action, node).catch((e) => { S.busy = ""; notice(`操作失败：${e.message || e}`, true); render(); }); });
-  app.addEventListener("change", (ev) => { if (ev.target.matches("textarea[data-keyword-editor],textarea[data-page],input[data-beat-field],input[data-page],input[data-cast-field],textarea[data-char-field],input[data-char-field],input[data-project-field],textarea[data-project-field],select[data-project-field],select[data-page-field],input[data-page-field]")) void handleChange(ev.target).catch((e) => { notice(e.message, true); render(); }); });
+  app.addEventListener("change", (ev) => { if (ev.target.matches("textarea[data-keyword-editor],textarea[data-page],input[data-beat-field],input[data-page],input[data-cast-field],textarea[data-char-field],input[data-char-field],input[data-project-field],textarea[data-project-field],select[data-project-field],select[data-page-field],input[data-page-field],input[data-page-ref-search],input[data-adult-tag]")) void handleChange(ev.target).catch((e) => { notice(e.message, true); render(); }); });
   app.addEventListener("submit", (ev) => { if (ev.target.id === "storyNewForm") { ev.preventDefault(); void createFromForm(); } });
   app.addEventListener("dragstart", (ev) => { const b = ev.target.closest?.(".sx-beat"); if (!b || b.getAttribute("draggable") !== "true") return; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", JSON.stringify({ page: b.dataset.beatPage, beat: b.dataset.beatId })); b.classList.add("dragging"); });
   app.addEventListener("dragend", (ev) => { ev.target.closest?.(".sx-beat")?.classList.remove("dragging"); document.querySelectorAll(".sx-page.dragover").forEach((x) => x.classList.remove("dragover")); });
@@ -366,5 +411,5 @@
   window.addEventListener("lumen-view", (ev) => { if (ev.detail === "story") { void (async () => { await refreshList(); render(); })(); } });
   window.addEventListener("beforeunload", () => { if (S.dirty && S.project) { try { bridge.storySave(S.project); } catch {} } });
   // Initial project list is ready before first navigation; keep create view untouched until clicked.
-  void refreshList().then(render);
+  void Promise.all([refreshList(), loadLibraries()]).then(render);
 })();
