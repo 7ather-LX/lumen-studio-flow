@@ -9,6 +9,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { createWorkNotesStore } = require("./work-notes-store.cjs");
+const { createStoryStore } = require("./story-store.cjs");
 
 // 产品变体：legacy（默认）/ pro / lite，由构建时写入 package.json
 const LUMEN_VARIANT = (() => {
@@ -56,6 +57,31 @@ const LLM_RESPONSE_FORMAT = {
       required: ["character", "work", "style", "artist", "prompt", "negative_prompt", "notes"],
       additionalProperties: false,
     },
+  },
+};
+
+// Story Studio has its own task schemas. The legacy prompt-assistant grammar above only allows
+// seven keyword fields; reusing it for a multi-page outline makes the model unable to emit pages.
+const STORY_OUTLINE_RESPONSE_FORMAT = {
+  type: "json_schema",
+  json_schema: {
+    name: "lumen_story_outline",
+    schema: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        characters: { type: "array", items: { type: "object", properties: { name: { type: "string" }, kind: { type: "string" }, appearance: { type: "array", items: { type: "string" } }, source: { type: "string" } }, required: ["name"], additionalProperties: false } },
+        pages: { type: "array", items: { type: "object", properties: { title: { type: "string" }, summary: { type: "string" }, beats: { type: "array", items: { type: "string" } }, cast: { type: "array", items: { type: "object", properties: { name: { type: "string" }, costume: { type: "string" }, state: { type: "string" }, instances: { type: "integer" } }, required: ["name", "costume", "state"], additionalProperties: false } }, setting: { type: "string" }, timeLight: { type: "string" }, mood: { type: "string" }, action: { type: "string" }, expression: { type: "string" }, camera: { type: "string" }, notes: { type: "string" } }, required: ["title", "summary", "beats", "cast", "setting", "timeLight", "mood", "action", "expression", "camera", "notes"], additionalProperties: false } },
+      },
+      required: ["title", "characters", "pages"], additionalProperties: false,
+    },
+  },
+};
+const STORY_KEYWORD_RESPONSE_FORMAT = {
+  type: "json_schema",
+  json_schema: {
+    name: "lumen_story_page_keywords",
+    schema: { type: "object", properties: { prompt: { type: "string" }, negative_additions: { type: "array", items: { type: "string" } }, notes: { type: "string" } }, required: ["prompt", "negative_additions", "notes"], additionalProperties: false },
   },
 };
 
@@ -2084,7 +2110,9 @@ async function chatLlm(payload) {
   const messages = Array.isArray(payload?.messages) ? payload.messages.slice(-12) : [];
   const controller = new AbortController();
   llmAbortController = controller;
-  const abortTimer = setTimeout(() => controller.abort(), 180000);
+  // Story outline/keywords run on CPU in conservative mode and a multi-page structured outline
+  // legitimately takes several minutes. Ordinary prompt-assistant calls keep the old 3-minute budget.
+  const abortTimer = setTimeout(() => controller.abort(), payload?.storySchema === "outline" ? 480000 : payload?.storySchema === "keywords" ? 300000 : 180000);
   try {
   if ((config.llmMode || "local") === "external") {
     if (!config.llmApiUrl) throw new Error("请先在设置中填写外部 AI API 地址");
@@ -2127,13 +2155,13 @@ async function chatLlm(payload) {
       messages: finalMessages,
       temperature: qwen4 ? 0.7 : 0.4,
       top_p: qwen4 ? 0.8 : 0.9,
-      max_tokens: 2600,
       stream: true,
       repeat_penalty: qwen4 ? 1.0 : 1.10,
       repeat_last_n: qwen4 ? 512 : 1024,
       ...(qwen4 ? { presence_penalty: 1.5 } : {}),
       chat_template_kwargs: { enable_thinking: false },
-      response_format: LLM_RESPONSE_FORMAT,
+      response_format: payload?.storySchema === "outline" ? STORY_OUTLINE_RESPONSE_FORMAT : payload?.storySchema === "keywords" ? STORY_KEYWORD_RESPONSE_FORMAT : LLM_RESPONSE_FORMAT,
+      max_tokens: payload?.storySchema === "outline" ? 3200 : payload?.storySchema === "keywords" ? 2000 : 2600,
     }),
     signal: controller.signal,
   });
@@ -3380,6 +3408,31 @@ function workNotesStore() {
 }
 ipcMain.handle("flow:work-notes:load", () => workNotesStore().load());
 ipcMain.handle("flow:work-notes:save", (_event, payload) => workNotesStore().save(payload));
+
+// ---------- Lumen 故事画室 / 无字连环画（本地项目） ----------
+let storyStoreCache = null;
+function storyStore() {
+  const root = dataRoot();
+  if (!storyStoreCache || storyStoreCache.rootDir !== root) {
+    storyStoreCache = createStoryStore(path.join(root, "story-studio"));
+    storyStoreCache.rootDir = root;
+  }
+  return storyStoreCache;
+}
+ipcMain.handle("flow:story:list", () => storyStore().list());
+ipcMain.handle("flow:story:load", (_event, id) => storyStore().load(id));
+ipcMain.handle("flow:story:save", (_event, project) => storyStore().save(project));
+ipcMain.handle("flow:story:delete", (_event, id) => storyStore().remove(id));
+ipcMain.handle("flow:story:export", (_event, id) => storyStore().exportText(id));
+ipcMain.handle("flow:story:import", (_event, text) => storyStore().importText(text));
+ipcMain.handle("flow:story:image", (_event, requested) => {
+  try {
+    const root = path.resolve(outputDir()); const file = path.resolve(String(requested || ""));
+    if (!file.startsWith(root + path.sep) || !/\.(png|jpe?g|webp)$/i.test(file)) return "";
+    const buf = fs.readFileSync(file); const ext = path.extname(file).toLowerCase();
+    return `data:${ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg"};base64,${buf.toString("base64")}`;
+  } catch { return ""; }
+});
 
 // ---------- 隐藏作品 ----------
 function hiddenWorksPath() {

@@ -943,10 +943,11 @@
     document.querySelectorAll(".nav-item").forEach((node) => node.classList.toggle("active", node.dataset.view === view));
     const title = $("#viewTitle");
     if (title) {
-      title.textContent = view === "gallery" ? "Archive" : view === "upscale" ? "Upscale" : "Create";
+      title.textContent = view === "gallery" ? "Archive" : view === "upscale" ? "Upscale" : view === "story" ? "Story Studio" : "Create";
     }
     if (view === "gallery") void loadGallery();
     if (view === "upscale") void loadUpscaleSources();
+    if (view === "story") window.dispatchEvent(new CustomEvent("lumen-view", { detail: view }));
   }
 
   function setStatus(ok, label, detail) {
@@ -3178,7 +3179,7 @@ async function characterFactsByTag(tag) {
         if (start < 0) break;
         const end = start + needle.length;
         const left = start > 0 && (STRONG_NAME_EDGE_RE.test(haystack[start - 1]) || STRONG_NAME_PREFIX_RE.test(haystack.slice(Math.max(0, start - 8), start)) || STRONG_NAME_COUNT_PREFIX_RE.test(haystack.slice(Math.max(0, start - 24), start)));
-        const right = end < haystack.length && (STRONG_NAME_EDGE_RE.test(haystack[end]) || STRONG_NAME_SUFFIX_RE.test(haystack.slice(end, end + 8)));
+        const right = end < haystack.length && (STRONG_NAME_EDGE_RE.test(haystack[end]) || STRONG_NAME_SUFFIX_RE.test(haystack.slice(end, end + 8)) || /^为主(?:角|人公)/.test(haystack.slice(end, end + 6)));
         if ((start === 0 || left) && (end === haystack.length || right)) ranges.push([start, end]);
         from = start + 1;
       }
@@ -7102,6 +7103,47 @@ async function characterFactsByTag(tag) {
       });
     });
   }
+
+  // Read-only host adapter for the independent Story Studio renderer module.
+  // Reuses the same curated character catalog, style tags/models and presets; no second style database.
+  window.LumenStoryHost = {
+    version: () => bridge.version(),
+    getStyles() {
+      return Object.keys(STYLES).map((id) => ({
+        id, label: STYLES[id].label || id, tags: String(STYLES[id].tags || ""),
+        negative: String(STYLES[id].negative || ""), hint: String(STYLES[id].hint || ""),
+        model: STYLE_MODELS[id]?.modelMode === "checkpoint" ? "checkpoint" : "anima",
+      }));
+    },
+    async resolveCharacters(text) {
+      const facts = await characterFactsFor(text || "");
+      if (!facts) return [];
+      const out = [];
+      for (const line of facts.split("\n")) {
+        if (!line.startsWith("CANONICAL:")) continue;
+        const part = (name) => String(line.match(new RegExp("(?:^| \\| )" + name + ":\\s*([^|\\n]+)"))?.[1] || "").trim();
+        const canonical = part("CANONICAL"), work = part("work"), zh = part("zh");
+        const tags = part("tags").split(",").map((x) => x.trim()).filter(Boolean);
+        out.push({ id: "ch-" + canonical.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 55), name: zh || canonical, zh: zh || canonical, canonical, work, aliases: [canonical, zh].filter(Boolean), appearance: tags, kind: "character", source: "catalog", locked: true });
+      }
+      const repeat = Number((facts.match(/INSTANCE_COUNT:\s*(\d+)/) || [])[1]) || 1;
+      if (out.length === 1 && repeat >= 2) out[0].defaultInstances = Math.min(6, repeat);
+      return out;
+    },
+    async debugCharacterFacts(text) { return await characterFactsFor(text || ""); },
+    renderPreset(preset, aspect, styleId) {
+      const a = ASPECTS[aspect] || ASPECTS["3:4"], draft = preset === "draft", auto = STYLE_AUTO_PARAMS[styleId] || STYLE_AUTO_PARAMS["anima-base"], model = STYLE_MODELS[styleId] || {};
+      return {
+        width: draft ? a.lowWidth : a.width, height: draft ? a.lowHeight : a.height,
+        steps: draft ? 24 : auto.steps, cfg: draft ? 4.5 : auto.cfg,
+        pixelProfile: draft ? "low" : "high", pixelTier: draft ? "low" : "high", performanceProfile: draft ? "low" : "quality",
+        hires: !draft, hiresScale: 1.5, hiresSteps: draft ? 0 : 10,
+        unet: model.unet || state.config?.unet || "anima-base-v1.0.safetensors", modelMode: model.modelMode || state.config?.modelMode || "anima", checkpoint: model.checkpoint || "",
+        lora: model.lora || "", loraStrength: model.loraStrength ?? 1, loraStack: (model.loraStack || STYLES[styleId]?.loraStack || []).map((item) => ({ ...item })), style: styleId,
+      };
+    },
+    notify(message) { try { toast(String(message || "")); } catch {} },
+  };
 
   luckInit();
 })();

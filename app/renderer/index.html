@@ -6,6 +6,7 @@
     <title>Lumen Studio Flow</title><!--LITE_MARKER-->
     <link rel="icon" type="image/png" href="./icon.png" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./storybook.css" />
   </head>
   <body>
     <div class="app-shell">
@@ -36,6 +37,7 @@
           <button class="nav-item" id="workflowButton"><span class="nav-index">08</span><span>工作流</span></button>
         <button class="nav-item" id="helpButton"><span class="nav-index">09</span><span>使用说明</span></button>
         <button class="nav-item" data-view="upscale"><span class="nav-index">10</span><span>高清化</span></button>
+        <button class="nav-item" data-view="story" id="storyNav"><span class="nav-index">11</span><span>故事画室</span></button>
         </nav>
 
         <div class="sidebar-section">
@@ -620,6 +622,10 @@
             <img id="upscaleResultImage" alt="upscaled result" />
           </div>
         </section>
+        <section class="view" id="view-story">
+          <div id="storyApp" class="sx-shell" aria-label="故事画室"></div>
+          <input type="file" id="storyImportFile" accept=".json,application/json" class="hidden" />
+        </section>
       </main>
     </div>
 
@@ -882,7 +888,7 @@
       <div class="modal help-modal">
         <div class="modal-head">
           <div>
-            <span class="eyebrow">GUIDE · v0.3.71</span>
+            <span class="eyebrow">GUIDE · v0.4.0</span>
             <h2>Lumen Studio Flow 使用手册 · 速查版</h2>
           </div>
           <button class="icon-button" id="closeHelp" title="关闭">×</button>
@@ -930,6 +936,7 @@
             <p><b>画风：</b>共 28 种。全新部署的新手先试“Anima 基础 / 平面赛璐珞 / 2.5D 厚涂 / 2.5D 柔光 / 跟随提示词”，以及黑白日漫、水墨、复古、粉彩、线稿、浮世绘、Q版、电影光影、日系插画、赛博霓虹；这些不依赖额外文件。点胶囊会同时套入推荐步数/CFG/重绘/风格强度，之后仍可手动改；鼠标悬停可看说明。</p>
             <p><b>“缺依赖”标记：</b>首次部署只含基础 Anima 底模、Qwen 文本编码器与 VAE。软件会读取正在运行的 ComfyUI 实际模型清单：需要额外 LoRA、专用底模或 Checkpoint 但本机未安装的画风会以金色虚线标“缺依赖”。点它不会切换、也不会提交生成，下方会写明缺哪些文件。全新环境通常可使用 15/28 种；精细质感、现实模拟、半现实模拟、插件现实模拟、2.5D 半写实、Galgame 3D、清透赛璐珞、柔和萌系、B站精选三种、2.5D LoRA、目标 2.5D 需要另装配套文件。这不是显卡不行，也不是基础下载坏包；安装对应文件并重启引擎后标记会自动消失。</p>
             <p><b>同一角色出现两次（v0.3.71）：</b>可以写“两个澜灯，左穿白水手服、右穿黑哥特裙”，让 AI 助手或手写提示保留同一角色两个实例。软件现在能识别“两个＋角色名”，把角色库里的 canonical 与全部稳定外观（发色/瞳色/眼镜/呆毛等）逐实例重复，并要求左右各自绑定服装；不会再把同角色误猜成别的作品，也不把两套衣服堆在同一人身上。服装可以不同，但脸和身份锚点共用；最终仍是生成模型，建议固定种子多抽择优。</p>
+            <p><b>故事画室 · 本地无字连环画（v0.4.0）：</b>左侧第 11 项“故事画室”是专门的结构化编辑器，不是聊天框。三步：①“故事与分页大纲”写故事、期望页数、画风；本地 AI 用独立故事结构生成分页情节、节拍、服装/临时状态与画面建议。角色库里的名字（如澜灯）自动带入权威稳定外观；AI 新拟的非人角色（如 Blue Slime）标“待核对”，可改外观。可直接改每页字段、拖动节拍或按 ←/→ 移到别页、上移/下移页、锁定、撤销/重做、自动保存；改动使受影响页的关键词与已有图片标“待更新”，绝不删旧图/满意稿。②“逐页关键词”可查看/手改最终真正提交的正向与负向词；AI 优化先展示旧稿与建议，只有确认才替换；程序注入权威外观、锁定全册画风，不画图中文字。③“画册审稿”逐页生成，可暂停后继续、失败重试；每页独立候选池，换新种子/沿用上次种子只重画选中页，并排比较采用，满意稿受保护，旧候选永远保留。真实生成仍有随机性与模型上限（复杂互动可能融合、单生物提示可能多画）；不承诺一次成功或像素级一致。</p>
             <p><b>标准提示词顺序（结构化）：</b>把提示词拆成 01 质量/安全、02 人数与角色、03 作品、04 @画师、05 普通标签、06 自然语言，实时预览“最终提示词”。它不会丢掉上方自由提示词，两者会合并去重；“复制”复制最终词。</p>
             <p><b>一句话生成：</b>在“一句话描述”里写画面，点“生成标准提示词”填进结构化字段；点“AI 一起写”打开露米对话专门补全角色/画风/画师。</p>
             <p><b>随机灵感：</b>“🎲 随机灵感”按角色/动作/场景/表情/服装/画风抽一组，可切“普通 / NSFW”；抽到后“填入提示词”“交给 AI 写词”或“再抽一次”。</p>
@@ -1017,7 +1024,7 @@
             </ul>
           </details>
 
-          <p class="help-foot">本页是 v0.3.71 的界面速查；完整步骤、实拍截图、专项路线见“打开完整图文教程”。项目：GitHub <code>7ather-LX/lumen-studio-flow</code>；作者：Banan1ce_up。软件完全免费，全部生成本机完成。</p>
+          <p class="help-foot">本页是 v0.4.0 的界面速查；完整步骤、实拍截图、专项路线见“打开完整图文教程”。项目：GitHub <code>7ather-LX/lumen-studio-flow</code>；作者：Banan1ce_up。软件完全免费，全部生成本机完成。</p>
         </div>
       </div>
     </div>
@@ -1280,6 +1287,8 @@
     <script src="./characters.js"></script>
     <script src="./style-availability.js"></script>
     <script src="./app.js"></script>
+    <script src="./story-core.js"></script>
+    <script src="./storybook.js"></script>
 
       </body>
 </html>
