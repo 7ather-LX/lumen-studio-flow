@@ -4,7 +4,7 @@
   const bridge = window.flow, Core = window.LumenStoryCore, HOST = window.LumenStoryHost, $ = (s) => document.querySelector(s);
   if (!bridge || !Core || !HOST) return;
   const STYLES = HOST.getStyles(), ASPECTS = ["3:4", "2:3", "1:1", "4:3", "3:2", "16:9"];
-  const S = { list: [], project: null, stage: "outline", selectedPageId: null, history: [], future: [], busy: "", notice: "", error: "", saveTimer: null, saving: null, dirty: false, urls: {}, pendingUrls: new Set(), pendingPolish: null, queueRunning: false, queuePaused: false, queueStopped: false, catalog: null, nsfwLib: null, charSearchResults: [] };
+  const S = { list: [], project: null, stage: "outline", selectedPageId: null, history: [], future: [], busy: "", notice: "", error: "", saveTimer: null, saving: null, dirty: false, urls: {}, pendingUrls: new Set(), pendingPolish: null, queueRunning: false, queuePaused: false, queueStopped: false, catalog: null, nsfwLib: null, charSearchResults: [], collapsedPages: new Set() };
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const opt = (v, label, current) => `<option value="${esc(v)}"${String(v) === String(current) ? " selected" : ""}>${esc(label)}</option>`;
   const styleNow = (p = S.project) => {
@@ -40,7 +40,7 @@
     return `<section class="sx-content"><div class="sx-hero"><span class="eyebrow">01 / IDEA</span><h2>把一个故事，变成可以翻阅的画册</h2><p>先写想法，本地 AI 会安排分页情节。你可以在结构化大纲里逐页修改、移动节拍，再逐页生成与重画。一页 = 一张无字完整插画。</p></div>
       <form id="storyNewForm" class="sx-form"><label class="sx-field"><span>故事标题（可留空，让 AI 起名）</span><input id="storyNewTitle" maxlength="100" placeholder="例如：澜灯的夏日泳池" /></label>
       <label class="sx-field"><span>故事想法 <b>越具体，随机性越低：主人公、想去哪里、发生什么、如何收尾</b></span><textarea id="storyNewBrief" rows="8" required placeholder="例如：以澜灯为主角，做一本 5 页的无字连环画。夏天她去游泳池游泳：从来到泳池、更衣、准备下水、在水中畅游，到傍晚上岸休息。需要清楚表现衣着变化和上岸后湿发未干，整体是轻松清凉的日常氛围。"></textarea></label>
-      <div class="sx-form-grid"><label class="sx-field"><span>期望页数</span><select id="storyNewPages">${opt("", "自动决定（建议 3–8 页）", "")}${opt(3, "3 页", "")}${opt(4, "4 页", "")}${opt(5, "5 页", "")}${opt(6, "6 页", "")}${opt(8, "8 页", "")}${opt(10, "10 页", "")}</select></label>
+      <div class="sx-form-grid"><label class="sx-field"><span>期望页数</span><select id="storyNewPages">${opt("", "自动（短篇建议 3–8 页）", "")}${[3,4,5,6,8,10,12,16,20,24,30,40,50,60,80,100,120].map((n) => opt(n, `${n} 页${n >= 30 ? " · 长故事分批" : ""}`, "")).join("")}</select></label>
       <label class="sx-field"><span>全册锁定画风</span><select id="storyNewStyle">${STYLES.map((s) => opt(s.id, s.label, "anime-cel")).join("")}</select></label>
       <label class="sx-field"><span>画幅</span><select id="storyNewAspect">${ASPECTS.map((a) => opt(a, a, "3:4")).join("")}</select></label>
       <label class="sx-field"><span>生成档位</span><select id="storyNewPreset">${opt("draft", "轻量草稿 · 768 档 · 更快", "draft")}${opt("standard", "标准成稿 · 高像素 / Hires", "draft")}</select></label></div>
@@ -51,7 +51,7 @@
   function renderWorkspace() {
     const p = S.project;
     return `<section class="sx-content"><header class="sx-project-head"><div class="sx-title-row"><span class="eyebrow">STORY PROJECT · ${esc(p.id)}</span><input class="sx-title-input" data-project-field="title" maxlength="100" value="${esc(p.title)}" title="点击编辑标题" /></div><div class="sx-badges"><span class="sx-pill lime">${esc(styleNow().label)}</span><span class="sx-pill">${esc(p.aspect)}</span><span class="sx-pill">${p.pages.length} 页</span><span class="sx-pill">${p.pages.filter((x) => x.candidates.length).length} 页有图</span><span class="sx-pill mint">${p.pages.filter((x) => x.approved).length} 页满意</span></div>
-      <div class="sx-toolbar"><button type="button" class="sx-btn" data-action="undo" ${S.history.length ? "" : "disabled"}>↶ 撤销</button><button type="button" class="sx-btn" data-action="redo" ${S.future.length ? "" : "disabled"}>↷ 重做</button><button type="button" class="sx-btn" data-action="save-now">${S.dirty ? "保存待写入…" : "已自动保存"}</button><span class="sx-spacer"></span><button type="button" class="sx-btn" data-action="export-project">导出项目</button><button type="button" class="sx-btn danger" data-action="delete-project">删除项目</button></div>
+      <div class="sx-toolbar"><span class="sx-pill lime" title="大纲与关键词仅本机Qwen；图片仅本机ComfyUI；外部API模式在此功能中被硬阻止">严格本地 · 文本与图片均不外发</span><button type="button" class="sx-btn" data-action="undo" ${S.history.length ? "" : "disabled"}>↶ 撤销</button><button type="button" class="sx-btn" data-action="redo" ${S.future.length ? "" : "disabled"}>↷ 重做</button><button type="button" class="sx-btn" data-action="save-now">${S.dirty ? "保存待写入…" : "已自动保存"}</button><span class="sx-spacer"></span><button type="button" class="sx-btn" data-action="export-project">导出项目</button><button type="button" class="sx-btn danger" data-action="delete-project">删除项目</button></div>
       <nav class="sx-stages" aria-label="画册制作阶段"><button type="button" data-action="stage" data-stage="outline" class="${S.stage === "outline" ? "active" : ""}"><i>01</i><span>故事与分页大纲<small>编辑剧情 · 角色事实 · 连续性</small></span></button><button type="button" data-action="stage" data-stage="keywords" class="${S.stage === "keywords" ? "active" : ""}"><i>02</i><span>逐页关键词<small>可查看 · 可手改 · 可单页优化</small></span></button><button type="button" data-action="stage" data-stage="album" class="${S.stage === "album" ? "active" : ""}"><i>03</i><span>画册审稿<small>连续出图 · 候选比较 · 局部重画</small></span></button></nav>
       ${S.busy ? `<div class="sx-busy"><span class="sx-spinner"></span>${esc(busyText())}${S.queueRunning ? `<button class="sx-btn" data-action="queue-pause">${S.queuePaused ? "继续出图" : "完成当前页后暂停"}</button><button class="sx-btn danger" data-action="queue-stop">停止当前生成</button>` : ""}</div>` : ""}${renderNotice()}${S.stage === "outline" ? renderOutline() : S.stage === "keywords" ? renderKeywords() : renderAlbum()}</section>`;
   }
@@ -59,7 +59,7 @@
   function renderOutline() {
     const p = S.project, st = styleNow();
     return `<div class="sx-section-head"><div><span class="eyebrow">OUTLINE / EDITABLE</span><h3>分页大纲</h3><p>这里是主编辑器，不是聊天窗口。每个字段都归你修改；拖动节拍可换页。</p></div><button type="button" class="sx-btn primary" data-action="outline-generate" ${S.busy ? "disabled" : ""}>${p.pages.length ? "AI 重新编排（覆盖当前页）" : "让本地 AI 编排大纲"}</button></div>
-      <div class="sx-brief-grid"><label class="sx-field"><span>故事原始想法</span><textarea rows="4" data-project-field="brief" placeholder="修改后可点“AI 重新编排”">${esc(p.brief)}</textarea></label><div class="sx-project-controls"><label class="sx-field"><span>页数意愿</span><input type="number" min="1" max="24" data-project-field="pageCountHint" value="${esc(p.settings.pageCountHint || 5)}" /></label><label class="sx-field"><span>全册画风（锁定）</span><select data-project-field="styleId">${STYLES.map((s) => opt(s.id, s.label, p.styleId)).join("")}</select></label><label class="sx-field"><span>画幅</span><select data-project-field="aspect">${ASPECTS.map((a) => opt(a, a, p.aspect)).join("")}</select></label><label class="sx-field"><span>生成档位</span><select data-project-field="preset">${opt("draft", "轻量草稿", p.render.preset)}${opt("standard", "标准成稿", p.render.preset)}</select></label><label class="sx-field"><span>每页候选张数</span><select data-project-field="candidateCount">${[1, 2, 3, 4].map((n) => opt(n, `${n} 张${n > 1 ? "（逐页批量返回，供挑选）" : ""}`, p.render.candidateCount)).join("")}</select></label></div></div>
+      <div class="sx-brief-grid"><label class="sx-field"><span>故事原始想法</span><textarea rows="4" data-project-field="brief" placeholder="修改后可点“AI 重新编排”">${esc(p.brief)}</textarea></label><div class="sx-project-controls"><label class="sx-field"><span>页数意愿</span><input type="number" min="1" max="120" data-project-field="pageCountHint" value="${esc(p.settings.pageCountHint || 5)}" /></label><label class="sx-field"><span>全册画风（锁定）</span><select data-project-field="styleId">${STYLES.map((s) => opt(s.id, s.label, p.styleId)).join("")}</select></label><label class="sx-field"><span>画幅</span><select data-project-field="aspect">${ASPECTS.map((a) => opt(a, a, p.aspect)).join("")}</select></label><label class="sx-field"><span>生成档位</span><select data-project-field="preset">${opt("draft", "轻量草稿", p.render.preset)}${opt("standard", "标准成稿", p.render.preset)}</select></label><label class="sx-field"><span>每页候选张数</span><select data-project-field="candidateCount">${[1, 2, 3, 4].map((n) => opt(n, `${n} 张${n > 1 ? "（逐页批量返回，供挑选）" : ""}`, p.render.candidateCount)).join("")}</select></label></div></div>
       <div class="sx-style-lock"><b>画风锁定：${esc(st.label)}</b><span>${esc(st.hint || "所有页面使用同一套质量、画风与负面规则，镜头和情节可以变化。")}</span></div>
       <div class="sx-char-head"><div><span class="eyebrow">AUTHORITATIVE CAST</span><h4>角色与稳定外观</h4></div><small>姓名、canonical 与稳定外观是全册真相；服装和临时状态在每页单独写。</small></div>
       <div class="sx-character-grid">${p.characters.map(characterCard).join("") || `<div class="sx-empty">尚未识别到具名角色。AI 生成大纲后会列出新实体，你可以在生成前补充角色名。原生角色库中已有的名字会自动带入。</div>`}</div>
@@ -89,6 +89,9 @@
   function renderPageCard(pg, i) {
     const p = S.project;
     const missing = pg.cast.length ? "" : "未绑定角色";
+    if (S.collapsedPages?.has(pg.id)) {
+      return `<article class="sx-page collapsed${pg.locked ? " locked" : ""}${pg.stale ? " stale" : ""}" data-page-card="${esc(pg.id)}"><header class="sx-page-head"><span class="sx-page-no">${String(i + 1).padStart(2, "0")}</span><b class="sx-collapsed-title">${esc(pg.title)}</b><span class="sx-pill">${pg.keywords.status === "empty" ? "关键词待生成" : statusLabel[pg.keywords.status] || pg.keywords.status}</span>${pg.approved ? `<span class="sx-pill mint">满意稿</span>` : ""}${pg.stale ? `<span class="sx-pill warn">待更新</span>` : ""}${pg.locked ? `<span class="sx-pill">已锁定</span>` : ""}<span class="sx-spacer"></span><button type="button" class="sx-btn tiny" data-action="page-expand" data-page="${esc(pg.id)}">展开编辑 ▾</button></header><div class="sx-collapsed-body"><p>${esc(pg.summary || "（还没有摘要）")}</p><small>${pg.cast.map((c) => { const ch = p.characters.find((x) => x.id === c.characterId); return `${ch?.name || "?"}：${c.costume || "未指定衣着"}${c.state ? " / " + c.state : ""}`; }).join(" ｜ ") || "未绑定角色"} · ${pg.beats.length} 个节拍</small></div></article>`;
+    }
     return `<article class="sx-page${pg.locked ? " locked" : ""}${pg.stale ? " stale" : ""}" data-page-card="${esc(pg.id)}"><header class="sx-page-head"><span class="sx-page-no">${String(i + 1).padStart(2, "0")}</span><input class="sx-page-title" data-page="${esc(pg.id)}" data-page-field="title" value="${esc(pg.title)}" ${pg.locked ? "disabled" : ""} /><span class="sx-pill">${pg.keywords.status === "empty" ? "关键词待生成" : statusLabel[pg.keywords.status] || pg.keywords.status}</span>${pg.approved ? `<span class="sx-pill mint">满意稿 · 已保护</span>` : ""}${pg.stale ? `<span class="sx-pill warn">已修改 · 待更新</span>` : ""}<span class="sx-spacer"></span><label class="sx-check"><input type="checkbox" data-action="page-lock" data-page="${esc(pg.id)}" ${pg.locked ? "checked" : ""}/> 锁定本页</label><button type="button" class="sx-icon" title="上移页面" data-action="page-up" data-page="${esc(pg.id)}" ${i === 0 ? "disabled" : ""}>↑</button><button type="button" class="sx-icon" title="下移页面" data-action="page-down" data-page="${esc(pg.id)}" ${i === p.pages.length - 1 ? "disabled" : ""}>↓</button><button type="button" class="sx-icon danger" title="删除本页" data-action="page-delete" data-page="${esc(pg.id)}" ${p.pages.length <= 1 ? "disabled" : ""}>×</button></header>
       ${pg.locked ? `<div class="sx-lock-note">本页已锁定，字段与节拍只读；解锁后可编辑。</div>` : ""}<div class="sx-page-grid"><label class="sx-field span3"><span>本页剧情摘要</span><textarea rows="2" data-page="${esc(pg.id)}" data-page-field="summary" ${pg.locked ? "disabled" : ""}>${esc(pg.summary)}</textarea></label>
       <div class="sx-field span3"><span>情节节拍 <small>拖动左侧把手到别的页；也可用 ← → 移动。改动会影响这一页及后续页。</small></span><div class="sx-beats">${pg.beats.map((b, bi) => `<div class="sx-beat" draggable="${!pg.locked}" data-beat-page="${esc(pg.id)}" data-beat-id="${esc(b.id)}"><span class="sx-beat-handle" title="拖动到其他页">⠿</span><input data-beat-page="${esc(pg.id)}" data-beat-id="${esc(b.id)}" data-beat-field="text" value="${esc(b.text)}" ${pg.locked ? "disabled" : ""}/><button type="button" class="sx-icon" data-action="beat-left" data-beat-page="${esc(pg.id)}" data-beat-id="${esc(b.id)}" title="移到上一页" ${i === 0 || pg.locked ? "disabled" : ""}>←</button><button type="button" class="sx-icon" data-action="beat-right" data-beat-page="${esc(pg.id)}" data-beat-id="${esc(b.id)}" title="移到下一页" ${i === p.pages.length - 1 || pg.locked ? "disabled" : ""}>→</button><button type="button" class="sx-icon danger" data-action="beat-delete" data-beat-page="${esc(pg.id)}" data-beat-id="${esc(b.id)}" ${pg.locked ? "disabled" : ""}>×</button></div>`).join("") || `<span class="sx-muted">还没有节拍。</span>`}</div><button type="button" class="sx-btn tiny" data-action="beat-add" data-page="${esc(pg.id)}" ${pg.locked ? "disabled" : ""}>＋ 添加节拍</button></div>
@@ -191,6 +194,8 @@
   }
 
   async function llmJson(messages, retryFactory = null, storySchema = "keywords") {
+    const runtimeConfig = await bridge.getConfig();
+    if (String(runtimeConfig?.llmMode || "local") !== "local") throw new Error("严格本地模式：大纲与关键词仅使用本机 AI。请到设置把 AI 模式切回本地；故事画室不会将文本发送到外部 API。");
     let lastError;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const res = await bridge.llmChat({ messages: attempt && retryFactory ? retryFactory(lastError?.message || "格式错误") : messages, storySchema });
@@ -201,15 +206,38 @@
   }
   async function generateOutline() {
     if (S.busy || !S.project) return;
-    if (S.project.pages.length && !confirm("重新让 AI 编排会覆盖当前的分页、手改内容及页面对应关系。旧项目版本仍保存在本机历史中。继续吗？")) return;
-    await flushSave(); S.busy = "outline"; S.notice = "本地 AI 正在编排故事，请保持软件运行。"; S.error = ""; render();
+    const originalProject = S.project, totalPages = Math.min(Core.MAX_PAGES, Math.max(1, Number(originalProject.settings.pageCountHint) || 5)), existing = originalProject.pages.length;
+    const resuming = existing > 0 && existing < totalPages;
+    if (existing && !resuming && !confirm("重新让 AI 编排会覆盖当前的分页、手改内容及页面对应关系。旧项目版本仍保存在本机历史中。继续吗？")) return;
+    await flushSave(); S.busy = "outline"; S.error = ""; S.history.push(Core.clone(originalProject)); if (S.history.length > 30) S.history.shift(); S.future = [];
+    const BATCH = 6; let start = resuming ? existing : 0, current = originalProject, lastWarnings = [];
+    S.notice = totalPages > BATCH ? `长故事分批规划：共 ${totalPages} 页，每批最多 ${BATCH} 页，逐批保存可断点续跑。` : "本地 AI 正在编排故事，请保持软件运行。"; render();
     try {
-      const p = S.project, { data, raw } = await llmJson(Core.buildOutlineMessages(p), (why) => [{ role: "user", content: `上一次输出无法解析：${why}。请只重新输出一个完整合法 JSON，结构必须是 {title,characters,pages}，不要 Markdown。` }, ...Core.buildOutlineMessages(p).slice(0, 1)], "outline");
-      console.debug("[LUMEN_STORY_OUTLINE_RAW]", raw);
-      const { project: next, warnings } = Core.normalizeOutline(data, p);
-      if (S.project.id !== p.id) return;
-      S.busy = ""; apply(next, { reason: "outline-ai" }); S.stage = "outline"; S.selectedPageId = next.pages[0].id; S.notice = `大纲已生成：${next.pages.length} 页。请检查每页服装、临时状态与出场角色，再生成关键词。${warnings.length ? " 提醒：" + warnings.join("；") : ""}`; await flushSave(); render();
-    } catch (e) { S.busy = ""; notice(`大纲生成失败：${e.message || e}。现有内容没有被改动。`, true); render(); }
+      while (start < totalPages && S.project?.id === originalProject.id) {
+        const count = Math.min(BATCH, totalPages - start);
+        S.notice = totalPages > BATCH ? `本地 AI 正在规划第 ${start + 1}–${start + count} 页，共 ${totalPages} 页（已完成 ${start}/${totalPages}，逐批自动保存）。` : "本地 AI 正在编排故事，请保持软件运行。"; render();
+        const opts = { startIndex: start, count, totalPages };
+        const messages = Core.buildOutlineChunkMessages(current, opts);
+        const storyKey = (pg) => String(pg.summary || "").replace(/[\s，。,.!！?？:：;；]/g, "").toLowerCase();
+        const earlierKeys = new Set(current.pages.slice(0, start).map(storyKey).filter((x) => x.length >= 8));
+        let next = null, warnings = [], repeated = null;
+        for (let attempt = 0; attempt < 3 && !next; attempt += 1) {
+          const requestMessages = attempt ? [...messages, { role: "user", content: `上一回复不合格：它重复了已经写过的页「${repeated?.title || "已有页"}」：${String(repeated?.summary || "").slice(0, 140)}。绝不能重写、复制或换标题复述已有事件。现在必须写全新的第 ${start + 1}–${start + count} 页，从第 ${start} 页之后继续推进新地点/新动作/新结果；每页 summary/title 必须与所有前文不同，不要提前跳到结局，也不要删除已有页。只输出合法 JSON。` }] : messages;
+          const { data } = await llmJson(requestMessages, (why) => [...requestMessages.slice(0, 1), { role: "user", content: `上一次输出无法解析（${why}）。请严格只重新输出这一批 ${count} 页的合法 JSON：顶层 {title,characters,pages}，pages 恰好 ${count} 项，不能重复前文。不要 Markdown。` }], "outline");
+          const candidate = Core.normalizeOutline(data, current, { startIndex: start });
+          const fresh = candidate.project.pages.slice(start), seen = new Set();
+          const duplicate = fresh.find((pg) => { const key = storyKey(pg); if (key.length < 8) return false; if (earlierKeys.has(key) || seen.has(key)) return true; seen.add(key); return false; });
+          if (duplicate) { repeated = duplicate; S.notice = `检测到续写重复前文「${duplicate.title}」，正在要求本地 AI 继续下一段（第 ${attempt + 1}/3 次）…`; render(); continue; }
+          next = candidate.project; warnings = candidate.warnings;
+        }
+        if (!next) throw new Error(`续写批连续返回了与前文重复的页面「${repeated?.title || ""}」，为避免伪剧情已拒绝追加；已完成的前 ${start} 页保留，可稍后点继续重试`);
+        const added = next.pages.length - start; if (added <= 0) throw new Error("本批没有返回任何新页面");
+        current = next; S.project = current; S.dirty = true; S.stage = "outline"; S.selectedPageId = current.pages[start]?.id || current.pages[0]?.id; lastWarnings = warnings;
+        start += added; await flushSave(); render();
+      }
+      if (S.project?.id !== originalProject.id) return;
+      S.busy = ""; S.collapsedPages = new Set(current.pages.length > 8 ? current.pages.map((pg) => pg.id) : []); S.notice = `大纲已生成：${current.pages.length} 页。${totalPages > BATCH ? `分 ${Math.ceil(current.pages.length / BATCH)} 批完成并已保存；` : ""}${current.pages.length > 8 ? "为避免长故事编辑卡顿，多页已折叠，点“展开编辑”即可修改；" : ""}之后可逐页审阅衣装/状态与角色，再生成关键词。${lastWarnings.length ? " 提醒：" + lastWarnings.join("；") : ""}`; await flushSave(); render();
+    } catch (e) { S.busy = ""; S.project = current; S.dirty = false; const done = current.pages.length; notice(`大纲生成在第 ${done}/${totalPages} 页中断：${e.message || e}。${done ? `已完成 ${done} 页并保留，可点“继续编排剩余页”断点续跑，不会丢掉已完成页。` : "现有内容没有被改动。"}`, true); render(); }
   }
 
   function parseKeywordDraft(data) {
@@ -267,7 +295,10 @@
   }
   async function generatePages(ids, { seedMode = "random" } = {}) {
     if (S.busy || !ids.length) return;
-    S.queueRunning = true; S.queuePaused = false; S.queueStopped = false; S.busy = "generate"; S.error = ""; S.notice = "正在准备本地引擎…"; render();
+    S.queueRunning = true; S.queuePaused = false; S.queueStopped = false; S.busy = "generate"; S.error = ""; S.notice = "正在准备本地引擎…";
+    const runtimeConfig = await bridge.getConfig();
+    if (String(runtimeConfig?.engine || "local") !== "local") { S.queueRunning = false; S.busy = ""; notice("严格本地模式：本机生图引擎当前被设为外部 API。请到设置切回本机 ComfyUI，故事画室不会将页面提交到外部服务。", true); render(); return; }
+    render();
     try {
       await ensureEngine();
       for (const id of ids) {
@@ -284,12 +315,12 @@
           const seed = seedMode === "fixed" && Number.isFinite(Number(lastSeed)) && Number(lastSeed) >= 0 ? Number(lastSeed) : Math.floor(Math.random() * 2147483000);
           const subjectCount = pg.cast.reduce((n, c) => n + Math.max(1, Number(c.instances) || 1), 0);
           const storyHasNonhuman = pg.cast.some((c) => { const ch = p.characters.find((x) => x.id === c.characterId); return ch && !ch.canonical; });
-          const payload = { ...rp, prompt: pg.keywords.prompt, originalPrompt: pg.keywords.prompt, negative: pg.keywords.negative, originalNegative: pg.keywords.negative, batch: p.render.candidateCount, seed, performanceProfile: rp.performanceProfile, pixelProfile: rp.pixelProfile, autoCorrect: false, faceDetail: false, repairNote: "", storyStudio: true, storySubjectCount: subjectCount, storyHasNonhuman, repeatIdentity: Core.compileKeywords(p, pg, { prompt: pg.keywords.draft || "", negative_additions: [] }, styleNow(p)).repeatIdentity };
+          const payload = { ...rp, prompt: pg.keywords.prompt, originalPrompt: pg.keywords.prompt, negative: pg.keywords.negative, originalNegative: pg.keywords.negative, batch: p.render.candidateCount, seed, performanceProfile: rp.performanceProfile, pixelProfile: rp.pixelProfile, autoCorrect: false, faceDetail: false, repairNote: "", storyStudio: true, storyProjectId: p.id, storyProjectTitle: p.title, storyPageId: id, storyPageTitle: pg.title, storyPageNumber: p.pages.indexOf(pg) + 1, storySubjectCount: subjectCount, storyHasNonhuman, repeatIdentity: Core.compileKeywords(p, pg, { prompt: pg.keywords.draft || "", negative_additions: [] }, styleNow(p)).repeatIdentity };
           const res = await bridge.generate(payload);
           if (!res?.images?.length) throw new Error("生成器没有返回图片");
           for (const im of res.images) if (im.url && im.path) S.urls[im.path] = im.url;
           if (S.queueStopped) { notice("当前页已停止。已完成的其他页与旧候选都保留。"); break; }
-          let updated = Core.addCandidate(S.project, id, res.images, { prompt: pg.keywords.prompt, negative: pg.keywords.negative, seed, preset: p.render.preset });
+          let updated = Core.addCandidate(S.project, id, res.images, { prompt: pg.keywords.prompt, negative: pg.keywords.negative, seed, preset: p.render.preset, provider: "local-comfyui" });
           const pp = updated.pages.find((x) => x.id === id); pp.generation.lastSeed = seed; updated.render.lastSeed = seed;
           S.project = updated; S.dirty = true; S.notice = `第 ${p.pages.indexOf(pg) + 1} 页已返回 ${res.images.length} 张候选。可点开比较、采用或设为满意稿。`; render(); await flushSave();
         } catch (e) {
@@ -303,9 +334,9 @@
     S.queueRunning = false; S.queueStopped = false; S.busy = ""; render(); await flushSave();
   }
 
-  async function openProject(id) {
+  async function openProject(id, preferredStage = "outline") {
     if (S.busy) return; await flushSave();
-    try { const p = await bridge.storyLoad(id); S.project = Core.ensureProject(p); S.history = []; S.future = []; S.stage = S.project.pages.length ? "outline" : "outline"; S.selectedPageId = S.project.pages[0]?.id || null; S.pendingPolish = null; S.viewCandidate = {}; S.notice = ""; S.error = ""; S.dirty = false; render(); } catch (e) { notice(`打开失败：${e.message || e}`, true); render(); }
+    try { const p = await bridge.storyLoad(id); S.project = Core.ensureProject(p); S.history = []; S.future = []; S.stage = preferredStage === "album" || preferredStage === "keywords" ? preferredStage : "outline"; S.selectedPageId = S.project.pages[0]?.id || null; S.pendingPolish = null; S.viewCandidate = {}; S.collapsedPages = new Set(S.project.pages.length > 8 ? S.project.pages.map((pg) => pg.id) : []); S.notice = preferredStage === "album" ? "已从作品栏打开故事画册：可逐页审稿、改词或仅重画选中页。" : ""; S.error = ""; S.dirty = false; render(); } catch (e) { notice(`打开失败：${e.message || e}`, true); render(); }
   }
   async function handleAction(action, el) {
     const p = S.project, pageId = el.dataset.page || "";
@@ -325,6 +356,8 @@
     if (action === "export-project") { await flushSave(); try { const text = await bridge.storyExport(p.id); const blob = new Blob([text], { type: "application/json" }), a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${p.title || "storybook"}.lumen-story.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); notice("项目备份已导出。"); render(); } catch (e) { notice(e.message, true); render(); } return; }
     if (action === "import-project") { $("#storyImportFile").value = ""; $("#storyImportFile").click(); return; }
     if (action === "outline-generate") { await generateOutline(); return; }
+    if (action === "page-expand") { S.collapsedPages.delete(pageId); render(); return; }
+    if (action === "page-collapse") { S.collapsedPages.add(pageId); render(); return; }
     if (action === "page-add") { const n = Core.addPage(p, el.dataset.after); apply(n); return; }
     if (action === "page-delete") { if (!confirm("删除这一页？已有的节拍将随页面移除，旧版本可在项目历史中恢复。")) return; apply(Core.deletePage(p, pageId)); return; }
     if (action === "page-up" || action === "page-down") { const i = p.pages.findIndex((x) => x.id === pageId); apply(Core.movePage(p, pageId, i + (action === "page-up" ? -1 : 1))); return; }
@@ -371,7 +404,7 @@
       const f = el.dataset.projectField; let next = Core.clone(p);
       if (f === "title") { next.title = el.value.trim() || next.title; next.settings.titleSource = "user"; }
       else if (f === "brief") { next.brief = el.value; }
-      else if (f === "pageCountHint") { next.settings.pageCountHint = Math.max(1, Math.min(24, Number(el.value) || 5)); }
+      else if (f === "pageCountHint") { next.settings.pageCountHint = Math.max(1, Math.min(Core.MAX_PAGES, Number(el.value) || 5)); }
       else if (f === "styleId") { next.styleId = el.value; next = Core.markStale(next, { from: 0 }); }
       else if (f === "aspect" || f === "preset") { if (f === "aspect") next.aspect = el.value; else next.render.preset = el.value; next.pages.forEach((pg) => { if (pg.candidates.length) pg.stale = true; }); }
       else if (f === "candidateCount") next.render.candidateCount = Math.max(1, Math.min(4, Number(el.value) || 1));
@@ -409,6 +442,7 @@
   app.addEventListener("drop", (ev) => { const pg = ev.target.closest?.(".sx-page"); if (!pg || !S.project) return; ev.preventDefault(); pg.classList.remove("dragover"); try { const d = JSON.parse(ev.dataTransfer.getData("text/plain")); if (!d.page || !d.beat) return; const next = Core.moveBeat(S.project, d.page, d.beat, pg.dataset.pageCard); if (next === S.project) return; notice("已移动节拍。来源页、目标页及后续页的旧关键词/旧图已标为待更新，旧图未删除。"); apply(next); } catch (e) { notice(e.message, true); render(); } });
   $("#storyImportFile")?.addEventListener("change", async (ev) => { const file = ev.target.files?.[0]; if (!file || !S.project && !$("#storyNewForm")) { /* no project required */ } if (!file) return; try { const text = await file.text(); const p = await bridge.storyImport(text); await refreshList(); await openProject(p.id); notice("已导入故事项目备份。"); render(); } catch (e) { notice(`导入失败：${e.message || e}`, true); render(); } });
   window.addEventListener("lumen-view", (ev) => { if (ev.detail === "story") { void (async () => { await refreshList(); render(); })(); } });
+  window.addEventListener("lumen-open-story", (ev) => { const id = ev.detail?.projectId; if (id) void openProject(id, ev.detail?.stage || "outline"); });
   window.addEventListener("beforeunload", () => { if (S.dirty && S.project) { try { bridge.storySave(S.project); } catch {} } });
   // Initial project list is ready before first navigation; keep create view untouched until clicked.
   void Promise.all([refreshList(), loadLibraries()]).then(render);

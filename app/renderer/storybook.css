@@ -218,4 +218,10 @@
 .sx-ref-hint.muted { color: #7b9988; }
 .sx-inline-setting { display: flex; gap: 6px; align-items: center; color: #9db7a5; font-size: 11px; white-space: nowrap; }
 .sx-inline-setting select { width: auto; padding: 5px 8px; font-size: 11px; }
+.sx-page.collapsed { box-shadow: none; }
+.sx-page.collapsed .sx-page-head { border-bottom: 1px solid #213b2d; }
+.sx-collapsed-title { font-size: 14px; color: #e0eed8; padding: 3px 0; flex: 1 1 200px; }
+.sx-collapsed-body { padding: 9px 15px 11px 52px; display: grid; gap: 5px; }
+.sx-collapsed-body p { margin: 0; color: #bad1bd; font-size: 12px; line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sx-collapsed-body small { color: #819e8d; font-size: 10px; line-height: 1.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1000px) { .sx-page-refs { grid-template-columns: 1fr; } }

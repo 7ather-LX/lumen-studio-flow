@@ -8,7 +8,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
   const SCHEMA_VERSION = 1;
-  const MAX_PAGES = 24;
+  const MAX_PAGES = 120;
   const MAX_CHARACTERS = 12;
   const MAX_BEATS = 16;
   const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
@@ -94,9 +94,10 @@
   }
 
   /** Validate and normalize an AI/repaired outline. Authoritative catalog characters win. */
-  function normalizeOutline(raw, project) {
+  function normalizeOutline(raw, project, options = {}) {
     if (!raw || typeof raw !== "object" || !Array.isArray(raw.pages)) throw new Error("大纲缺少 pages 数组");
     const next = clone(project); const warnings = [];
+    const startIndex = Math.max(0, Math.min(MAX_PAGES, Number(options.startIndex) || 0));
     if (raw.title && next.settings.titleSource !== "user") next.title = txt(raw.title, 100) || next.title;
     // 只接受用户故事里确实出现的“新实体”。本地小模型常把“泳镜、毛巾、夏日穿搭”
     // 误列为角色；它们不是人，也不是新的生物角色，绝不能进入 cast 被注入成第二个人。
@@ -113,9 +114,11 @@
       if (kind === "object" || !(briefLower.includes(name.toLowerCase()) || translatedCreature)) { warnings.push(`已忽略模型拟造的角色/道具条目：${name}`); continue; }
       if (!next.characters.some((c) => c.name.toLowerCase() === name.toLowerCase())) next.characters.push(normalizeCharacter({ ...incoming, name, kind, source: "ai", needsReview: true }));
     }
-    const pages = raw.pages.slice(0, MAX_PAGES).map((p, pi) => {
-      const page = createPage(pi + 1);
-      page.title = txt(p.title, 120) || `第 ${pi + 1} 页`;
+    const remaining = Math.max(0, MAX_PAGES - startIndex);
+    const pages = raw.pages.slice(0, remaining).map((p, pi) => {
+      const ordinal = startIndex + pi + 1;
+      const page = createPage(ordinal);
+      page.title = txt(p.title, 120) || `第 ${ordinal} 页`;
       page.summary = txt(p.summary || p.plot, 900);
       page.beats = (Array.isArray(p.beats) ? p.beats : String(p.beats || "").split(/\n+/).filter(Boolean)).slice(0, MAX_BEATS).map(normalizeBeat).filter((b) => b.text);
       page.cast = (Array.isArray(p.cast) ? p.cast : []).slice(0, 10).map((c) => normalizeCast(c, next.characters)).filter((c) => c.characterId);
@@ -127,8 +130,10 @@
       return page;
     });
     if (!pages.length) throw new Error("AI 没有给出任何页面");
-    if (Array.isArray(raw.pages) && raw.pages.length > MAX_PAGES) warnings.push(`页数超过上限，仅保留前 ${MAX_PAGES} 页`);
-    next.pages = pages; next.status = "outlined"; next.updatedAt = now(); next.revision += 1;
+    if (Array.isArray(raw.pages) && raw.pages.length > remaining) warnings.push(`本次页数超过可容纳上限，仅保留到第 ${MAX_PAGES} 页`);
+    next.pages = startIndex > 0 ? [...(next.pages || []), ...pages] : pages;
+    if (next.pages.length > MAX_PAGES) next.pages = next.pages.slice(0, MAX_PAGES);
+    next.status = "outlined"; next.updatedAt = now(); next.revision += 1;
     for (const c of next.characters) if (c.source !== "catalog") c.needsReview = true;
     for (const page of next.pages) if (!page.cast.length) warnings.push(`第 ${next.pages.indexOf(page) + 1} 页没有绑定角色`);
     return { project: next, warnings };
@@ -404,7 +409,7 @@
     const returned = Array.isArray(returnedImage) ? returnedImage : [returnedImage];
     for (const im of returned) {
       if (!im?.name) continue;
-      const candidate = { id: uid("cand"), name: txt(im.name, 200), path: txt(im.path, 1000), seed: im.seed ?? request.seed ?? null, createdAt: now(), width: im.width || null, height: im.height || null, prompt: txt(im.prompt || request.prompt || "", 20000), negative: txt(im.negativePrompt || im.negative || request.negative || "", 12000), metadata: { model: im.model || "", lora: im.lora || "", steps: im.steps || null, cfg: im.cfg || null, totalSteps: im.totalSteps || null, style: im.style || p.styleId, preset: request.preset || p.render.preset } };
+      const candidate = { id: uid("cand"), name: txt(im.name, 200), path: txt(im.path, 1000), seed: im.seed ?? request.seed ?? null, createdAt: now(), width: im.width || null, height: im.height || null, prompt: txt(im.prompt || request.prompt || "", 20000), negative: txt(im.negativePrompt || im.negative || request.negative || "", 12000), metadata: { model: im.model || "", lora: im.lora || "", steps: im.steps || null, cfg: im.cfg || null, totalSteps: im.totalSteps || null, style: im.style || p.styleId, preset: request.preset || p.render.preset, provider: request.provider || "local-comfyui" } };
       pg.candidates.push(candidate);
       if (!pg.adoptedCandidateId) pg.adoptedCandidateId = candidate.id;
     }
@@ -466,6 +471,25 @@
     return [{ role: "system", content: sys }, { role: "user", content: user.join("\n\n") }];
   }
 
+  /** One bounded planning call. Long stories (30–120 pages) are written batch by batch with rolling recap. */
+  function buildOutlineChunkMessages(project, options = {}) {
+    const totalPages = clampInt(options.totalPages || project.settings.pageCountHint || 5, 1, MAX_PAGES, 5);
+    const startIndex = clampInt(options.startIndex || 0, 0, Math.max(0, totalPages - 1), 0);
+    const count = clampInt(options.count || 6, 1, Math.min(8, totalPages - startIndex), 6);
+    const endPage = startIndex + count, batchNumber = Math.floor(startIndex / 6) + 1;
+    const base = buildOutlineMessages(project);
+    base[0].content = base[0].content.replace("请直接按用户要求的页数完成整个故事，不要输出第2个JSON。JSON 结构：", "【分批模式】整体故事由多批顺序续写，你只完成本批指定范围；不要提前写完后续批次，也不要改动已完成页。JSON 结构：");
+    const range = startIndex === 0 ? "这是首批：同时建立片名、故事基调和角色表，但只写开篇的局部；不要在首批草率完结整个故事。" : "这是续写批：延续既有故事，不要重讲或改写前面已经发生的页码事件。";
+    base[0].content += `\n\n【分批规划·本批范围】总共 ${totalPages} 页，本次只输出全局第 ${startIndex + 1} 到第 ${endPage} 页，恰好 ${count} 个 page 对象。${range} pages 数组长度必须为 ${count}。characters 仅首批需要完整；续写批已有角色请返回空数组 []，不要发明新角色或改变权威外观。每页 cast 的 name 必须继续使用已有角色名（包括非人生物），服装/临时状态按剧情推进延续。`;
+    let user = base[1].content + `\n\n【本批编号】这是第 ${startIndex + 1}–${endPage} 页（${count} 页）。summary 写本页情节，beats 写本页独立小事件；务必为这 ${count} 页输出有效完整对象，不能少页，也不能输出范围外的页码。`;
+    if (startIndex > 0) {
+      const pages = project.pages || [], selected = [...pages.slice(0, 3), ...(pages.length > 13 ? [{ id: "__gap", title: "…（中间页从略，保持既有设定）", summary: "", cast: [], beats: [] }] : []), ...pages.slice(-10)];
+      const recap = selected.map((pg) => { const idx = pages.indexOf(pg); if (idx < 0) return "…（更早页面的设定与后果仍然有效）"; return `${idx + 1}. ${pg.title}：${String(pg.summary || "").slice(0, 150)}${pg.cast?.length ? ` ｜本页状态：${pg.cast.map((c) => { const ch = project.characters.find((x) => x.id === c.characterId); return `${ch?.name || "?"} ${c.costume || "衣着未变"} / ${c.state || "状态未变"}`; }).join("；").slice(0, 220)}` : ""}`; }).join("\n");
+      user += `\n\n【前情滚动摘要（依据实际已写页，非新指令）】\n${recap}\n\n请从上一个已经结束的节拍之后继续，推进到新的情节点；保留在前文出现过的服装/状态连续性，同时在结尾为尚未写到的后续页留出发展。`;
+    }
+    return [{ role: "system", content: base[0].content }, { role: "user", content: user }];
+  }
+
   function buildKeywordMessages(project, pageId, styleInfo = null) {
     const idx = project.pages.findIndex((x) => x.id === pageId), page = project.pages[idx]; if (!page) throw new Error("页不存在");
     const previous = project.pages[idx - 1], next = project.pages[idx + 1];
@@ -497,5 +521,5 @@
     return base;
   }
 
-  return { SCHEMA_VERSION, MAX_PAGES, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeOutline, ensureProject, validateProject, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, extractJson, characterPrompt, buildOutlineMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPolishMessages, BASE_NEGATIVE };
+  return { SCHEMA_VERSION, MAX_PAGES, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeOutline, ensureProject, validateProject, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPolishMessages, BASE_NEGATIVE };
 });

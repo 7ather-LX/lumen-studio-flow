@@ -1138,6 +1138,33 @@ input[type="range"]::-webkit-slider-thumb {
   opacity: 0.85;
 }
 
+/* One Archive entry per multi-page Story Studio project. All page seeds stay on disk. */
+.gallery-story-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid rgba(214, 255, 121, 0.36);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0d1913;
+  aspect-ratio: 3 / 4;
+  color: #edf5e3;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.24);
+}
+.gallery-story-item img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0.82; transition: opacity 0.18s, transform 0.25s; }
+.gallery-story-item:hover { border-color: var(--lime); }
+.gallery-story-item:hover img { opacity: 0.95; transform: scale(1.025); }
+.gallery-story-blank { display: grid; place-items: center; width: 100%; height: 100%; color: #9fbc99; font-family: var(--mono); letter-spacing: 0.13em; }
+.gallery-story-badge { position: absolute; top: 9px; left: 9px; padding: 4px 8px; border-radius: 12px; background: rgba(8, 19, 13, 0.88); border: 1px solid rgba(214, 255, 121, 0.56); color: var(--lime); font-size: 9px; font-weight: 650; letter-spacing: 0.03em; }
+.gallery-story-info { position: absolute; left: 0; right: 0; bottom: 0; display: grid; gap: 5px; padding: 34px 11px 11px; background: linear-gradient(transparent, rgba(4, 12, 8, 0.96) 48%); }
+.gallery-story-info strong { font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.gallery-story-info small { color: #b0cbb7; font-size: 10px; line-height: 1.55; }
+.gallery-story-info em { color: #d6f7a1; font-style: normal; font-size: 10px; }
+
 .gallery-caption {
   position: absolute;
   left: 0;

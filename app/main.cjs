@@ -2112,6 +2112,9 @@ function withNoThink(messages, modelPath) {
 
 async function chatLlm(payload) {
   const config = readConfig();
+  if (payload?.storySchema && String(config.llmMode || "local") !== "local") {
+    throw new Error("故事画室采用严格本地模式：检测到本地 AI 被切换为外部 API。请到设置切回本地 AI；本功能的提纲和关键词不会外发或降级到外部模型。");
+  }
   const messages = Array.isArray(payload?.messages) ? payload.messages.slice(-12) : [];
   const controller = new AbortController();
   llmAbortController = controller;
@@ -2460,6 +2463,7 @@ async function runComfy(payload) {
         performanceProfile: payload.performanceProfile || "manual",
         pixelProfile: payload.pixelProfile || "manual",
         pixelTier: payload.pixelTier || "",
+        ...(payload.storyStudio === true && payload.storyProjectId ? { storyStudio: true, storyProjectId: String(payload.storyProjectId), storyProjectTitle: String(payload.storyProjectTitle || ""), storyPageId: String(payload.storyPageId || ""), storyPageTitle: String(payload.storyPageTitle || ""), storyPageNumber: Number(payload.storyPageNumber) || 0 } : {}),
         createdAt: new Date().toISOString(),
       };
       await fsp.writeFile(filePath.replace(/\.png$/i, ".json"), JSON.stringify(metadata, null, 2), "utf8");
@@ -2873,6 +2877,7 @@ async function runApi(payload) {
         performanceProfile: payload.performanceProfile || "manual",
         pixelProfile: payload.pixelProfile || "manual",
         pixelTier: payload.pixelTier || "",
+        ...(payload.storyStudio === true && payload.storyProjectId ? { storyStudio: true, storyProjectId: String(payload.storyProjectId), storyProjectTitle: String(payload.storyProjectTitle || ""), storyPageId: String(payload.storyPageId || ""), storyPageTitle: String(payload.storyPageTitle || ""), storyPageNumber: Number(payload.storyPageNumber) || 0 } : {}),
         createdAt: new Date().toISOString(),
       };
       await fsp.writeFile(filePath.replace(/\.png$/i, ".json"), JSON.stringify(metadata, null, 2), "utf8");
@@ -3245,6 +3250,7 @@ ipcMain.handle("flow:tutorial:open", (_event, anchor) => openTutorial(anchor));
 ipcMain.handle("flow:start", async () => startComfy());
 ipcMain.handle("flow:generate", async (_event, payload) => {
   const config = readConfig();
+  if (payload?.storyStudio === true && String(config.engine || "local") !== "local") throw new Error("故事画室采用严格本地模式：检测到生图引擎被设为外部 API。请切回本机 ComfyUI；故事画册页面不会提交到外部生图服务。");
   return config.engine === "api" ? runApi(payload) : runComfy(payload);
 });
 
@@ -4017,6 +4023,35 @@ async function ensureThumb(filePath, name) {
   }
 }
 
+// Story Studio pages are saved into the normal output directory as immutable files+metadata,
+// but belong to one project. The Archive lists each project as one entry instead of flooding it
+// with every seed/candidate. Older v0.4.x story images had no metadata IDs; the project store map
+// below still finds them, so existing libraries benefit without migration/deleting any file.
+function storyGalleryIndex() {
+  const groups = new Map(), owners = new Map();
+  let manifests = [];
+  try { manifests = storyStore().list(); } catch {}
+  for (const item of manifests) {
+    if (!item?.id || item.error) continue;
+    let project;
+    try { project = storyStore().load(item.id); } catch { continue; }
+    if (!/^[a-zA-Z0-9_-]{4,100}$/.test(project.id)) continue;
+    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, approved: project.pages.filter((pg) => pg.approved).length, illustrated: project.pages.filter((pg) => pg.candidates?.length).length, updatedAt: project.updatedAt, coverName: "", coverPath: "", available: true };
+    for (const page of project.pages) {
+      const candidates = Array.isArray(page.candidates) ? page.candidates : [];
+      const ordered = [...candidates.filter((c) => c.id === page.adoptedCandidateId), ...candidates.filter((c) => c.id !== page.adoptedCandidateId)];
+      for (const c of ordered) {
+        const filePath = String(c.path || ""), name = path.basename(filePath);
+        if (!name || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
+        owners.set(name, group.projectId);
+        if (!group.coverName && fs.existsSync(filePath)) { group.coverName = name; group.coverPath = filePath; }
+      }
+    }
+    groups.set(group.projectId, group);
+  }
+  return { groups, owners };
+}
+
 ipcMain.handle("flow:list-outputs", async (_event, payload) => {
   ensureDirs();
   const mode = payload?.mode === "hidden" ? "hidden" : (payload?.mode === "all" ? "all" : "visible");
@@ -4035,11 +4070,27 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
     .map((entry) => entry.name)
     .filter((name) => /\.(png|jpe?g|webp)$/i.test(name) && !name.startsWith("."));
   const withTime = [];
+  const storyIndex = storyGalleryIndex();
   for (const name of allNames) {
-    if (mode === "hidden" ? !hiddenSet.has(name) : (mode === "visible" && hiddenSet.has(name))) continue;
     let mtime = 0;
     try { mtime = (await fsp.stat(path.join(outputDir(), name))).mtimeMs; } catch {}
-    withTime.push({ name, mtime });
+    let metadata = {};
+    try { metadata = JSON.parse(await fsp.readFile(path.join(outputDir(), name.replace(/\.[^.]+$/, ".json")), "utf8")); } catch {}
+    const storyId = storyIndex.owners.get(name) || (metadata.storyStudio === true ? String(metadata.storyProjectId || "") : "");
+    if (storyId) {
+      if (mode === "visible" && !hiddenSet.has(name)) {
+        let group = storyIndex.groups.get(storyId);
+        if (!group) {
+          group = { projectId: storyId, title: metadata.storyProjectTitle || "故事画册（项目记录已移除）", pageCount: Math.max(1, Number(metadata.storyPageNumber) || 1), imageCount: 0, approved: 0, illustrated: 0, updatedAt: new Date(mtime || Date.now()).toISOString(), coverName: name, coverPath: path.join(outputDir(), name), available: false };
+          storyIndex.groups.set(storyId, group);
+        }
+        group.imageCount += 1;
+        if (!group.coverName) { group.coverName = name; group.coverPath = path.join(outputDir(), name); }
+      }
+      continue;
+    }
+    if (mode === "hidden" ? !hiddenSet.has(name) : (mode === "visible" && hiddenSet.has(name))) continue;
+    withTime.push({ name, mtime, metadata });
   }
   const sorted = withTime.sort((a, b) => b.mtime - a.mtime || b.name.localeCompare(a.name));
   const total = sorted.length;
@@ -4067,7 +4118,12 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
       ...metadata,
     });
   }
-  return { items, total, offset, limit };
+  const storyGroups = mode === "visible" ? [...storyIndex.groups.values()].filter((g) => g.imageCount > 0) : [];
+  for (const group of storyGroups) {
+    try { group.coverUrl = group.coverName ? await ensureThumb(group.coverPath || path.join(outputDir(), group.coverName), group.coverName) : ""; } catch { group.coverUrl = ""; }
+  }
+  storyGroups.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+  return { items, total, offset, limit, storyGroups };
 });
 
 ipcMain.handle("flow:delete-output", async (_event, payload) => {

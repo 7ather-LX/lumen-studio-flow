@@ -1951,6 +1951,7 @@ function setupUpscaleImport() {
       const apiMode = state.galleryNotesOnly ? "all" : state.hiddenMode;
       const result = await bridge.listOutputs({ mode: apiMode, offset: state.galleryOffset, limit: state.galleryLimit });
       const rawImages = Array.isArray(result) ? result : (result?.items || []);
+      const storyGroups = !append && !state.galleryNotesOnly && state.hiddenMode === "visible" ? (Array.isArray(result?.storyGroups) ? result.storyGroups : []) : [];
       const rawCount = rawImages.length;
       const images = state.galleryNotesOnly ? rawImages.filter(hasWorkNote) : rawImages;
       state.galleryTotal = Array.isArray(result) ? rawImages.length : (result?.total || rawImages.length);
@@ -1962,9 +1963,7 @@ function setupUpscaleImport() {
       if (countNode) {
         countNode.textContent = state.galleryNotesOnly
           ? (state.galleryTotal ? `有笔记或评分 ${state.images.length} 张 · 已扫描 ${Math.min(state.galleryOffset, state.galleryTotal)}/${state.galleryTotal}` : "")
-          : (state.galleryTotal
-          ? `共 ${state.galleryTotal} 张 · 已显示 ${Math.min(state.galleryOffset, state.galleryTotal)} 张`
-          : "");
+          : [storyGroups.length ? `${storyGroups.length} 个故事画册（已合并显示）` : "", state.galleryTotal ? `散图 ${state.galleryTotal} 张 · 已显示 ${Math.min(state.galleryOffset, state.galleryTotal)} 张` : ""].filter(Boolean).join(" · ");
       }
       if (moreBtn) moreBtn.classList.toggle("hidden", state.galleryOffset >= state.galleryTotal);
       if (!images.length && state.galleryNotesOnly && rawCount > 0 && state.galleryOffset < state.galleryTotal) {
@@ -1975,7 +1974,7 @@ function setupUpscaleImport() {
         if (!append && !state.images.length) { grid.innerHTML = '<div class="gallery-empty">没有找到带笔记或评分的现有作品。</div>'; updateGallerySelection(); }
         return;
       }
-      if (!images.length && !append) {
+      if (!images.length && !storyGroups.length && !append) {
         grid.innerHTML = state.hiddenMode === "hidden"
           ? '<div class="gallery-empty">没有隐藏的作品。</div>'
           : state.galleryNotesOnly
@@ -1985,7 +1984,13 @@ function setupUpscaleImport() {
         return;
       }
       if (!images.length && append) return;
-      const html = images
+      const groupHtml = storyGroups.map((group) => `
+            <button type="button" class="gallery-story-item" data-story-open="${escapeHtml(group.projectId)}" title="点开进入故事画室审稿、改词或重画单页">
+              ${group.coverUrl ? `<img src="${escapeHtml(group.coverUrl)}" alt="${escapeHtml(group.title)}" loading="lazy" />` : `<span class="gallery-story-blank">STORY BOOK</span>`}
+              <span class="gallery-story-badge">连环画 · 多页合一</span>
+              <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿合并为这一项${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><em>点开进入故事画室 · 审稿 / 编辑 →</em></span>
+            </button>`).join("");
+      const html = groupHtml + images
         .map((image) => {
           const marked = hasWorkNote(image);
           return `
@@ -1999,6 +2004,13 @@ function setupUpscaleImport() {
         .join("");
       if (append) grid.insertAdjacentHTML("beforeend", html);
       else grid.innerHTML = html;
+      grid.querySelectorAll(".gallery-story-item").forEach((node) => {
+        node.addEventListener("click", () => {
+          const projectId = node.dataset.storyOpen;
+          setView("story");
+          window.dispatchEvent(new CustomEvent("lumen-open-story", { detail: { projectId, stage: "album" } }));
+        });
+      });
       grid.querySelectorAll(".gallery-check").forEach((node) => {
         node.addEventListener("click", (event) => {
           event.stopPropagation();
