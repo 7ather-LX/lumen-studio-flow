@@ -2123,7 +2123,7 @@ async function chatLlm(payload) {
   llmAbortController = controller;
   // Story outline/keywords run on CPU in conservative mode and a multi-page structured outline
   // legitimately takes several minutes. Ordinary prompt-assistant calls keep the old 3-minute budget.
-  const abortTimer = setTimeout(() => controller.abort(), payload?.storySchema === "outline" ? 480000 : payload?.storySchema === "keywords" ? 300000 : 180000);
+  const abortTimer = setTimeout(() => controller.abort(), payload?.storySchema === "outline" ? 480000 : ["keywords", "keywords_plain"].includes(payload?.storySchema) ? 300000 : 180000);
   try {
   if ((config.llmMode || "local") === "external") {
     if (!config.llmApiUrl) throw new Error("请先在设置中填写外部 AI API 地址");
@@ -2171,8 +2171,8 @@ async function chatLlm(payload) {
       repeat_last_n: qwen4 ? 512 : 1024,
       ...(qwen4 ? { presence_penalty: 1.5 } : {}),
       chat_template_kwargs: { enable_thinking: false },
-      response_format: payload?.storySchema === "outline" ? STORY_OUTLINE_RESPONSE_FORMAT : payload?.storySchema === "keywords" ? STORY_KEYWORD_RESPONSE_FORMAT : LLM_RESPONSE_FORMAT,
-      max_tokens: payload?.storySchema === "outline" ? 3200 : payload?.storySchema === "keywords" ? 2000 : 2600,
+      ...(payload?.storySchema === "keywords_plain" ? {} : { response_format: payload?.storySchema === "outline" ? STORY_OUTLINE_RESPONSE_FORMAT : payload?.storySchema === "keywords" ? STORY_KEYWORD_RESPONSE_FORMAT : LLM_RESPONSE_FORMAT }),
+      max_tokens: payload?.storySchema === "outline" ? 3200 : payload?.storySchema === "keywords" ? 2600 : payload?.storySchema === "keywords_plain" ? 1800 : 2600,
     }),
     signal: controller.signal,
   });

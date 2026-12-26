@@ -275,7 +275,6 @@
     const prompt = String(data?.prompt || data?.positive || "").trim(); if (!prompt) throw new Error("缺少 prompt");
     if (/[\u3400-\u9fff]/.test(prompt)) throw new Error("prompt 混入中文，必须改为英文标签");
     if (prompt.length < 30) throw new Error("prompt 太短，未给出足够画面标签");
-    if (!/\b(?:wearing|dressed\s+in|clothed\s+in|outfit|clothes|clothing|cardigan|sweater|jacket|coat|dress|shirt|blouse|skirt|trousers|pants|shorts|uniform|swimsuit|swimwear|bikini|robe|gown|apron|hoodie|vest|kilt|jeans)\b/i.test(prompt)) throw new Error("prompt 没有写到本页衣着，可能把角色画成裸露或漏掉服装；请补全后再提交");
     const tail = prompt.split(/[,，]/).pop().trim();
     if (/^[a-z]$/i.test(tail) || /(?:^|\s)[a-z]$/i.test(tail)) throw new Error("prompt 最后一项像是被截断的半句话，未完整写完");
     if (/(?:^|,\s*)(?:lumen studio flow|lumen studio)(?:\s*,|$)/i.test(prompt)) throw new Error("prompt 混入作品/软件名，不是本页画面标签");
@@ -288,29 +287,60 @@
     if (!polish && ["ready", "edited"].includes(page.keywords.status) && !page.stale && !confirm("这一页已有保存的关键词。重新生成会替换当前关键词（若已手改也会被覆盖），旧项目版本仍可恢复。继续吗？")) return;
     await flushSave(); S.busy = polish ? "polish" : "keyword"; S.error = ""; S.notice = polish ? "正在比较并优化当前页关键词…" : `正在为第 ${S.project.pages.indexOf(page) + 1} 页编写关键词…`; render();
     try {
-      const p = S.project, styleSpec = styleNow(p), messages = polish ? Core.buildKeywordPolishMessages(p, pageId, styleSpec) : Core.buildKeywordMessages(p, pageId, styleSpec);
-      let draft = null, semanticError = null;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const retryHint = attempt ? [{ role: "user", content: "上一次输出的 prompt 不完整（疑似在半个词或半句话处截断，或混入了非画面内容）。请从开头完整重写当前页的 JSON：prompt 用逗号分隔的完整英文标签，约40–70项即可，不要长段落小说；所有词必须完整，最后一项必须是完整标签。只输出 JSON。" }] : [];
-        const { data } = await llmJson(attempt ? [...messages, ...retryHint] : messages, (why) => Core.buildKeywordRepairRequest(p, pageId, why, styleSpec), "keywords");
-        try { draft = parseKeywordDraft(data); break; } catch (e) { semanticError = e; }
+      const p = S.project, styleSpec = { ...styleNow(p), costumeCatalog: S.catalog?.costume || [] };
+      const messages = polish ? Core.buildKeywordPolishMessages(p, pageId, styleSpec) : Core.buildKeywordMessages(p, pageId, styleSpec);
+      const guide = Core.resolveCostumeGuide(p, page, styleSpec), guideCounts = { library: guide.filter((g) => g.source === "library-hit").length, translated: guide.filter((g) => g.source === "explicit-unmatched").length, inferred: guide.filter((g) => g.source === "plot-inferred" || g.source === "continuity-inferred").length };
+      let draft = null, issue = "", transportFailures = 0, transportBlocked = false, recovered = false;
+      // One unified retry loop covers BOTH invalid JSON and valid JSON with unusable fields.
+      for (let attempt = 0; attempt < 4 && !draft; attempt += 1) {
+        let request = messages;
+        if (attempt) {
+          request = Core.buildKeywordRepairRequest(p, pageId, issue, styleSpec);
+          if (attempt >= 2) request.push({ role: "user", content: `这是第 ${attempt + 1} 次尝试，请勿重复上次错误（${issue}）。只输出一个完整合法JSON对象，键只能是 prompt(string), negative_additions(string数组), notes(string)。prompt 必须是完整英文逗号标签；未收录的服装照常翻译，未写服装按连续性提示推断，不得拒绝或留空。` });
+        }
+        let res;
+        try { res = await bridge.llmChat({ messages: request, storySchema: "keywords" }); }
+        catch (e) { issue = `本地AI调用失败：${String(e?.message || e).slice(0, 240)}`; transportFailures += 1; if (transportFailures >= 2) { transportBlocked = true; break; } continue; }
+        const raw = String(res?.content || "");
+        if (!raw.trim()) { issue = "本地AI返回为空（可能仍在思考、输出被中止或上下文不足）"; continue; }
+        try {
+          const obj = Core.extractJson(raw);
+          draft = parseKeywordDraft(obj); break;
+        } catch (e) {
+          issue = String(e?.message || e);
+          const salvaged = Core.salvageKeywordDraft(raw);
+          if (salvaged) { try { draft = parseKeywordDraft(salvaged); recovered = true; break; } catch (again) { issue = String(again?.message || again); } }
+        }
       }
-      if (!draft) throw semanticError || new Error("关键词不完整");
+      if (!draft && !transportBlocked) {
+        // Last resort: constrain only the transport format, not the creative content. Plain English tags are wrapped locally.
+        S.notice = `第 ${p.pages.indexOf(page) + 1} 页的结构化输出暂未合格，正在用纯文本标签恢复（不会覆盖旧稿）…`; render();
+        try {
+          const res = await bridge.llmChat({ messages: Core.buildKeywordPlainRescueMessages(p, pageId, styleSpec, issue), storySchema: "keywords_plain" });
+          const salvaged = Core.salvageKeywordDraft(String(res?.content || ""));
+          if (salvaged) { draft = parseKeywordDraft(salvaged); recovered = true; }
+        } catch (e) { issue = `${issue}；纯文本恢复调用失败：${String(e?.message || e).slice(0, 180)}`; }
+      }
+      if (!draft) throw new Error(`${issue || "本地模型未给出可用关键词"}。旧关键词没有被覆盖；重试本页时会重新请求，不会丢掉其他已完成页`);
+      if (recovered) { draft.notes = `[容错恢复] ${draft.notes || "模型未返回完整JSON，已从英文标签/部分输出恢复；请审阅衣着与场景后再生成。"}`.slice(0, 600); }
       if (S.project.id !== p.id) return;
       if (polish || preview) { const composed = Core.compileKeywords(p, page, draft, styleNow(p)); S.busy = ""; S.notice = ""; S.pendingPolish = { pageId, draft, composed }; render(); return; }
-      const result = Core.saveAiKeywords(p, pageId, draft, styleNow(p)); S.busy = ""; S.notice = `第 ${p.pages.indexOf(page) + 1} 页关键词已生成，角色外观与画风已注入。`; S.selectedPageId = pageId; apply(result.project, { reason: "keyword-ai" }); await flushSave();
-    } catch (e) { S.busy = ""; notice(`关键词生成失败：${e.message || e}。原有关键词没有被覆盖。`, true); render(); }
+      const result = Core.saveAiKeywords(p, pageId, draft, styleSpec); S.busy = ""; S.notice = `第 ${p.pages.indexOf(page) + 1} 页关键词已生成，角色外观与画风已注入。${recovered ? "本次触发自动容错恢复，建议优先审阅。" : ""} 服装解析：库命中 ${guideCounts.library} 项${guideCounts.translated ? `；未收录按原文翻译 ${guideCounts.translated} 项` : ""}${guideCounts.inferred ? `；按前情/情节推断 ${guideCounts.inferred} 项` : ""}。`; S.selectedPageId = pageId; apply(result.project, { reason: "keyword-ai" }); await flushSave(); return { ok: true };
+    } catch (e) { S.busy = ""; notice(`关键词生成失败：${e.message || e}。原有关键词没有被覆盖。`, true); render(); return { ok: false, error: String(e.message || e) }; }
   }
   async function generatePendingKeywords() {
     if (S.busy) return;
     const ids = S.project.pages.filter((x) => !x.locked && (!x.keywords.prompt || x.keywords.status === "stale" || x.keywords.status === "empty")).map((x) => x.id);
     if (!ids.length) { notice("所有未锁定页面都有最新关键词。可直接手改或做单页优化。"); render(); return; }
-    for (const id of ids) {
-      if (S.busy) break; const pg = S.project.pages.find((x) => x.id === id); if (!pg) continue;
-      await keywordForPage(id, false, false);
-      if (S.error) break;
+    let completed = 0; const failed = [];
+    for (let order = 0; order < ids.length; order += 1) {
+      const id = ids[order]; if (S.busy) break; const pg = S.project.pages.find((x) => x.id === id); if (!pg) continue;
+      const label = `第${S.project.pages.indexOf(pg) + 1}页「${pg.title}」`;
+      const result = await keywordForPage(id, false, false);
+      if (result?.ok) completed += 1; else failed.push(label);
     }
-    if (!S.error) { S.notice = "待办页关键词处理完成，请在左侧逐页审阅。"; render(); }
+    if (failed.length) { notice(`本批关键词已保存成功 ${completed}/${ids.length} 页；失败：${failed.join("、")}。失败页原内容保留，可在左侧单独重试；不会再因一页失败而中止其余页。`, true); render(); }
+    else { S.notice = `待办页关键词处理完成：${completed}/${ids.length} 页成功，请在左侧逐页审阅。`; S.error = ""; render(); }
   }
   function saveManual(pageId) {
     const prompt = $("#sxKeywordPrompt")?.value || "", negative = $("#sxKeywordNegative")?.value || "";

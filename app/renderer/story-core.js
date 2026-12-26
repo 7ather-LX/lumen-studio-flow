@@ -40,6 +40,82 @@
     return out;
   };
 
+  // Concrete clothing words used only for continuity hints (never as a rejection list).
+  // Longest/most recent mention wins, e.g. “先脱掉外套，后来换上泳装” → swimsuit.
+  const WARDROBE_LEXICON = [
+    ["泳装", "swimsuit"], ["泳衣", "swimsuit"], ["比基尼", "bikini"], ["潜水服", "wetsuit"], ["水手服", "serafuku"],
+    ["校服", "school uniform"], ["制服", "uniform"], ["和服", "kimono"], ["汉服", "hanfu"], ["旗袍", "cheongsam"],
+    ["婚纱", "wedding dress"], ["婚服", "wedding attire"], ["晚礼服", "evening gown"], ["连衣裙", "dress"], ["百褶裙", "pleated skirt"],
+    ["长裙", "long skirt"], ["短裙", "skirt"], ["半身裙", "skirt"], ["睡裙", "nightgown"], ["睡衣", "pajamas"], ["浴袍", "bathrobe"],
+    ["浴巾", "bath towel"], ["围裙", "apron"], ["女仆装", "maid outfit"], ["护士服", "nurse uniform"], ["宇航服", "spacesuit"],
+    ["运动服", "tracksuit"], ["篮球服", "basketball jersey"], ["足球服", "football kit"], ["运动裤", "sweatpants"], ["长袍", "robe"],
+    ["魔法袍", "wizard robe"], ["披风", "cloak"], ["斗篷", "cape"], ["雨衣", "raincoat"], ["风衣", "trench coat"], ["夹克", "jacket"],
+    ["开衫", "cardigan"], ["毛衣", "sweater"], ["卫衣", "hoodie"], ["外套", "coat"], ["大衣", "overcoat"], ["白大褂", "lab coat"],
+    ["衬衫", "shirt"], ["T恤", "t-shirt"], ["背心", "tank top"], ["吊带", "camisole"], ["披肩", "shawl"], ["围巾", "scarf"],
+    ["领带", "necktie"], ["领结", "bow tie"], ["长筒袜", "stockings"], ["连裤袜", "tights"], ["短袜", "socks"], ["袜子", "socks"],
+    ["牛仔裤", "jeans"], ["长裤", "trousers"], ["短裤", "shorts"], ["打底裤", "leggings"], ["手套", "gloves"], ["头盔", "helmet"],
+    ["盔甲", "armor"], ["铠甲", "armor"], ["高跟鞋", "high heels"], ["运动鞋", "sneakers"], ["凉鞋", "sandals"], ["拖鞋", "slippers"],
+    ["靴子", "boots"], ["帽子", "hat"], ["上衣", "top"], ["赤脚", "barefoot"], ["赤足", "barefoot"],
+  ];
+  function wardrobeMentions(text) {
+    const source = String(text || "").normalize("NFKC"); const found = [];
+    for (const [zh, en] of WARDROBE_LEXICON) { const at = source.lastIndexOf(zh); if (at >= 0) found.push({ zh, en, at, end: at + zh.length, length: zh.length }); }
+    return found.sort((a, b) => a.end - b.end || a.at - b.at || b.length - a.length);
+  }
+  function costumeNorm(value) { return String(value || "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""); }
+  function costumeLibraryAliases(entry) {
+    const name = String(entry?.name || ""), parts = name.split(/\s+·\s+/); // history catalogue uses “category · outfit”; modern uses ・ inside one name
+    return [...new Set([name, ...(parts.length > 1 ? [parts.slice(1).join(" · ")] : [])].map(costumeNorm).filter((x) => x.length >= 2))];
+  }
+  function matchCostumeLibrary(costume, catalog) {
+    const q = costumeNorm(costume); if (q.length < 2 || !Array.isArray(catalog) || !catalog.length) return null;
+    let best = null;
+    for (const entry of catalog) {
+      const aliases = costumeLibraryAliases(entry);
+      // Exact name/alias, or the user wrote the full catalogue name with extra polite words around it.
+      const exact = aliases.some((name) => q === name), containsFullName = aliases.some((name) => name.length >= 3 && q.includes(name));
+      if (exact || containsFullName) { const score = aliases.reduce((n, a) => Math.max(n, a.length), 0); if (!best || score > best.score) best = { entry, score }; }
+    }
+    if (!best) return null;
+    const english = String(best.entry.keywords || best.entry.prompt || "").split(/[,，]+/).map((x) => x.trim()).filter((x) => x && !/[\u3400-\u9fff]/.test(x)).join(", ").slice(0, 1200);
+    return english ? { id: best.entry.id || "", name: best.entry.name, english, matchedBy: "exact-name" } : null;
+  }
+  function pageWardrobeText(page) { return [page?.summary, page?.action, page?.expression, page?.notes, ...(page?.beats || []).map((b) => b.text || b)].filter(Boolean).join("。"); }
+  /**
+   * Resolve every cast member's wardrobe for one page. Local costume catalogue hits are only
+   * hints; misses are normal and carry an explicit translate/infer instruction to the model.
+   */
+  function resolveCostumeGuide(project, page, styleInfo = {}) {
+    const idx = project.pages.findIndex((x) => x.id === page.id), catalog = Array.isArray(styleInfo?.costumeCatalog) ? styleInfo.costumeCatalog : [];
+    const currentText = pageWardrobeText(page), currentMention = wardrobeMentions(currentText).pop() || null;
+    const guideFor = (block) => {
+      const original = txt(block.entry.costume || "", 500), manual = page.refs?.costume?.name || "";
+      if (original) {
+        const hit = matchCostumeLibrary(original, catalog);
+        if (hit) return { characterId: block.character.id, characterName: block.character.name, characterKind: block.character.kind, original, source: "library-hit", libraryId: hit.id, libraryName: hit.name, english: hit.english, manualReference: manual, guidance: `衣着原文「${original}」。本地服装库命中「${hit.name}」，英文参考：${hit.english}。只采纳与原文相符的部件与颜色，不可添加无关配件或覆盖角色稳定外观。` };
+        return { characterId: block.character.id, characterName: block.character.name, characterKind: block.character.kind, original, source: "explicit-unmatched", manualReference: manual, guidance: `衣着原文「${original}」。本地服装库未收录此服装——这是正常情况，不是错误，绝不能停止、拒绝或省略。请直接把原文忠实翻译/意译为英文提示词，保留颜色、款式、材质、层叠、配饰及未着衣物的原意；禁止擅自换成无关库服装或添加原文没有的衣物。` };
+      }
+      if (currentMention) {
+        const at = currentText.lastIndexOf(currentMention.zh), from = currentText.slice(Math.max(0, at - 28), Math.min(currentText.length, currentMention.end + 24));
+        return { characterId: block.character.id, characterName: block.character.name, characterKind: block.character.kind, original: "", source: "plot-inferred", inferredEnglish: currentMention.en, inferredCue: currentMention.zh, manualReference: manual, guidance: `本页未单列服装，但当前情节明确出现衣装线索「${currentMention.zh}」（上下文：…${from}…），据此推断英文为 ${currentMention.en}。请把该衣着自然写入 prompt，若原文同时描述多件衣物则保留相关部件。` };
+      }
+      let inherited = null;
+      for (let j = idx - 1; j >= 0 && !inherited; j -= 1) {
+        const prior = project.pages[j], priorEntry = (prior.cast || []).find((c) => c.characterId === block.character.id);
+        if (priorEntry?.costume?.trim()) { inherited = { fromPage: j + 1, kind: "previous-costume", original: priorEntry.costume.trim(), english: "" }; break; }
+        const mention = wardrobeMentions(pageWardrobeText(prior)).pop();
+        if (mention) inherited = { fromPage: j + 1, kind: "previous-plot", original: mention.zh, english: mention.en };
+      }
+      if (inherited) {
+        const hit = inherited.kind === "previous-costume" ? matchCostumeLibrary(inherited.original, catalog) : null;
+        const english = inherited.english || hit?.english || "";
+        return { characterId: block.character.id, characterName: block.character.name, characterKind: block.character.kind, original: "", source: "continuity-inferred", inheritedFromPage: inherited.fromPage, inheritedOriginal: inherited.original, inferredEnglish: english, manualReference: manual, guidance: `本页未填写衣着。连续性推断：沿用第 ${inherited.fromPage} 页的${inherited.kind === "previous-costume" ? "衣着" : "情节衣装线索"}「${inherited.original}」${english ? `，参考英文：${english}` : ""}。除非本页摘要/节拍/动作明确写了换装或脱衣，否则本页必须以此为基础继续，不能忘记衣服；如果本页明确换装，则以本页情节的新衣着为准。` };
+      }
+      return { characterId: block.character.id, characterName: block.character.name, characterKind: block.character.kind, original: "", source: "unspecified", manualReference: manual, guidance: "本页未写服装且前文没有可靠线索。请结合季节、地点、动作和剧情推断一套合理、完整的衣着并明确写进 prompt，不要留空、不要拒绝；不确定的细节选简洁稳妥的款式。" };
+    };
+    return castBlocks(project, page).map(guideFor);
+  }
+
   function createProject(input = {}) {
     const stamp = now();
     return {
@@ -434,8 +510,32 @@
     return commit(p, "remove-candidate");
   }
 
+  function repairJsonCandidate(value) {
+    let s = String(value || "").trim().replace(/^```(?:json|JSON)?\s*/i, "").replace(/```\s*$/i, "").trim();
+    // Escape raw newlines/tabs/control characters inside JSON strings; local 9B models often put a literal newline in prompt/notes.
+    let escaped = "", inString = false, slash = false;
+    for (const ch of s) {
+      if (inString) {
+        if (slash) { escaped += ch; slash = false; continue; }
+        if (ch === "\\") { escaped += ch; slash = true; continue; }
+        if (ch === '"') { inString = false; escaped += ch; continue; }
+        if (ch === "\n") { escaped += "\\n"; continue; } if (ch === "\r") continue; if (ch === "\t") { escaped += "\\t"; continue; }
+        if (ch.charCodeAt(0) < 32) { escaped += " "; continue; }
+        escaped += ch;
+      } else { if (ch === '"') inString = true; escaped += ch; }
+    }
+    s = escaped.replace(/,\s*([}\]])/g, "$1");
+    // Complete a response cut off mid-string/mid-array. This is only a best-effort repair; semantic validation still runs.
+    if (inString) s += '"';
+    let stack = [], q = false, esc = false;
+    for (const ch of s) { if (q) { if (esc) esc = false; else if (ch === "\\") esc = true; else if (ch === '"') q = false; continue; } if (ch === '"') q = true; else if (ch === "{" || ch === "[") stack.push(ch); else if (ch === "}" || ch === "]") stack.pop(); }
+    s = s.replace(/,\s*$/, "");
+    for (let i = stack.length - 1; i >= 0; i -= 1) s += stack[i] === "{" ? "}" : "]";
+    return s;
+  }
   function extractJson(text) {
-    const source = String(text || "").replace(/^\uFEFF/, "").trim();
+    const source = String(text || "").replace(/^\uFEFF/, "").trim().replace(/^```(?:json|JSON)?\s*/i, "").replace(/```\s*$/i, "");
+    try { const direct = JSON.parse(source); if (direct && typeof direct === "object" && !Array.isArray(direct)) return direct; } catch {}
     const objects = [];
     for (let i = 0; i < source.length; i += 1) {
       if (source[i] !== "{") continue;
@@ -445,11 +545,54 @@
         if (inString) { if (escaped) escaped = false; else if (ch === "\\") escaped = true; else if (ch === '"') inString = false; continue; }
         if (ch === '"') inString = true; else if (ch === "{") depth += 1; else if (ch === "}") { depth -= 1; if (depth === 0) { end = j; break; } }
       }
-      if (end < 0) break;
-      try { const obj = JSON.parse(source.slice(i, end + 1)); if (obj && typeof obj === "object" && !Array.isArray(obj)) { objects.push(obj); i = end; } } catch {}
+      if (end >= 0) {
+        const slice = source.slice(i, end + 1); let obj = null;
+        try { obj = JSON.parse(slice); } catch { try { obj = JSON.parse(repairJsonCandidate(slice)); } catch {} }
+        if (obj && typeof obj === "object" && !Array.isArray(obj)) { objects.push(obj); i = end; }
+      }
     }
-    if (!objects.length) throw new Error("AI 返回中没有可解析的 JSON 对象");
+    if (!objects.length) {
+      const start = source.indexOf("{");
+      if (start >= 0) { try { const obj = JSON.parse(repairJsonCandidate(source.slice(start))); if (obj && typeof obj === "object" && !Array.isArray(obj)) objects.push(obj); } catch {} }
+    }
+    if (!objects.length) throw new Error(rawOutputDiagnosis(source).message);
     return objects[objects.length - 1];
+  }
+  function rawOutputDiagnosis(text) {
+    const source = String(text || "").trim();
+    if (!source) return { code: "empty", message: "本地 AI 返回为空（模型可能仍在加载、上下文过长或被中止）" };
+    if (/^```/.test(source) && !source.replace(/```/g, "").trim()) return { code: "empty-fence", message: "本地 AI 只返回了空代码围栏，没有实际 JSON" };
+    if (/^[\u3400-\u9fff]/.test(source)) return { code: "prose", message: "本地 AI 返回了纯文本说明而不是 JSON 对象；可用英文标签文本恢复" };
+    if (source.includes("{") && !/["']?prompt["']?\s*[:：]/.test(source)) return { code: "truncated-or-garbled", message: "本地 AI 的 JSON 被截断/缺少 prompt 字段，无法组成完整对象" };
+    return { code: "no-json", message: "本地 AI 返回中没有可解析的 JSON 对象" };
+  }
+  /** Recover a keyword draft from non-JSON/prose/fenced/truncated model output. Never invents plot content. */
+  function salvageKeywordDraft(raw) {
+    const source = String(raw || "").replace(/^\uFEFF/, "").trim(); if (!source) return null;
+    try { const obj = extractJson(source); if (obj && (obj.prompt || obj.positive)) return { prompt: String(obj.prompt || obj.positive || ""), negative_additions: obj.negative_additions || obj.negative || [], notes: String(obj.notes || "模型输出非标准/被截断；已自动修复 JSON 并恢复提示词，请审阅后使用。") }; } catch {}
+    // Partial JSON: take the prompt string even if the enclosing object/array was cut off or used a raw newline.
+    let m = source.match(/["']prompt["']\s*[:：]\s*["']([\s\S]*?)(?:["']\s*(?:,|\}|$)|$)/i);
+    if (m) {
+      let prompt = m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"').replace(/\\t/g, " ").replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+      prompt = prompt.replace(/[\r\n]+/g, ", ").replace(/\s+$/, ""); if (!prompt.trim()) return null;
+      const negMatch = source.match(/["']negative_additions["']\s*[:：]\s*\[([\s\S]*?)(?:\]|$)/i);
+      const neg = negMatch ? [...negMatch[1].matchAll(/["']([^"'\r\n]+)["']/g)].map((x) => x[1]) : [];
+      return { prompt: prompt.trim().replace(/,$/, ""), negative_additions: neg, notes: "模型 JSON 不完整；已从部分内容恢复英文提示词，请审阅后采用。" };
+    }
+    // Plain text rescue: strip fences, labels/prose, negative/notes headings and Chinese commentary.
+    let text = source.replace(/```(?:json|text|markdown)?/gi, "").replace(/```/g, "").trim();
+    const labeled = text.match(/(?:^|\n)\s*(?:prompt|positive|提示词|正向提示词|英文提示词)\s*[:：]\s*([\s\S]+)/i); if (labeled) text = labeled[1];
+    text = text.split(/\n\s*(?:negative_additions|negative\s+prompt|negative|负面(?:提示词)?|notes|备注)\s*[:：][\s\S]*$/i)[0];
+    text = text.replace(/^(?:here(?:'s| is| are)\s+(?:the\s+)?(?:english\s+)?(?:prompt|tags?)[^:：\n]*[:：]?)\s*/i, "");
+    const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).filter((line) => {
+      const cjk = (line.match(/[\u3400-\u9fff]/g) || []).length; return cjk === 0 || cjk / line.length < 0.08;
+    });
+    let prompt = lines.join(", ").replace(/^["'{}\[\]]+|[{}"']+$/g, "").replace(/["']\s*:\s*/g, " ").replace(/[\r\n]+/g, ", ").replace(/\s+/g, " ").trim();
+    prompt = prompt.replace(/^[,;\s]+|[,;\s]+$/g, "").replace(/,(?:\s*,)+/g, ",");
+    if (!prompt || prompt.length < 15 || /^\{/.test(prompt)) return null;
+    // If a sentence was cut mid-word, trim only its final incomplete comma-token rather than dropping all prior labels.
+    if (!/[,.]$/.test(prompt) && /(?:^|[\s,])[a-z]{1,4}$/i.test(prompt)) { const parts = prompt.split(","); const tail = parts[parts.length - 1].trim(); if (tail.split(/\s+/).length <= 2) prompt = parts.slice(0, -1).join(",").trim(); }
+    return { prompt, negative_additions: [], notes: "模型没有返回规范 JSON；已从纯文本英文提示词恢复，请审阅后使用。" };
   }
 
   function characterPrompt(project) {
@@ -508,18 +651,26 @@
       "只输出当前页当刻，不要把上一页/下一页的动作、服装、地点混进同一张图。相邻页仅用于理解衔接，不是让当前页画多场景。",
       "角色稳定外观由程序权威注入；你的 prompt 必须明确写出本页每个实体的当前衣着、动作、表情、互动、地点、时间光线、镜头、构图。衣着随页可不同，但绝不能改稳定发色、瞳色、种族、年龄或换画师/画风。用户大纲写头发湿了、披毛巾、史莱姆变形等临时状态必须服从；已换掉的衣服不能再写回来。",
       "角色名请写对应 canonical（若由程序给出）；非人生物用固定英文外观描述其本页当前形态和颜色、材质。双人/互动画面要明确左右位置和谁接触谁，便于正确绑定。",
+      "【服装解析·必须遵守】程序已先查询本地服装库并在下方给出每个角色的解析。库命中时可参考英文部件；未命中是正常情况，必须忠实翻译原服装，绝不因未收录而拒绝、停止、留空或换成无关库服装。若本页未写服装，按下方连续性提示沿用上页或从情节推断（例如前页换泳装后在泳池游泳，下一页未见重述也延续泳装）；如本页明确换装则以本页为准。着装状态必须明确写出：原文有衣物不得遗漏；原文明确未着衣物、浴巾包裹或仅穿某件衣服，就如实表达该状态，不擅自补衣或改写。",
       "prompt 用约35–70项完整英文短语/标签，涵盖：镜头景别、角色及衣着/动作/表情/互动、道具、背景、天气/光照、氛围。不要写任何中文、Markdown、括号说明、画面文字，不要写成小说，最后一项必须完整。negative_additions 最多8项，只写当前页特有风险；通用质量与画风负面由程序生成。",
     ].join("\n");
-    const cast = castBlocks(project, page).map((b) => `- ${b.character.name}${b.character.canonical ? ` = ${b.character.canonical}` : " (AI创作实体)"}。稳定身份：${b.character.appearance.join(", ") || "未提供"}；本页衣着：${b.entry.costume || "大纲未指定，选适合场景的简洁衣着"}；本页临时状态：${b.entry.state || "无"}；本页实例数：${b.entry.instances}`).join("\n");
+    const castGuide = resolveCostumeGuide(project, page, styleInfo);
+    const cast = castGuide.map((g) => { const b = castBlocks(project, page).find((x) => x.character.id === g.characterId), ch = b.character; return `- ${ch.name}${ch.canonical ? ` = ${ch.canonical}` : " (AI创作实体)"}。稳定身份：${ch.appearance.join(", ") || "未提供"}；${g.guidance}；本页临时状态：${b.entry.state || "无"}；本页实例数：${b.entry.instances}`; }).join("\n");
     const user = [`【全册锁定画风】${styleId} / ${styleInfo?.label || ""}（不要在页面级换风格）`, `【项目角色档案】\n${characterPrompt(project)}`, `【当前是第 ${idx + 1}/${project.pages.length} 页｜${page.title}】`, `剧情摘要：${page.summary || "（未填）"}`, `情节节拍：${page.beats.map((b) => b.text).join("；") || "（无）"}`, `本页出场与状态：\n${cast || "（没有绑定角色，只画环境/空镜，不新增角色）"}`, `地点：${page.setting || "（未指定）"}；时间光线：${page.timeLight || "（未指定）"}；氛围：${page.mood || "（未指定）"}`, `动作：${page.action || "按摘要"}; 表情：${page.expression || "自然"}；镜头：${page.camera || "full body, from front"}；画面建议：${page.notes || "无"}`, previous ? `【仅参考衔接，禁止画进当前图】上一页梗概：${previous.summary}` : "【本页是第1页】", next ? `【仅参考衔接，禁止画进当前图】下一页目标：${next.summary}` : "【本页是最后一页】", page.refs?.pose ? `【用户为本页选择的动作/姿势库参考，优先融合到本页动作，不要照搬无关场景】${page.refs.pose.name}: ${page.refs.pose.promptEnglish}` : "", page.refs?.costume ? `【用户为本页选择的服装库参考，作为本页衣着细节依据，不可以覆盖角色稳定外观】${page.refs.costume.name}: ${page.refs.costume.promptEnglish}` : "", project.settings?.adult?.enabled && project.settings.adult.tags?.length ? `【本地 NSFW 标签库：用户明确选择的标签（仅成人虚构用途，保留已有剧情场景，不扩大尺度；必须逐项纳入）】${project.settings.adult.tags.join(", ")}` : "", "现在只输出当前页这一张图的 JSON 提示词。"].filter(Boolean);
     return [{ role: "system", content: sys }, { role: "user", content: user.join("\n\n") }];
   }
   function buildKeywordRepairRequest(project,pageId,issue,styleInfo=null){ return [{role:"system",content:"上一轮不符合格式。只输出一个合法 JSON：{\"prompt\":\"完整英文短语/标签\",\"negative_additions\":[\"英文标签\"],\"notes\":\"中文短说明\"}。prompt 必须为纯英文，40到70项完整短语，且只描绘当前页单一画面；保留指定的画风家族，不要写截断的半句话。"},{role:"user",content:`问题：${issue}\n\n${buildKeywordMessages(project,pageId,styleInfo)[1].content}`}]; }
+  function buildKeywordPlainRescueMessages(project, pageId, styleInfo = null, issue = "") {
+    const base = buildKeywordMessages(project, pageId, styleInfo), styleId = String(styleInfo?.id || project.styleId || "anime-cel");
+    const styleHint = /^(?:real-simulation|semi-real-simulation|ultrareal)$/.test(styleId) ? "写实摄影：自然英文短语、真实布料与光感，不要anime/manga/cel/booru质量词。" : /^(?:2\.5d-|painterly$|bilibili-25d$|25d-lora$|target-25d$|gal-3d$)/.test(styleId) ? "2.5D半写实：立体光影与细致布料，不要anime cel shading/flat colors等冲突词。" : "动漫插画：精炼英文booru风格标签与清晰线稿/光影。";
+    const sys = `你是本地故事画册的英文生图标签翻译员。现在是纯文本恢复模式：上一次结构化输出失败（${issue || "输出不符合格式"}）。不要输出 JSON、花括号、Markdown、解释、编号或中文说明。只输出一行用英文逗号分隔的完整生图标签（约35–70项），从镜头/主体开始，依次写清每个角色的当前衣着、动作、表情、互动、场景、光线、构图。${styleHint} 衣着原文在下方，即使本地服装库未收录也必须忠实翻译，不得停止、拒绝、省略或换成无关服装；未写服装按连续性提示推断。只描写这一页此刻的一张画面。`;
+    return [{ role: "system", content: sys }, { role: "user", content: base[1].content + `\n\n【本次只输出英文标签文本】不要JSON，不要negative字段，不要notes。哪怕本地服装库未命中某个衣着，也照常翻译并完成整页。` }];
+  }
   function buildKeywordPolishMessages(project,pageId,styleInfo=null) {
     const base = buildKeywordMessages(project,pageId,styleInfo), page = project.pages.find((x) => x.id === pageId), current = page?.keywords?.prompt || "";
     base[1].content += `\n\n【现有提示词（优化，不是重新猜故事）】\n${current}\n保留大纲已确定的本页主体、衣着、状态、动作与场景；改善标签顺序、构图可读性、手部/互动可画性和一致性，删除矛盾或不属于当前页的旧衣服。返回完整新 JSON。`;
     return base;
   }
 
-  return { SCHEMA_VERSION, MAX_PAGES, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeOutline, ensureProject, validateProject, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPolishMessages, BASE_NEGATIVE };
+  return { SCHEMA_VERSION, MAX_PAGES, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeOutline, ensureProject, validateProject, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, resolveCostumeGuide, matchCostumeLibrary, wardrobeMentions, repairJsonCandidate, rawOutputDiagnosis, salvageKeywordDraft, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPlainRescueMessages, buildKeywordPolishMessages, BASE_NEGATIVE };
 });
