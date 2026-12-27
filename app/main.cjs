@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { createWorkNotesStore } = require("./work-notes-store.cjs");
 const { createStoryStore } = require("./story-store.cjs");
+const StoryCore = require("./renderer/story-core.js");
 
 // 产品变体：legacy（默认）/ pro / lite，由构建时写入 package.json
 const LUMEN_VARIANT = (() => {
@@ -3450,6 +3451,49 @@ ipcMain.handle("flow:story:image", (_event, requested) => {
 ipcMain.handle("flow:story:image-exists", (_event, requested) => {
   try { const root = path.resolve(outputDir()), file = path.resolve(String(requested || "")); return file.startsWith(root + path.sep) && /\.(png|jpe?g|webp)$/i.test(file) && fs.existsSync(file) && fs.statSync(file).isFile(); } catch { return false; }
 });
+// Extract a liked frame as an independent illustration. We copy (never move) the original pixels,
+// record provenance separately from story grouping so Archive lists it as an ordinary piece.
+ipcMain.handle("flow:story:save-illustration", async (_event, payload) => {
+  ensureDirs();
+  const project = storyStore().load(String(payload?.projectId || ""));
+  let page = null, candidate = null;
+  for (let i = 0; i < project.pages.length; i += 1) { const pg = project.pages[i], c = (pg.candidates || []).find((x) => x.id === String(payload?.candidateId || "")); if (c) { page = pg; candidate = c; break; } }
+  if (!page || !candidate) throw new Error("要收藏的故事画面不存在。");
+  const root = path.resolve(outputDir()), src = path.resolve(String(candidate.path || "")), ext = path.extname(src).toLowerCase();
+  if (!src.startsWith(root + path.sep) || !/\.(png|jpe?g|webp)$/.test(ext) || !fs.existsSync(src)) throw new Error("这张画面的本地文件已不存在，无法另存为插画。");
+  for (const ent of await fsp.readdir(outputDir(), { withFileTypes: true })) {
+    if (!ent.isFile() || !/\.json$/i.test(ent.name)) continue;
+    try { const meta = JSON.parse(await fsp.readFile(path.join(outputDir(), ent.name), "utf8")), from = meta.savedFromStory; if (from?.projectId === project.id && from?.candidateId === candidate.id && fs.existsSync(path.join(outputDir(), meta.name || ent.name.replace(/\.json$/i, ".png")))) return { ok: true, alreadySaved: true, name: meta.name, path: path.join(outputDir(), meta.name || ""), metadata: meta }; } catch {}
+  }
+  const name = `illustration-${Date.now()}-${crypto.randomBytes(3).toString("hex")}${ext}`, dest = path.join(outputDir(), name);
+  let meta = {}; try { meta = JSON.parse(await fsp.readFile(src.replace(/\.[^.]+$/, ".json"), "utf8")); } catch {}
+  const clean = { ...meta, name, createdAt: new Date().toISOString(), savedFromStory: { projectId: project.id, title: project.title, pageId: page.id, pageTitle: page.title, pageNumber: project.pages.indexOf(page) + 1, candidateId: candidate.id, seed: candidate.seed, outdated: StoryCore.candidateIsOutdated(project, page, candidate) } };
+  for (const key of ["storyStudio", "storyProjectId", "storyProjectTitle", "storyPageId", "storyPageTitle", "storyPageNumber"]) delete clean[key];
+  await fsp.copyFile(src, dest, fs.constants.COPYFILE_EXCL);
+  await fsp.writeFile(dest.replace(/\.[^.]+$/, ".json"), JSON.stringify(clean, null, 2), "utf8");
+  return { ok: true, alreadySaved: false, name, path: dest, metadata: clean };
+});
+// Batch deletion inside the story viewer. Only selected candidate files are removed; other
+// frames, texts and the project remain. Old/outdated files are intentionally selectable too.
+ipcMain.handle("flow:story:delete-candidates", async (_event, payload) => {
+  ensureDirs();
+  const project = storyStore().load(String(payload?.projectId || "")), ids = new Set((Array.isArray(payload?.candidateIds) ? payload.candidateIds : []).slice(0, 500).map(String));
+  if (!ids.size) return { ok: true, project, deletedCandidateIds: [], skipped: [] };
+  const root = path.resolve(outputDir()), targets = [], skipped = [];
+  for (const page of project.pages) for (const c of page.candidates || []) if (ids.has(c.id)) {
+    const file = path.resolve(String(c.path || "")); if (!file.startsWith(root + path.sep) || !/\.(png|jpe?g|webp)$/i.test(file)) { skipped.push(c.id); continue; }
+    targets.push({ pageId: page.id, candidateId: c.id, file });
+  }
+  if (!targets.length) throw new Error("没有可删除的本地故事图片（路径校验未通过）。");
+  for (const t of targets) {
+    for (const file of [t.file, t.file.replace(/\.[^.]+$/, ".json"), path.join(thumbDir(), path.basename(t.file).replace(/\.[^.]+$/, ".jpg"))]) { try { await fsp.unlink(file); } catch {} }
+    try { await setHiddenWorks({ names: [path.basename(t.file)], hidden: false }); } catch {}
+  }
+  let updated = project;
+  for (const t of targets) updated = StoryCore.removeCandidate(updated, t.pageId, t.candidateId);
+  updated = await storyStore().save(updated);
+  return { ok: true, project: updated, deletedCandidateIds: targets.map((t) => t.candidateId), skipped };
+});
 
 // ---------- 隐藏作品 ----------
 function hiddenWorksPath() {
@@ -4042,18 +4086,21 @@ function storyGalleryIndex() {
     let project;
     try { project = storyStore().load(item.id); } catch { continue; }
     if (!/^[a-zA-Z0-9_-]{4,100}$/.test(project.id)) continue;
-    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, coverName: "", coverPath: "", names: [], available: true };
+    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, coverName: "", coverPath: "", names: [], outdatedNames: [], available: true };
     for (const page of project.pages) {
       const candidates = Array.isArray(page.candidates) ? page.candidates : [];
-      const ordered = [...candidates.filter((c) => c.id === page.adoptedCandidateId), ...candidates.filter((c) => c.id !== page.adoptedCandidateId)];
+      const current = candidates.filter((c) => !StoryCore.candidateIsOutdated(project, page, c)), old = candidates.filter((c) => StoryCore.candidateIsOutdated(project, page, c));
+      const ordered = [...current.filter((c) => c.id === page.adoptedCandidateId), ...current.filter((c) => c.id !== page.adoptedCandidateId), ...old];
       const existingOnPage = ordered.filter((c) => { try { return Boolean(c.path) && fs.statSync(String(c.path)).isFile(); } catch { return false; } });
       if (existingOnPage.length) group.illustrated += 1;
       if (page.approved && existingOnPage.some((c) => c.id === page.adoptedCandidateId)) group.approved += 1;
+      group.outdatedCount += existingOnPage.filter((c) => StoryCore.candidateIsOutdated(project, page, c)).length;
       for (const c of ordered) {
         const filePath = String(c.path || ""), name = path.basename(filePath);
         if (!name || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
         owners.set(name, group.projectId);
         if (!group.names.includes(name)) group.names.push(name);
+        if (StoryCore.candidateIsOutdated(project, page, c) && !group.outdatedNames.includes(name)) group.outdatedNames.push(name);
         if (!group.coverName && fs.existsSync(filePath)) { group.coverName = name; group.coverPath = filePath; }
       }
     }

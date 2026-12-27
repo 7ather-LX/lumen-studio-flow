@@ -480,15 +480,29 @@
   }
   function keywordsStale(project, pageId) { const p = project.pages.find((x) => x.id === pageId); return !p || !p.keywords.prompt || p.keywords.status === "stale" || p.stale; }
 
+  /** Is this candidate from an older prompt/story version? Old files stay visible and specially marked. */
+  function candidateIsOutdated(project, page, candidate) {
+    if (!candidate) return false;
+    if (candidate.outdated === true || candidate.supersededAt) return true;
+    if (page?.stale === true) return true;
+    const revision = Number(page?.keywords?.revision) || 0;
+    if (candidate.sourceRevision !== undefined && candidate.sourceRevision !== null) return Number(candidate.sourceRevision) !== revision;
+    return false;
+  }
   function addCandidate(project, pageId, returnedImage, request = {}) {
     const p = clone(project), pg = p.pages.find((x) => x.id === pageId); if (!pg) throw new Error("页不存在");
     const returned = Array.isArray(returnedImage) ? returnedImage : [returnedImage];
-    for (const im of returned) {
-      if (!im?.name) continue;
-      const candidate = { id: uid("cand"), name: txt(im.name, 200), path: txt(im.path, 1000), seed: im.seed ?? request.seed ?? null, createdAt: now(), width: im.width || null, height: im.height || null, prompt: txt(im.prompt || request.prompt || "", 20000), negative: txt(im.negativePrompt || im.negative || request.negative || "", 12000), metadata: { model: im.model || "", lora: im.lora || "", steps: im.steps || null, cfg: im.cfg || null, totalSteps: im.totalSteps || null, style: im.style || p.styleId, preset: request.preset || p.render.preset, provider: request.provider || "local-comfyui" } };
-      pg.candidates.push(candidate);
-      if (!pg.adoptedCandidateId) pg.adoptedCandidateId = candidate.id;
+    const valid = returned.filter((im) => im?.name); if (!valid.length) return p;
+    const revision = Number(pg.keywords?.revision) || 0;
+    const newVersion = pg.candidates.length > 0 && (pg.stale === true || pg.candidates.some((c) => c.sourceRevision !== undefined && c.sourceRevision !== null && Number(c.sourceRevision) !== revision));
+    if (newVersion) for (const old of pg.candidates) if (!old.outdated && !old.supersededAt) { old.outdated = true; old.supersededAt = now(); }
+    const added = [];
+    for (const im of valid) {
+      const candidate = { id: uid("cand"), name: txt(im.name, 200), path: txt(im.path, 1000), seed: im.seed ?? request.seed ?? null, createdAt: now(), width: im.width || null, height: im.height || null, prompt: txt(im.prompt || request.prompt || "", 20000), negative: txt(im.negativePrompt || im.negative || request.negative || "", 12000), sourceRevision: revision, outdated: false, metadata: { model: im.model || "", lora: im.lora || "", steps: im.steps || null, cfg: im.cfg || null, totalSteps: im.totalSteps || null, style: im.style || p.styleId, preset: request.preset || p.render.preset, provider: request.provider || "local-comfyui" } };
+      pg.candidates.push(candidate); added.push(candidate);
     }
+    // A regenerated prompt/story version becomes the current candidate; older files stay visibly archived as outdated.
+    if (newVersion || !pg.adoptedCandidateId || !pg.candidates.some((c) => c.id === pg.adoptedCandidateId)) { pg.adoptedCandidateId = added[0].id; if (newVersion) pg.approved = false; }
     pg.generation = { status: "done", error: "", updatedAt: now() }; pg.stale = false;
     p.status = p.pages.every((x) => x.candidates.length) ? "illustrated" : p.status;
     return commit(p, "generated");
@@ -506,7 +520,9 @@
   function removeCandidate(project, pageId, candidateId) {
     const p = clone(project), pg = p.pages.find((x) => x.id === pageId); if (!pg) return p;
     pg.candidates = pg.candidates.filter((x) => x.id !== candidateId);
-    if (pg.adoptedCandidateId === candidateId) { pg.adoptedCandidateId = pg.candidates[pg.candidates.length - 1]?.id || null; pg.approved = false; }
+    if (pg.adoptedCandidateId === candidateId) { const current = [...pg.candidates].reverse().find((c) => !candidateIsOutdated(p, pg, c)); pg.adoptedCandidateId = current?.id || pg.candidates[pg.candidates.length - 1]?.id || null; pg.approved = false; }
+    if (pg.candidates.length && pg.candidates.every((c) => candidateIsOutdated(p, pg, c))) { pg.adoptedCandidateId = pg.adoptedCandidateId || pg.candidates[pg.candidates.length - 1].id; pg.stale = true; }
+    if (!pg.candidates.length) { pg.adoptedCandidateId = null; pg.approved = false; pg.stale = false; pg.generation = { status: "idle", error: "", updatedAt: now() }; }
     return commit(p, "remove-candidate");
   }
 
@@ -672,5 +688,5 @@
     return base;
   }
 
-  return { SCHEMA_VERSION, MAX_PAGES, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeOutline, ensureProject, validateProject, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, resolveCostumeGuide, matchCostumeLibrary, wardrobeMentions, repairJsonCandidate, rawOutputDiagnosis, salvageKeywordDraft, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPlainRescueMessages, buildKeywordPolishMessages, BASE_NEGATIVE };
+  return { SCHEMA_VERSION, MAX_PAGES, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeOutline, ensureProject, validateProject, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, candidateIsOutdated, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, resolveCostumeGuide, matchCostumeLibrary, wardrobeMentions, repairJsonCandidate, rawOutputDiagnosis, salvageKeywordDraft, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPlainRescueMessages, buildKeywordPolishMessages, BASE_NEGATIVE };
 });

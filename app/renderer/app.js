@@ -23,6 +23,8 @@
     health: null,
     images: [],
     selectedPaths: new Set(),
+    selectedStoryIds: new Set(),
+    storyGroups: [],
     results: [],
     detailZoom: 1,
     detailPanX: 0,
@@ -1624,7 +1626,7 @@
 
   function updateGallerySelection() {
     const count = $("#gallerySelectedCount");
-    if (count) count.textContent = `${state.selectedPaths.size} 已选`;
+    if (count) count.textContent = `${state.selectedPaths.size + state.selectedStoryIds.size} 已选${state.selectedStoryIds.size ? `（${state.selectedStoryIds.size} 个故事）` : ""}`;
   }
 
 async function setHiddenFor(names, hidden) {
@@ -1643,6 +1645,7 @@ async function setHiddenFor(names, hidden) {
     state.hiddenMode = mode === "hidden" ? "hidden" : "visible";
     state.galleryNotesOnly = mode === "notes";
     state.selectedPaths.clear();
+    state.selectedStoryIds.clear();
     $("#galleryModeVisible")?.classList.toggle("active", state.hiddenMode === "visible");
     $("#galleryModeHidden")?.classList.toggle("active", state.hiddenMode === "hidden");
     $("#galleryModeNotes")?.classList.toggle("active", state.galleryNotesOnly);
@@ -1968,15 +1971,17 @@ function setupUpscaleImport() {
     const items = [];
     for (let pi = 0; pi < project.pages.length; pi += 1) {
       const page = project.pages[pi], raw = Array.isArray(page.candidates) ? page.candidates : [];
-      const ordered = [...raw.map((c, i) => ({ c, number: i + 1 })).filter((x) => x.c.id === page.adoptedCandidateId), ...raw.map((c, i) => ({ c, number: i + 1 })).filter((x) => x.c.id !== page.adoptedCandidateId)];
-      for (const { c, number } of ordered) {
+      const outdatedOf = (c) => Boolean(globalThis.LumenStoryCore?.candidateIsOutdated(project, page, c));
+      const mapped = raw.map((c, i) => ({ c, number: i + 1, outdated: outdatedOf(c) }));
+      const ordered = [...mapped.filter((x) => !x.outdated && x.c.id === page.adoptedCandidateId), ...mapped.filter((x) => !x.outdated && x.c.id !== page.adoptedCandidateId), ...mapped.filter((x) => x.outdated)];
+      for (const { c, number, outdated } of ordered) {
         let exists = false; try { exists = await bridge.storyImageExists(c.path); } catch {}
-        if (exists) items.push({ path: c.path, name: c.name, seed: c.seed, id: c.id, pageId: page.id, pageNumber: pi + 1, pageCount: project.pages.length, pageTitle: page.title || `第 ${pi + 1} 页`, approved: Boolean(page.approved), adopted: c.id === page.adoptedCandidateId, candidateNumber: number, candidateCount: raw.length });
+        if (exists) items.push({ path: c.path, name: c.name, seed: c.seed, id: c.id, pageId: page.id, pageNumber: pi + 1, pageCount: project.pages.length, pageTitle: page.title || `第 ${pi + 1} 页`, approved: Boolean(page.approved) && !outdated, adopted: c.id === page.adoptedCandidateId && !outdated, outdated, candidateNumber: number, candidateCount: raw.length });
       }
     }
     state.storyViewerCache.clear(); state.storyViewerToken += 1;
     const startIndex = Math.max(0, items.findIndex((it) => startPageId && it.pageId === startPageId));
-    state.storyViewer = { projectId, title: project.title || "未命名故事", items, index: startIndex };
+    state.storyViewer = { projectId, title: project.title || "未命名故事", items, index: startIndex, manage: false, selected: new Set(), saved: new Set() };
     $("#imageDetailModal").classList.add("hidden");
     renderStoryViewer();
     $("#storyViewer").classList.remove("hidden");
@@ -1984,9 +1989,12 @@ function setupUpscaleImport() {
   }
   window.addEventListener("lumen-open-frame-viewer", (event) => { if (event.detail?.projectId) void openStoryViewer(event.detail.projectId, event.detail.pageId || ""); });
   function closeStoryViewer() {
+    const fromGallery = document.querySelector("#view-gallery")?.classList.contains("active");
     $("#storyViewer").classList.add("hidden");
     state.storyViewer = null; state.storyViewerCache.clear(); state.storyViewerToken += 1;
-    const img = $("#storyViewerImage"); if (img) { img.onload = null; img.onerror = null; img.removeAttribute("src"); }
+    const img = $("#storyViewerImage"); if (img) { img.onload = null; img.onerror = null; img.removeAttribute("src"); img.classList.remove("selected"); }
+    $("#storyViewer")?.classList.remove("manage-mode");
+    if (fromGallery) void loadGallery();
   }
   function renderStoryViewer() {
     const viewer = state.storyViewer; if (!viewer) return;
@@ -1997,14 +2005,26 @@ function setupUpscaleImport() {
     $("#storyViewerNext").disabled = !total || viewer.index >= total - 1;
     $("#storyViewerPrev").hidden = !total; $("#storyViewerNext").hidden = !total;
     $("#storyViewerEdit").textContent = current ? `编辑第 ${current.pageNumber} 页 ↗` : "进入画册审稿补画 ↗";
+    $("#storyViewer").classList.toggle("manage-mode", Boolean(viewer.manage));
+    $("#storyViewerManage").textContent = viewer.manage ? "完成批量选择" : "批量删除画面";
+    $("#storyViewerManage").disabled = !total;
+    $("#storyViewerSaveIllustration").disabled = !current || Boolean(viewer.saving);
+    $("#storyViewerSaveIllustration").textContent = viewer.saving ? "正在收藏…" : current && viewer.saved.has(current.id) ? "★ 已收藏为独立插画" : "☆ 收藏为独立插画";
+    $("#storyViewerDeleteSelected").classList.toggle("hidden", !viewer.manage);
+    $("#storyViewerDeleteSelected").disabled = Boolean(viewer.deleting) || !viewer.selected.size;
+    $("#storyViewerDeleteSelected").textContent = viewer.deleting ? "正在删除…" : `删除已选 (${viewer.selected.size})`;
+    $("#storyViewerSelectAll").classList.toggle("hidden", !viewer.manage);
+    $("#storyViewerSelectAll").textContent = total && viewer.selected.size === total ? "取消全选" : "全选画面";
+    $("#storyViewerHint").textContent = viewer.manage ? "批量管理：点击下方画面或大图勾选/取消；只删除已选画面，故事文字与其他画面保留" : "← → 或 Home / End 手动切换 · Esc 关闭 · 点击下方编号跳转";
     $("#storyViewerPage").textContent = current ? `第 ${current.pageNumber} 页 · ${current.pageTitle}` : "暂无图片";
-    $("#storyViewerMeta").textContent = current ? ` · ${current.adopted ? "当前采用" : "候选 " + current.candidateNumber}/${current.candidateCount}${current.approved ? " · ★ 满意稿" : ""} · seed ${current.seed ?? "—"}` : "";
+    $("#storyViewerMeta").textContent = current ? ` · ${current.outdated ? "历史候选" : current.adopted ? "当前采用" : "候选 " + current.candidateNumber + "/" + current.candidateCount}${current.approved ? " · ★ 满意稿" : ""} · seed ${current.seed ?? "—"}` : "";
+    const version = $("#storyViewerVersion"); version.textContent = current?.outdated ? "旧版本 · 提示词/逻辑已更新，仍保留在本机" : current ? "当前版本" : ""; version.classList.toggle("outdated", Boolean(current?.outdated));
     $("#storyViewerEmpty").classList.toggle("hidden", total > 0);
     $("#storyViewerLoading").classList.toggle("hidden", !total);
-    const img = $("#storyViewerImage"); img.classList.toggle("hidden", !total); if (!total) { img.onload = null; img.removeAttribute("src"); }
+    const img = $("#storyViewerImage"); img.classList.toggle("hidden", !total); img.classList.toggle("manage-pick", Boolean(viewer.manage)); img.classList.toggle("selected", Boolean(current && viewer.selected.has(current.id))); img.title = viewer.manage ? "点击勾选/取消这张画面" : ""; if (!total) { img.onload = null; img.removeAttribute("src"); }
     const strip = $("#storyViewerStrip");
-    strip.innerHTML = items.map((it, i) => `<button type="button" class="story-viewer-jump${i === viewer.index ? " active" : ""}${it.adopted ? " adopted" : ""}" data-story-frame="${i}" title="第${it.pageNumber}页 · ${escapeHtml(it.pageTitle)} · ${it.adopted ? "当前采用" : "候选 " + it.candidateNumber}" aria-label="查看第 ${i + 1} 张"><b>${String(it.pageNumber).padStart(2, "0")}${it.adopted ? "" : "." + it.candidateNumber}</b><small>${i + 1}</small></button>`).join("");
-    strip.querySelectorAll("[data-story-frame]").forEach((button) => button.addEventListener("click", () => gotoStoryViewerFrame(Number(button.dataset.storyFrame))));
+    strip.innerHTML = items.map((it, i) => `<button type="button" class="story-viewer-jump${i === viewer.index ? " active" : ""}${it.adopted ? " adopted" : ""}${it.outdated ? " outdated" : ""}${viewer.selected.has(it.id) ? " picked" : ""}" data-story-frame="${i}" title="第${it.pageNumber}页 · ${escapeHtml(it.pageTitle)} · ${it.outdated ? "旧版本（已更新，仍保留）" : it.adopted ? "当前采用" : "候选 " + it.candidateNumber}" aria-label="${viewer.manage ? "勾选" : "查看"}第 ${i + 1} 张"><i class="story-viewer-pickmark">✓</i><b>${String(it.pageNumber).padStart(2, "0")}${it.adopted ? "" : "." + it.candidateNumber}</b><small>${i + 1}${it.outdated ? " · 旧" : ""}</small></button>`).join("");
+    strip.querySelectorAll("[data-story-frame]").forEach((button) => button.addEventListener("click", () => { const index = Number(button.dataset.storyFrame); if (viewer.manage) toggleStoryFrameSelection(index); else gotoStoryViewerFrame(index); }));
     const active = strip.querySelector(".active"); active?.scrollIntoView({ block: "nearest", inline: "center" });
   }
   async function loadStoryViewerFrame() {
@@ -2029,6 +2049,37 @@ function setupUpscaleImport() {
     const img = $("#storyViewerImage"); img.classList.add("waiting"); viewer.index = next; renderStoryViewer(); void loadStoryViewerFrame();
   }
   function moveStoryViewer(delta) { const viewer = state.storyViewer; if (viewer) gotoStoryViewerFrame(viewer.index + delta); }
+  function toggleStoryFrameSelection(index) {
+    const viewer = state.storyViewer; if (!viewer?.manage) return;
+    const item = viewer.items[index]; if (!item) return;
+    if (viewer.selected.has(item.id)) viewer.selected.delete(item.id); else viewer.selected.add(item.id);
+    const changed = viewer.index !== index; viewer.index = index; renderStoryViewer();
+    if (changed) void loadStoryViewerFrame();
+    else { $("#storyViewerLoading").classList.add("hidden"); $("#storyViewerImage").classList.remove("waiting"); }
+  }
+  async function saveCurrentStoryIllustration() {
+    const viewer = state.storyViewer, item = viewer?.items[viewer.index]; if (!viewer || !item || viewer.saving) return;
+    viewer.saving = true; renderStoryViewer();
+    try {
+      const res = await bridge.storySaveIllustration({ projectId: viewer.projectId, candidateId: item.id });
+      viewer.saved.add(item.id); toast(res?.alreadySaved ? "这张画面已经收藏为独立插画，无需重复保存。" : "已收藏为独立插画：可在作品栏作为普通单图查看、下载或删除；原故事画面仍保留。");
+    } catch (error) { toast(`收藏失败：${error?.message || error}`); }
+    finally { viewer.saving = false; if (state.storyViewer === viewer) renderStoryViewer(); }
+  }
+  async function deleteSelectedStoryFrames() {
+    const viewer = state.storyViewer; if (!viewer || viewer.deleting) return;
+    const chosen = viewer.items.filter((it) => viewer.selected.has(it.id)); if (!chosen.length) { toast("先点击要删除的画面进行勾选。"); return; }
+    const oldCount = chosen.filter((it) => it.outdated).length;
+    if (!confirm(`确认永久删除已选中的 ${chosen.length} 张故事画面${oldCount ? `（其中 ${oldCount} 张旧版本）` : ""}？\n\n只删除这些画面及其元数据/缩略图；故事项目、文字和其他画面保留，已另存为独立插画的副本也不受影响。此操作不可恢复。`)) return;
+    const projectId = viewer.projectId, pageId = chosen[viewer.index]?.pageId || viewer.items[viewer.index]?.pageId || "";
+    viewer.deleting = true; renderStoryViewer();
+    try {
+      const res = await bridge.storyDeleteCandidates({ projectId, candidateIds: chosen.map((it) => it.id) });
+      toast(`已删除 ${res.deletedCandidateIds?.length || chosen.length} 张故事画面${res.skipped?.length ? `，${res.skipped.length} 条因路径校验跳过` : ""}。故事项目和其他画面仍保留。`);
+      window.dispatchEvent(new CustomEvent("lumen-story-project-updated", { detail: { projectId, project: res.project } }));
+      await openStoryViewer(projectId, pageId);
+    } catch (error) { viewer.deleting = false; renderStoryViewer(); toast(`批量删除失败：${error?.message || error}`); }
+  }
   function enterStoryEditorFromViewer() {
     const viewer = state.storyViewer; if (!viewer) return;
     const projectId = viewer.projectId, pageId = viewer.items[viewer.index]?.pageId || null;
@@ -2046,6 +2097,7 @@ function setupUpscaleImport() {
       const result = await bridge.listOutputs({ mode: apiMode, offset: state.galleryOffset, limit: state.galleryLimit });
       const rawImages = Array.isArray(result) ? result : (result?.items || []);
       const storyGroups = !append && !state.galleryNotesOnly && state.hiddenMode === "visible" ? (Array.isArray(result?.storyGroups) ? result.storyGroups : []) : [];
+      if (!append) { state.storyGroups = storyGroups; const availableStories = new Set(storyGroups.map((g) => g.projectId)); for (const id of [...state.selectedStoryIds]) if (!availableStories.has(id)) state.selectedStoryIds.delete(id); }
       const rawCount = rawImages.length;
       const images = state.galleryNotesOnly ? rawImages.filter(hasWorkNote) : rawImages;
       state.galleryTotal = Array.isArray(result) ? rawImages.length : (result?.total || rawImages.length);
@@ -2079,11 +2131,12 @@ function setupUpscaleImport() {
       }
       if (!images.length && append) return;
       const groupHtml = storyGroups.map((group) => `
-            <div class="gallery-story-item" role="button" tabindex="0" data-story-open="${escapeHtml(group.projectId)}" title="点开进入故事画室审稿、改词或重画单页">
+            <div class="gallery-story-item" role="button" tabindex="0" data-story-open="${escapeHtml(group.projectId)}" title="点开就地逐张大图查看；勾选卡片可批量删除故事作品">
+              <input type="checkbox" class="gallery-story-check" data-story-check="${escapeHtml(group.projectId)}" aria-label="选择故事《${escapeHtml(group.title)}》进行批量删除" ${state.selectedStoryIds.has(group.projectId) ? "checked" : ""} title="勾选以批量删除这个故事的作品" />
               ${group.coverUrl ? `<img src="${escapeHtml(group.coverUrl)}" alt="${escapeHtml(group.title)}" loading="lazy" />` : `<span class="gallery-story-blank">STORY BOOK</span>`}
               <span class="gallery-story-badge">连环画 · 多页合一</span>
               <button type="button" class="gallery-story-delete" data-story-delete="${escapeHtml(group.projectId)}" title="删除这册故事的全部作品图片（项目保留，可重新生成）">删除作品</button>
-              <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿合并为这一项${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><em>点开大图逐张查看 · ← → 手动切换 →</em></span>
+              <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿${group.outdatedCount ? ` · 含 ${group.outdatedCount} 张旧版本（已标记，仍保留）` : ""}${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><em>点开大图逐张查看 · 可收藏单张为独立插画</em></span>
             </div>`).join("");
       const html = groupHtml + images
         .map((image) => {
@@ -2093,7 +2146,7 @@ function setupUpscaleImport() {
               <input class="gallery-check" type="checkbox" data-path="${escapeHtml(image.path)}" ${state.selectedPaths.has(image.path) ? "checked" : ""} />
               <button class="gallery-fav ${state.favorites.has(image.path) ? "active" : ""}" data-fav="${escapeHtml(image.path)}">★</button>
               <img src="${escapeHtml(image.thumbUrl || image.url)}" alt="${escapeHtml(image.name)}" loading="lazy" />
-              <span class="gallery-caption"><span>${escapeHtml(image.name)}</span><span class="${marked ? "gallery-note-mark" : ""}">${marked ? "✎ 笔记" : "OPEN"}</span></span>
+              <span class="gallery-caption"><span>${escapeHtml(image.savedFromStory ? `独立插画 · ${image.savedFromStory.title || ""} · 第${image.savedFromStory.pageNumber || "?"}页` : image.name)}</span><span class="${marked ? "gallery-note-mark" : ""}">${marked ? "✎ 笔记" : image.savedFromStory ? "FROM STORY" : "OPEN"}</span></span>
             </div>`;
         })
         .join("");
@@ -2104,7 +2157,7 @@ function setupUpscaleImport() {
           const projectId = node.dataset.storyOpen;
           void openStoryViewer(projectId);
         };
-        node.addEventListener("click", (event) => { if (!event.target.closest("[data-story-delete]")) openStory(); });
+        node.addEventListener("click", (event) => { if (!event.target.closest("[data-story-delete],[data-story-check]")) openStory(); });
         node.addEventListener("keydown", (event) => { if (event.target === node && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openStory(); } });
         node.querySelector("[data-story-delete]")?.addEventListener("click", async (event) => {
           event.stopPropagation();
@@ -2114,9 +2167,13 @@ function setupUpscaleImport() {
           if (!names.length) { toast("没有找到可删除的作品文件，请刷新作品栏后重试。"); return; }
           if (!confirm(`确认删除《${group.title}》的全部 ${names.length} 张作品图片？\n\n将永久删除这些图片、元数据与缩略图；故事项目与文字大纲保留（可打开后一键重新生成），但删除的图片无法恢复。`)) return;
           const button = event.currentTarget; button.disabled = true; button.textContent = "删除中…";
-          try { for (const name of names) await bridge.deleteOutput({ name }); state.selectedPaths.clear(); await loadGallery(); toast(`已删除《${group.title}》的 ${names.length} 张作品；故事项目与文字仍保留。`); }
+          try { for (const name of names) await bridge.deleteOutput({ name }); state.selectedPaths.clear(); state.selectedStoryIds.delete(projectId); await loadGallery(); toast(`已删除《${group.title}》的 ${names.length} 张作品；故事项目与文字仍保留。`); }
           catch (error) { toast(`删除未完成：${error?.message || error}`); await loadGallery(); }
         });
+      });
+      grid.querySelectorAll(".gallery-story-check").forEach((node) => {
+        node.addEventListener("click", (event) => event.stopPropagation());
+        node.addEventListener("change", () => { if (node.checked) state.selectedStoryIds.add(node.dataset.storyCheck); else state.selectedStoryIds.delete(node.dataset.storyCheck); updateGallerySelection(); });
       });
       grid.querySelectorAll(".gallery-check").forEach((node) => {
         node.addEventListener("click", (event) => {
@@ -6142,7 +6199,8 @@ async function characterFactsByTag(tag) {
     setupUpscaleImport();
     $("#gallerySelectAll").addEventListener("click", () => {
       state.selectedPaths = new Set(state.images.map((image) => image.path));
-      document.querySelectorAll(".gallery-check").forEach((node) => { node.checked = true; });
+      state.selectedStoryIds = new Set((state.storyGroups || []).map((group) => group.projectId));
+      document.querySelectorAll(".gallery-check, .gallery-story-check").forEach((node) => { node.checked = true; });
       updateGallerySelection();
     });
     $("#galleryFavorite").addEventListener("click", () => {
@@ -6159,6 +6217,11 @@ async function characterFactsByTag(tag) {
     $("#imageDetailNext").addEventListener("click", (event) => { event.stopPropagation(); stepImageDetail(1); });
     $("#storyViewerPrev").addEventListener("click", () => moveStoryViewer(-1));
     $("#storyViewerNext").addEventListener("click", () => moveStoryViewer(1));
+    $("#storyViewerSaveIllustration").addEventListener("click", () => void saveCurrentStoryIllustration());
+    $("#storyViewerManage").addEventListener("click", () => { const viewer = state.storyViewer; if (!viewer) return; viewer.manage = !viewer.manage; viewer.selected.clear(); renderStoryViewer(); });
+    $("#storyViewerSelectAll").addEventListener("click", () => { const viewer = state.storyViewer; if (!viewer) return; viewer.selected = viewer.selected.size === viewer.items.length ? new Set() : new Set(viewer.items.map((it) => it.id)); renderStoryViewer(); });
+    $("#storyViewerDeleteSelected").addEventListener("click", () => void deleteSelectedStoryFrames());
+    $("#storyViewerImage").addEventListener("click", () => { const viewer = state.storyViewer; if (viewer?.manage) toggleStoryFrameSelection(viewer.index); });
     $("#storyViewerEdit").addEventListener("click", enterStoryEditorFromViewer);
     $("#closeStoryViewer").addEventListener("click", closeStoryViewer);
     $("#storyViewer").addEventListener("click", (event) => { if (event.target.id === "storyViewer") closeStoryViewer(); });
@@ -6170,6 +6233,7 @@ async function characterFactsByTag(tag) {
         else if (event.key === "ArrowRight") { event.preventDefault(); moveStoryViewer(1); }
         else if (event.key === "Home") { event.preventDefault(); gotoStoryViewerFrame(0); }
         else if (event.key === "End") { event.preventDefault(); gotoStoryViewerFrame((state.storyViewer?.items.length || 1) - 1); }
+        else if (event.key === "Delete" && state.storyViewer?.manage) { event.preventDefault(); void deleteSelectedStoryFrames(); }
         return;
       }
       if (detailOpen) {
@@ -6301,14 +6365,18 @@ async function characterFactsByTag(tag) {
     });
     $("#galleryBatchDelete").addEventListener("click", async () => {
       const selected = state.images.filter((image) => state.selectedPaths.has(image.path));
-      if (!selected.length) { toast("先勾选要删除的作品。"); return; }
-      if (!confirm(`确认删除选中的 ${selected.length} 张作品？此操作不可恢复。`)) return;
-      for (const image of selected) {
-        await bridge.deleteOutput({ name: image.name });
-      }
-      state.selectedPaths.clear();
-      await loadGallery();
-      toast(`已删除 ${selected.length} 张作品。`);
+      const selectedGroups = (state.storyGroups || []).filter((group) => state.selectedStoryIds.has(group.projectId));
+      if (!selected.length && !selectedGroups.length) { toast("先勾选要删除的散图或故事画册。"); return; }
+      const storyFiles = selectedGroups.reduce((n, group) => n + (Array.isArray(group.names) ? group.names.length : 0), 0);
+      const summary = [selected.length ? `${selected.length} 张普通散图` : "", selectedGroups.length ? `${selectedGroups.length} 个故事画册（${storyFiles} 张画面）` : ""].filter(Boolean).join(" + ");
+      if (!confirm(`确认永久删除已选的 ${summary}？\n\n普通散图会删除；故事只删除画面/元数据/缩略图，故事项目、文字大纲与关键词仍保留，之后打开可按缺图重新生成。已收藏的独立插画副本不受影响。此操作不可恢复。`)) return;
+      try {
+        for (const group of selectedGroups) for (const name of group.names || []) await bridge.deleteOutput({ name });
+        for (const image of selected) await bridge.deleteOutput({ name: image.name });
+        state.selectedPaths.clear(); state.selectedStoryIds.clear();
+        await loadGallery();
+        toast(`批量删除完成：${selected.length + storyFiles} 张作品已永久删除；选中的故事项目文字仍保留。`);
+      } catch (error) { toast(`批量删除未完成：${error?.message || error}`); await loadGallery(); }
     });
     $("#settingLlmMode").addEventListener("change", syncLlmSettings);
     $("#installLocalAi").addEventListener("click", async () => {

@@ -159,6 +159,11 @@
 .sx-film-card:hover { border-color: #7da268; }
 .sx-film-card.active { border-color: #d2f586; box-shadow: 0 0 0 2px #d2f5862e; }
 .sx-film-card.approved { background: #193329; }
+.sx-film-card.outdated { border-style: dashed; border-color: #bd8e52; background: #211d13; }
+.sx-candidate.outdated { border-style: dashed; border-color: rgba(236, 176, 101, 0.65); background: #211d13; }
+.sx-candidate.outdated img { opacity: .58; filter: sepia(.22) saturate(.78); }
+.sx-candidate.outdated span { color: #e8c18e; }
+.sx-old-flag { position: absolute; top: 7px; left: 7px; padding: 3px 7px; border-radius: 10px; background: rgba(61, 39, 12, .92); border: 1px solid #e3ad6a; color: #ffd69d; font-size: 9px; font-style: normal; font-weight: 650; }
 .sx-thumb { width: 100%; aspect-ratio: 3/4; overflow: hidden; border-radius: 7px; background: #0a1512; display: grid; place-items: center; }
 .sx-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sx-thumb span { font-size: 10px; color: #749080; text-align: center; padding: 8px; }
