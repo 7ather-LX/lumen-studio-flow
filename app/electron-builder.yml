@@ -9,6 +9,8 @@ files:
   - "**/*"
   - "!electron-builder.yml"
   - "!*.map"
+  # Runtime helper is delivered once via extraResources; do not also embed it in app.asar.
+  - "!bin/**"
 win:
   icon: icon.ico
   target:
