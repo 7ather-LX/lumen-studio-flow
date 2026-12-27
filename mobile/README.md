@@ -4,7 +4,7 @@
 
 ## 安装
 
-将 `release/Lumen-Phone-0.1.0.apk` 发到安卓手机，使用文件管理器点开安装。包名 `com.lumen.phone`，最低 Android 10（API29），target/compile SDK35。当前为本地自签名开发证书，首次旁加载需在澎湃 OS 中允许安装未知来源应用。支持红米 K80 Pro；未提交真机测量。
+从 GitHub Release `v0.5.0` 下载 `Lumen-Phone-0.1.0.apk`，发到安卓手机后用文件管理器点开安装。包名 `com.lumen.phone`，最低 Android 10（API29），target/compile SDK35。当前为本地自签名开发证书，首次旁加载需在澎湃 OS 中允许安装未知来源应用。目标机型为红米 K80 Pro；本次构建环境未连接安卓真机验收。
 
 ## 配对与连接
 
@@ -26,6 +26,6 @@
 ## 源码与重建
 
 - `android/`：AndroidManifest、Java Activity、内置 onboarding 页面、资源。
-- `release/Lumen-Phone-0.1.0.apk`：已签名构建产物。
+- `release/Lumen-Phone-0.1.0.apk`：已签名构建产物（按仓库忽略规则不入库，附在 GitHub Release）；也可在任务交付目录找到同一文件。
 - 构建使用便携 Android build-tools35（aapt2 compile/link、javac、d8、zipalign、apksigner）与 ZXing core 3.5.3；无需 Gradle/AndroidX。`android/fix_apk_zip.py` 修正 Windows aapt2 asset ZIP 分隔符后加入 classes.dex。
 - 签名 keystore 不在公开仓库中；本任务机保存于 `F:\DSH WORKSPACE\tools\llm-bench\ai-lab\mobile-companion-2026-12-27\work\lumen-phone-release.jks`，后续升级需用同一证书以便覆盖安装。
