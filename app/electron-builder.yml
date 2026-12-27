@@ -61,3 +61,5 @@ extraResources:
     to: tutorial
   - from: parsing
     to: parsing
+  - from: bin/cloudflared.exe
+    to: bin/cloudflared.exe

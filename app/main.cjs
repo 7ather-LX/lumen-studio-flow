@@ -11,6 +11,8 @@ const { pathToFileURL } = require("node:url");
 const { createWorkNotesStore } = require("./work-notes-store.cjs");
 const { createStoryStore } = require("./story-store.cjs");
 const StoryCore = require("./renderer/story-core.js");
+const { resolveDragFiles } = require("./file-drag.cjs");
+const { createCompanionBridge } = require("./companion-server.cjs");
 
 // 产品变体：legacy（默认）/ pro / lite，由构建时写入 package.json
 const LUMEN_VARIANT = (() => {
@@ -3495,6 +3497,42 @@ ipcMain.handle("flow:story:delete-candidates", async (_event, payload) => {
   return { ok: true, project: updated, deletedCandidateIds: targets.map((t) => t.candidateId), skipped };
 });
 
+// ---------- Lumen Phone Bridge（桌面只读媒体服务器 + 可选 HTTPS 临时隧道） ----------
+let companionBridge = null;
+function resolveCompanionCloudflared() {
+  const candidates = [process.env.LUMEN_CLOUDFLARED, path.join(process.resourcesPath || "", "bin", "cloudflared.exe"), path.join(__dirname, "bin", "cloudflared.exe"), path.join(dataRoot(), "companion", "cloudflared.exe")].filter(Boolean);
+  for (const candidate of candidates) { try { if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) return candidate; } catch {} }
+  return "";
+}
+function resolveCompanionSsh() {
+  for (const candidate of [process.env.LUMEN_SSH, "C:\\Windows\\System32\\OpenSSH\\ssh.exe"]) { try { if (candidate && fs.existsSync(candidate)) return candidate; } catch {} }
+  return "";
+}
+function companion() {
+  if (!companionBridge) companionBridge = createCompanionBridge({ staticDir: path.join(__dirname, "companion"), resolveCloudflared: resolveCompanionCloudflared, resolveSsh: resolveCompanionSsh, outputDir, getStoryStore: storyStore, ensureThumb: (file, name) => ensureThumb(file, name), version: (() => { try { return require("./package.json").version; } catch { return ""; } })() });
+  return companionBridge;
+}
+ipcMain.handle("flow:companion:status", () => companion().status());
+ipcMain.handle("flow:companion:start", () => companion().start({ tunnel: true }));
+ipcMain.handle("flow:companion:retry-tunnel", () => companion().startTunnel());
+ipcMain.handle("flow:companion:stop", () => companion().stop());
+app.on("before-quit", () => { try { void companionBridge?.stop(); } catch {} });
+
+// ---------- 本机原图拖出（支持多文件，Electron 39 startDrag.files） ----------
+let lastDragRequest = { files: [], skipped: [], at: "" };
+ipcMain.on("flow:files:start-drag", (event, requested) => {
+  const resolved = resolveDragFiles(requested, outputDir());
+  lastDragRequest = { files: resolved.files, skipped: resolved.skipped, at: new Date().toISOString() };
+  if (!resolved.files.length) return;
+  try {
+    let icon = nativeImage.createFromPath(resolved.files[0]);
+    if (!icon.isEmpty()) icon = icon.resize({ width: 64 });
+    else icon = nativeImage.createFromPath(path.join(__dirname, "icon-lite-512.png"));
+    if (!icon.isEmpty()) event.sender.startDrag({ files: resolved.files, icon });
+  } catch {}
+});
+ipcMain.handle("flow:files:last-drag", () => lastDragRequest);
+
 // ---------- 隐藏作品 ----------
 function hiddenWorksPath() {
   return path.join(dataRoot(), "hidden-works.json");
@@ -4086,7 +4124,7 @@ function storyGalleryIndex() {
     let project;
     try { project = storyStore().load(item.id); } catch { continue; }
     if (!/^[a-zA-Z0-9_-]{4,100}$/.test(project.id)) continue;
-    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, coverName: "", coverPath: "", names: [], outdatedNames: [], available: true };
+    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, coverName: "", coverPath: "", names: [], outdatedNames: [], dragPaths: [], available: true };
     for (const page of project.pages) {
       const candidates = Array.isArray(page.candidates) ? page.candidates : [];
       const current = candidates.filter((c) => !StoryCore.candidateIsOutdated(project, page, c)), old = candidates.filter((c) => StoryCore.candidateIsOutdated(project, page, c));
@@ -4101,6 +4139,7 @@ function storyGalleryIndex() {
         owners.set(name, group.projectId);
         if (!group.names.includes(name)) group.names.push(name);
         if (StoryCore.candidateIsOutdated(project, page, c) && !group.outdatedNames.includes(name)) group.outdatedNames.push(name);
+        if (fs.existsSync(filePath) && !group.dragPaths.includes(filePath)) group.dragPaths.push(filePath);
         if (!group.coverName && fs.existsSync(filePath)) { group.coverName = name; group.coverPath = filePath; }
       }
     }
@@ -4138,11 +4177,12 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
       if (mode === "visible" && !hiddenSet.has(name)) {
         let group = storyIndex.groups.get(storyId);
         if (!group) {
-          group = { projectId: storyId, title: metadata.storyProjectTitle || "故事画册（项目记录已移除）", pageCount: Math.max(1, Number(metadata.storyPageNumber) || 1), imageCount: 0, approved: 0, illustrated: 0, updatedAt: new Date(mtime || Date.now()).toISOString(), coverName: name, coverPath: path.join(outputDir(), name), names: [], available: false };
+          group = { projectId: storyId, title: metadata.storyProjectTitle || "故事画册（项目记录已移除）", pageCount: Math.max(1, Number(metadata.storyPageNumber) || 1), imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: new Date(mtime || Date.now()).toISOString(), coverName: name, coverPath: path.join(outputDir(), name), names: [], dragPaths: [], available: false };
           storyIndex.groups.set(storyId, group);
         }
         group.imageCount += 1;
         if (!group.names.includes(name)) group.names.push(name);
+        if (!group.dragPaths.includes(path.join(outputDir(), name))) group.dragPaths.push(path.join(outputDir(), name));
         if (!group.coverName) { group.coverName = name; group.coverPath = path.join(outputDir(), name); }
       }
       continue;

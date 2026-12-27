@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#07100c">
+  <meta name="color-scheme" content="dark">
+  <title>Lumen 手机伴侣</title>
+  <link rel="stylesheet" href="./mobile.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">L</span><div><b>LUMEN <i>PHONE</i></b><small id="serverName">连接电脑中…</small></div></div>
+      <div class="top-actions"><span class="pill online" id="netPill">只读浏览</span><button class="ghost" id="helpBtn">使用说明</button><button class="ghost" id="refreshBtn" aria-label="刷新">↻</button></div>
+    </header>
+    <main id="main">
+      <section class="welcome" id="welcome">
+        <div><span class="eyebrow">YOUR DESKTOP GALLERY, IN YOUR POCKET</span><h1>把高清画面带到手机</h1><p>这里只接收和浏览电脑上的作品，不在手机生成。下拉式卡片流，点开即可原图查看、保存到相册或设为壁纸。</p></div>
+        <div class="stats" id="stats"></div>
+      </section>
+      <nav class="tabs" id="tabs"><button data-tab="works" class="active">独立作品 <em id="worksCount">0</em></button><button data-tab="stories">故事画册 <em id="storiesCount">0</em></button><button id="aboutBtn">连接与使用</button></nav>
+      <div id="notice" class="notice hidden"></div>
+      <section id="gallery" class="gallery" aria-live="polite"></section>
+    </main>
+    <div id="loading" class="loading"><span></span><p>正在连接电脑上的 Lumen…</p></div>
+    <div id="failed" class="failed hidden"><div class="failed-icon">⌁</div><h2>暂时连不上电脑</h2><p id="failedText">请确认电脑端 Lumen Studio Flow 已开启“手机互联”，且电脑没有休眠。</p><div class="failed-actions"><button class="primary" id="retryConnect">重试</button><button id="tryLanBtn" class="hidden">尝试同一 WiFi 直连</button><button id="backPair">重新扫码配对</button></div><small>手机流量也能连接：电脑开启成功后会自动建立远程 HTTPS 临时隧道，无需与电脑在同一 WiFi。电脑关机、关闭互联或重启后，需要重新扫码。</small></div>
+
+    <section id="album" class="screen hidden" aria-label="故事画册">
+      <header class="screen-head"><button id="albumBack" class="round" aria-label="返回">‹</button><div><span class="eyebrow">STORY COLLECTION</span><h2 id="albumTitle"></h2><p id="albumMeta"></p></div><button id="saveAlbum" class="primary compact">保存整册到手机</button></header>
+      <div id="albumGrid" class="gallery album-grid"></div>
+    </section>
+
+    <section id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="原图查看">
+      <header class="lb-head"><button id="lbBack" class="round" aria-label="关闭查看">‹</button><div class="lb-title"><b id="lbTitle"></b><small id="lbMeta"></small></div><button id="lbHelp" class="ghost">使用说明</button></header>
+      <div class="lb-stage" id="lbStage">
+        <button id="lbPrev" class="lb-arrow prev" aria-label="上一张">‹</button>
+        <div class="lb-image-wrap"><img id="lbImage" alt="高清原图" draggable="false"><div id="lbSpinner" class="lb-spinner"><span></span><small>正在读取原始大图…</small></div></div>
+        <button id="lbNext" class="lb-arrow next" aria-label="下一张">›</button>
+      </div>
+      <footer class="lb-foot"><div class="lb-info"><span id="lbCounter"></span><span id="lbOriginalBadge" class="pill accent">原始高清文件</span></div><div class="lb-actions"><button id="saveImageBtn" class="primary">保存原图到相册</button><button id="wallpaperBtn" class="accent">设为壁纸</button></div><small class="swipe-hint">左右滑动切换 · 双指可缩放系统图片（保存后可在相册查看）</small></footer>
+    </section>
+
+    <div id="wallpaperSheet" class="sheet-backdrop hidden"><div class="sheet"><h3>把这张画面设为壁纸</h3><p>将下载电脑上的完整原图并应用到手机，不压缩聊天软件版本。</p><div class="wallpaper-options"><button data-wallpaper="system">主屏幕</button><button data-wallpaper="lock">锁屏</button><button data-wallpaper="both">主屏幕和锁屏</button></div><button class="sheet-cancel" id="wallpaperCancel">取消</button></div></div>
+    <div id="progress" class="sheet-backdrop hidden"><div class="sheet progress-sheet"><span class="spinner"></span><h3 id="progressTitle">正在保存到相册…</h3><p id="progressText"></p><div class="progress-track"><i id="progressBar"></i></div></div></div>
+
+    <div id="helpSheet" class="sheet-backdrop hidden"><article class="sheet help-sheet"><header><div><span class="eyebrow">LUMEN PHONE · GUIDE</span><h2>手机伴侣使用说明</h2></div><button class="round" id="helpClose" aria-label="关闭说明">×</button></header><div class="help-scroll">
+      <h3>1 · 让电脑和手机连起来</h3><p>电脑打开 Lumen Studio Flow → 左侧“12 手机互联” → “开启手机互联”。电脑先核对 Works 中的作品，并自动获取局域网地址和跨网络 HTTPS 临时隧道。二维码会优先使用远程地址，此时在同一个 WiFi 或在外地用流量都可以连。</p>
+      <h3>2 · 扫码配对</h3><p>在手机 App 首页点“扫码连接”，对准电脑上的二维码即可。也可以在电脑点“复制 App 配对链接”后发到手机，在 App 点“粘贴链接”。无法用 App 时，可复制“浏览器备用地址”直接在手机浏览器打开。</p>
+      <h3>3 · 浏览作品与故事画册</h3><p>“独立作品”是电脑作品栏里的单张散图，包括从故事里收藏出来的独立插画。“故事画册”按电脑上的故事项目分组，每页显示电脑当前采用/最新的正稿。点开图片是电脑原始文件，不是缩略图。</p>
+      <h3>4 · 保存到手机 / 设为壁纸</h3><p>点开任意画面，底部“保存原图到相册”会下载完整大图到系统相册 Pictures/Lumen；故事画册右上角可一次保存整册。点“设为壁纸”可选主屏、锁屏或两者同时设置。浏览器版本没有安卓原生壁纸按钮时，请使用保存到相册。</p>
+      <h3>5 · 出门在外与安全</h3><p>异地连接依靠电脑主动建立的 Cloudflare Quick Tunnel；要求电脑保持开机、Lumen 开启且能访问 Cloudflare。手机和电脑无需同一 WiFi，也没有公网 IP/端口转发要求。若隧道仍显示连接中，请稍等或点重试。关闭互联、退出电脑程序或重启电脑后地址与随机令牌失效，需重新扫码；令牌不要公开分享。</p>
+      <h3>6 · 红米 K80 Pro / 澎湃 OS 优化</h3><p>App 支持竖屏、横屏自动适配，旋转不会重新加载。若扫码没有反应，请在系统设置允许 Lumen 手机伴侣相机权限；若相册看不到保存图，请打开系统相册的“Pictures/Lumen”相簿。省电设置若限制后台不影响本 App 主动查看；仅需电脑端不要被系统休眠断网。</p>
+      <h3>7 · 连不上怎么办？</h3><p>先确认电脑“手机互联”状态为已开启；同一 WiFi/热点时可在失败页面点“尝试同一 WiFi 直连”。远程失败时检查电脑能否访问外网，回电脑点“重试远程隧道”。配对过期时请回电脑重新开启互联并重新扫码。</p>
+    </div></article></div>
+    <div id="toast" class="toast hidden"></div>
+  </div>
+  <script src="./mobile.js"></script>
+</body>
+</html>

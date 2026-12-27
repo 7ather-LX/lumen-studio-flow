@@ -68,3 +68,6 @@ test_*.py
 check_*.py
 update_*.py
 upload_*.py
+
+# Downloaded runtime helper; packaged into release via electron-builder extraResources
+app/bin/cloudflared.exe

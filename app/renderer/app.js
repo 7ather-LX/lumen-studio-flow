@@ -65,6 +65,7 @@
     storyViewer: null,
     storyViewerCache: new Map(),
     storyViewerToken: 0,
+    companionStatus: null,
     busy: false,
     progressUnsubscribe: null,
   };
@@ -949,11 +950,36 @@
     document.querySelectorAll(".nav-item").forEach((node) => node.classList.toggle("active", node.dataset.view === view));
     const title = $("#viewTitle");
     if (title) {
-      title.textContent = view === "gallery" ? "Archive" : view === "upscale" ? "Upscale" : view === "story" ? "Story Studio" : "Create";
+      title.textContent = view === "gallery" ? "Archive" : view === "upscale" ? "Upscale" : view === "story" ? "Story Studio" : view === "companion" ? "Phone Bridge" : "Create";
     }
     if (view === "gallery") void loadGallery();
     if (view === "upscale") void loadUpscaleSources();
     if (view === "story") window.dispatchEvent(new CustomEvent("lumen-view", { detail: view }));
+    if (view === "companion") { const scroller = document.querySelector(".main"); if (scroller) scroller.scrollTop = 0; void refreshCompanionStatus(); }
+  }
+
+  // ---------- Lumen Phone Bridge desktop control ----------
+  async function refreshCompanionStatus() {
+    try { const s = await bridge.companionStatus(); state.companionStatus = s; if (state.view === "companion") renderCompanion(); } catch {}
+  }
+  function companionPairing(status) {
+    if (!status?.running || !status.token) return null;
+    const base = status.remoteState === "ready" && status.remoteUrl ? status.remoteUrl : (status.lanUrls?.[0] || `http://127.0.0.1:${status.port}`);
+    let appUri = `lumenphone://pair?u=${encodeURIComponent(base)}&t=${encodeURIComponent(status.token)}`;
+    if (status.lanUrls?.[0] && status.lanUrls[0] !== base) appUri += `&lan=${encodeURIComponent(status.lanUrls[0])}`;
+    return { base, appUri, browserUrl: `${base}/#t=${encodeURIComponent(status.token)}`, remote: base === status.remoteUrl };
+  }
+  function renderCompanion() {
+    const s = state.companionStatus || {}, on = Boolean(s.running), st = $("#companionStatus"), qr = $("#companionQr"), addrs = $("#companionAddresses");
+    if (!st || !qr || !addrs) return;
+    $("#companionStart").disabled = on; $("#companionStop").disabled = !on; $("#companionRetry").disabled = !on || s.remoteState === "connecting";
+    const remoteText = s.remoteState === "ready" ? `${s.remoteProvider === "pinggy" ? "备用 Pinggy 免费 HTTPS 隧道（约60分钟）" : "Cloudflare HTTPS 临时隧道"}已就绪：手机用流量/其他 WiFi 也可连接` : s.remoteState === "connecting" ? `局域网已可用；正在建立跨网络 HTTPS 临时隧道（${s.remoteProvider === "pinggy" ? "Cloudflare 受限，自动切换备用 Pinggy" : "Cloudflare，必要时自动切换备用"}，通常几秒到半分钟）…` : s.remoteState === "error" ? `局域网已可用；跨网络隧道暂未就绪：${String(s.remoteError || "网络超时").replace(/[。.!！]+$/, "")}` : "局域网已可用；远程隧道未开启";
+    st.className = `companion-status ${on ? s.remoteState === "ready" ? "ready" : "local" : "off"}`;
+    st.textContent = on ? `手机互联已开启 · ${remoteText}。关闭程序或点“关闭连接”会停止服务并作废本次配对。` : "尚未开启。开启后才会监听本机网络，关闭即停止。";
+    const pair = companionPairing(s);
+    if (!pair) { qr.innerHTML = "<span>开启后显示二维码</span>"; addrs.innerHTML = ""; return; }
+    try { const q = qrcode(0, "M"); q.addData(pair.appUri); q.make(); qr.innerHTML = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); } catch (e) { qr.innerHTML = `<span>二维码生成失败：${escapeHtml(e.message || e)}</span>`; }
+    addrs.innerHTML = `${(s.lanUrls || []).map((u) => `<div><b>同一 WiFi 直连</b><code>${escapeHtml(u)}</code></div>`).join("")}<div><b>${s.remoteState === "ready" ? `异地 / 当前二维码使用${s.remoteProvider === "pinggy" ? "（Pinggy 备用）" : ""}` : "异地（等待隧道）"}</b><code>${s.remoteState === "ready" ? escapeHtml(s.remoteUrl) : "正在尝试 Cloudflare 临时 HTTPS，受限时自动尝试 Pinggy…"}</code></div><div><b>手机 App 扫码</b><small>打开 Lumen 手机伴侣 → 扫码连接。二维码当前${pair.remote ? "优先使用远程 HTTPS（本机和外地都能用）" : "使用局域网地址（仅同一 WiFi）"}。</small></div>`;
   }
 
   function setStatus(ok, label, detail) {
@@ -1627,6 +1653,19 @@
   function updateGallerySelection() {
     const count = $("#gallerySelectedCount");
     if (count) count.textContent = `${state.selectedPaths.size + state.selectedStoryIds.size} 已选${state.selectedStoryIds.size ? `（${state.selectedStoryIds.size} 个故事）` : ""}`;
+    const dragCount = galleryOriginalDragPaths().length, drag = $("#galleryDragSelection");
+    if (drag) { drag.classList.toggle("is-empty", dragCount === 0); drag.textContent = dragCount ? `⣿ 拖出已选 ${dragCount} 张高清原图` : "⣿ 拖出已选高清原图"; drag.title = dragCount ? `按住拖到微信等聊天窗口：一次发送已选的 ${dragCount} 张原始高清文件` : "勾选普通作品或故事画册后，按住这里拖到聊天窗口"; }
+  }
+  function galleryOriginalDragPaths() {
+    const paths = [];
+    for (const image of state.images || []) if (state.selectedPaths.has(image.path) && image.path) paths.push(image.path);
+    for (const group of state.storyGroups || []) if (state.selectedStoryIds.has(group.projectId)) paths.push(...(group.dragPaths || []));
+    return [...new Set(paths)];
+  }
+  function startOriginalDrag(paths) {
+    const files = [...new Set((Array.isArray(paths) ? paths : [paths]).filter((p) => typeof p === "string" && p))];
+    if (!files.length) { toast("没有可拖出的高清原图：请先勾选有画面的作品或故事。"); return false; }
+    bridge.startFileDrag(files); return true;
   }
 
 async function setHiddenFor(names, hidden) {
@@ -2019,6 +2058,9 @@ function setupUpscaleImport() {
     $("#storyViewerPage").textContent = current ? `第 ${current.pageNumber} 页 · ${current.pageTitle}` : "暂无图片";
     $("#storyViewerMeta").textContent = current ? ` · ${current.outdated ? "历史候选" : current.adopted ? "当前采用" : "候选 " + current.candidateNumber + "/" + current.candidateCount}${current.approved ? " · ★ 满意稿" : ""} · seed ${current.seed ?? "—"}` : "";
     const version = $("#storyViewerVersion"); version.textContent = current?.outdated ? "旧版本 · 提示词/逻辑已更新，仍保留在本机" : current ? "当前版本" : ""; version.classList.toggle("outdated", Boolean(current?.outdated));
+    $("#storyViewerDragCurrent").classList.toggle("is-empty", !current);
+    $("#storyViewerDragAll").classList.toggle("is-empty", !total); $("#storyViewerDragAll").textContent = `⣿ 拖出整册原图${total ? ` (${total}张)` : ""}`;
+    $("#storyViewerDragSelected").classList.toggle("hidden", !viewer.manage); $("#storyViewerDragSelected").classList.toggle("is-empty", !viewer.selected.size); $("#storyViewerDragSelected").textContent = `⣿ 拖出已选原图${viewer.selected.size ? ` (${viewer.selected.size}张)` : ""}`;
     $("#storyViewerEmpty").classList.toggle("hidden", total > 0);
     $("#storyViewerLoading").classList.toggle("hidden", !total);
     const img = $("#storyViewerImage"); img.classList.toggle("hidden", !total); img.classList.toggle("manage-pick", Boolean(viewer.manage)); img.classList.toggle("selected", Boolean(current && viewer.selected.has(current.id))); img.title = viewer.manage ? "点击勾选/取消这张画面" : ""; if (!total) { img.onload = null; img.removeAttribute("src"); }
@@ -2136,7 +2178,7 @@ function setupUpscaleImport() {
               ${group.coverUrl ? `<img src="${escapeHtml(group.coverUrl)}" alt="${escapeHtml(group.title)}" loading="lazy" />` : `<span class="gallery-story-blank">STORY BOOK</span>`}
               <span class="gallery-story-badge">连环画 · 多页合一</span>
               <button type="button" class="gallery-story-delete" data-story-delete="${escapeHtml(group.projectId)}" title="删除这册故事的全部作品图片（项目保留，可重新生成）">删除作品</button>
-              <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿${group.outdatedCount ? ` · 含 ${group.outdatedCount} 张旧版本（已标记，仍保留）` : ""}${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><em>点开大图逐张查看 · 可收藏单张为独立插画</em></span>
+              <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿${group.outdatedCount ? ` · 含 ${group.outdatedCount} 张旧版本（已标记，仍保留）` : ""}${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><span class="gallery-story-drag" draggable="true" data-story-drag="${escapeHtml(group.projectId)}" role="button" tabindex="0" title="按住拖到微信等聊天窗口：一次发送整册 ${group.imageCount} 张原始高清文件（含当前稿、备选与已标记旧版；不发送缩略图）">⣿ 拖出全册 ${group.imageCount} 张原图</span><em>点开逐张查看 · 可收藏单张为独立插画</em></span>
             </div>`).join("");
       const html = groupHtml + images
         .map((image) => {
@@ -2157,7 +2199,7 @@ function setupUpscaleImport() {
           const projectId = node.dataset.storyOpen;
           void openStoryViewer(projectId);
         };
-        node.addEventListener("click", (event) => { if (!event.target.closest("[data-story-delete],[data-story-check]")) openStory(); });
+        node.addEventListener("click", (event) => { if (!event.target.closest("[data-story-delete],[data-story-check],[data-story-drag]")) openStory(); });
         node.addEventListener("keydown", (event) => { if (event.target === node && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openStory(); } });
         node.querySelector("[data-story-delete]")?.addEventListener("click", async (event) => {
           event.stopPropagation();
@@ -6197,6 +6239,26 @@ async function characterFactsByTag(tag) {
     $("#openUpscaleDir")?.addEventListener("click", () => void bridge.upscaleOpenDir());
     $("#runUpscale")?.addEventListener("click", () => void runUpscale());
     setupUpscaleImport();
+    // Native OS multi-file drag: always hand original artwork paths to Electron startDrag.files,
+    // never the 520px thumbnail/data URL of the visible preview.
+    $("#galleryGrid").addEventListener("dragstart", (event) => {
+      const storyHandle = event.target.closest?.("[data-story-drag]");
+      if (storyHandle) { const group = (state.storyGroups || []).find((g) => g.projectId === storyHandle.dataset.storyDrag); event.preventDefault(); startOriginalDrag(group?.dragPaths || []); return; }
+      const card = event.target.closest?.(".gallery-item"); if (!card) return;
+      const image = (state.images || []).find((entry) => entry.path === card.dataset.path); if (!image) return;
+      event.preventDefault();
+      startOriginalDrag(state.selectedPaths.has(image.path) ? galleryOriginalDragPaths() : [image.path]);
+    });
+    $("#galleryDragSelection").addEventListener("dragstart", (event) => { event.preventDefault(); startOriginalDrag(galleryOriginalDragPaths()); });
+    $("#galleryDragSelection").addEventListener("click", () => { const n = galleryOriginalDragPaths().length; toast(n ? `已选 ${n} 张高清原图：按住这个按钮拖到微信聊天窗口即可一次发送。` : "先勾选普通作品或故事画册，再按住这里拖出高清原图。"); });
+    $("#storyViewer").addEventListener("dragstart", (event) => {
+      const viewer = state.storyViewer; if (!viewer) return; const target = event.target;
+      let paths = null;
+      if (target.closest?.("#storyViewerDragSelected")) paths = viewer.items.filter((it) => viewer.selected.has(it.id)).map((it) => it.path);
+      else if (target.closest?.("#storyViewerDragAll")) paths = viewer.items.map((it) => it.path);
+      else if (target.closest?.("#storyViewerDragCurrent") || target.id === "storyViewerImage") paths = viewer.items[viewer.index] ? [viewer.items[viewer.index].path] : [];
+      if (paths === null) return; event.preventDefault(); if (paths.length) startOriginalDrag(paths);
+    });
     $("#gallerySelectAll").addEventListener("click", () => {
       state.selectedPaths = new Set(state.images.map((image) => image.path));
       state.selectedStoryIds = new Set((state.storyGroups || []).map((group) => group.projectId));
@@ -7317,6 +7379,13 @@ async function characterFactsByTag(tag) {
 
   // Read-only host adapter for the independent Story Studio renderer module.
   // Reuses the same curated character catalog, style tags/models and presets; no second style database.
+  $("#companionStart").addEventListener("click", async () => { try { state.companionStatus = await bridge.companionStart(); renderCompanion(); } catch (e) { toast(`开启手机互联失败：${e.message || e}`); } });
+  $("#companionStop").addEventListener("click", async () => { try { state.companionStatus = await bridge.companionStop(); renderCompanion(); toast("手机互联已关闭，本次配对已失效。"); } catch (e) { toast(`关闭失败：${e.message || e}`); } });
+  $("#companionRetry").addEventListener("click", async () => { try { state.companionStatus = await bridge.companionRetryTunnel(); renderCompanion(); } catch (e) { toast(`重试失败：${e.message || e}`); } });
+  $("#companionCopyApp").addEventListener("click", async () => { const pair = companionPairing(state.companionStatus); if (!pair) { toast("先开启手机互联。"); return; } try { await navigator.clipboard.writeText(pair.appUri); toast("已复制 App 配对链接。可在 Lumen 手机伴侣的“粘贴链接”中使用。"); } catch { toast("复制失败，请直接扫码。"); } });
+  $("#companionCopyBrowser").addEventListener("click", async () => { const pair = companionPairing(state.companionStatus); if (!pair) { toast("先开启手机互联。"); return; } try { await navigator.clipboard.writeText(pair.browserUrl); toast("已复制浏览器备用地址：在手机浏览器打开也可查看和保存原图。"); } catch { toast("复制失败，请直接扫码或手输地址。"); } });
+  setInterval(() => { if (state.view === "companion" && state.companionStatus?.running) void refreshCompanionStatus(); }, 1400);
+
   window.LumenStoryHost = {
     version: () => bridge.version(),
     getStyles() {
