@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.5.0；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.5.0", "package version");
-  assert(tut.includes("v0.5.0") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.6.0；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.6.0", "package version");
+  assert(tut.includes("v0.6.0") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -64,12 +64,12 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
   for (const s of ["拿到就能用：第一次出图", "下载、安装与首次部署", "GitHub 下载与首次部署的可靠性", "创作页全景", "提示词：自由词、结构化与负向词", "28 种画风逐类速查", "标签面板、随机灵感与一句话成词", "八种画幅与高/低像素档", "性能档、预设、步数、CFG、Hires与种子", "三种参考图", "输出区按钮与自动高清化", "作品页：筛选、批量操作、详情每个按钮", "高清化：放大不重绘", "姿势服装、参考库、提示词库与训练素材", "和 AI 一起写关键词", "设置、角色外观库与工作流", "低配电脑与显存不足自救", "真实系与精细质感专题", "手脚、角色与构图稳定", "故障排查", "参数速查、备份与隐私"]) assert(tutText.includes(s), `missing chapter/topic ${s}`);
   for (const s of ["开始部署", "取消部署", "导入已下载的压缩包", "使用已有 ComfyUI", "打开文件位置", "复用种子", "以当前图重绘", "借鉴这张", "刷新来源", "导入本机图片", "开始高清化", "批量再加工", "批量高清化", "隐藏选中", "删除选中", "显示全部", "打开参考库文件夹", "保存提示词", "套用", "编辑", "清空对话", "释放本地 AI", "填入创作区", "刷新默认工作流", "恢复默认", "应用", "保存设置", "批量导入", "导出全部"]) assert(tutText.includes(s), `button missing from handbook: ${s}`);
   for (const s of ["1280×1280", "896×896", "1152×1536", "768×1024", "1024×1536", "768×1152", "896×1600", "576×1024", "1536×1152", "1024×768", "1536×1024", "1152×768", "1600×896", "1024×576", "1792×768", "1344×576"]) assert(tutText.includes(s), `pixel preset missing ${s}`);
-  for (const name of ["跟随提示词","Anima 基础","平面赛璐珞","2.5D 厚涂","2.5D 柔光","2.5D 半写实","精细质感","现实模拟","插件现实模拟","半现实模拟","Galgame 3D","清透赛璐珞","柔和萌系","2.5D LoRA","目标2.5D","B站精选赛璐珞","B站精选2.5D","B站精选萌系","黑白日漫","水墨","复古赛璐珞","柔和粉彩","精细线稿","浮世绘","Q 版","电影光影","日系插画","赛博霓虹"]) assert(tutText.includes(name), `style missing ${name}`);
+  for (const name of ["跟随提示词","Anima 基础","平面赛璐珞","2.5D 厚涂","2.5D 柔光","2.5D 半写实","精细质感","现实模拟","插件现实模拟","半现实模拟","Galgame 3D","清透赛璐珞","柔和萌系","2.5D LoRA","目标2.5D","B站精选赛璐珞","B站精选2.5D","B站精选萌系","黑白日漫","水墨淡彩","复古赛璐珞","柔和粉彩","精细线稿","浮世绘","Q 版","电影光影","日系插画","赛博霓虹"]) assert(tutText.includes(name), `style missing ${name}`);
 });
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.5.0") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.6.0") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -87,6 +87,8 @@ add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHu
   for (const s of ["关键词稳健性·服装库未命中不再终止（v0.4.5）", "未命中是正常情况", "换上泳装跳进泳池", "纯文本英文标签恢复", "一页失败不再终止所有页"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.4.5 advice: ${s}`);
   for (const s of ["收藏插画、批量删除新旧稿（v0.4.6）", "收藏为独立插画", "savedFromStory", "批量删除画面", "含N张旧版本", "不会覆盖旧图"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.4.6 advice: ${s}`);
   for (const s of ["手机互联与高清原图拖出（v0.5.0）", "拖出已选N张高清原图", "拖出全册N张原图", "只读手机画廊服务", "Cloudflare Quick Tunnel", "Pinggy免费SSH隧道", "Android手机伴侣APK", "旋转不重建WebView"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.5.0 advice: ${s}`);
+  for (const s of ["画风保真与画集时间混排（v0.6.0）", "25D LoRA", "黑白日式漫画", "RGB通道差为0", "水墨淡彩", "宣纸", "Q版97%", "只看故事画集", "以最新画面时间与散图统一倒序混排"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.6.0 advice: ${s}`);
+  for (const s of ["20.12 v0.6.0", "RGB 通道最大差为 0", "水墨淡彩", "只看故事画集", "mtime", "STYLE_TUNING"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.6.0 advice: ${s}`);
   for (const s of ["20.5 v0.4.1", "蓝手套", "1439", "1747", "每seed稳定正确"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.4.1 advice: ${s}`);
   for (const s of ["4.5 同一角色出现两次", "lan deng (lantern in the deep)", "lan deng (genshin impact)", "seed 424242", "2.5D 柔光"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing duplicate-character guidance: ${s}`);
   for (const s of ["5.6 v0.3.70", "基础画风扩展 LoRA 包", "约1.20GB", "约15.2GB", "30–35GB", "画风扩展管理"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing optional-pack guidance: ${s}`);

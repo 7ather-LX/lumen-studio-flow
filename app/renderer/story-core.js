@@ -7,6 +7,14 @@
   if (root) root.LumenStoryCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
+  const STYLE_TUNING = (() => {
+    try {
+      if (typeof module === "object" && module.exports && typeof require === "function") return require("./style-tuning.js");
+      return typeof globalThis !== "undefined" ? globalThis.LumenStyleTuning : null;
+    } catch {
+      return null;
+    }
+  })();
   const SCHEMA_VERSION = 1;
   const MAX_PAGES = 120;
   const MAX_CHARACTERS = 12;
@@ -459,6 +467,7 @@
     }
     let prompt = finalTags.join(", ");
     if (typeof styleSpec?.guard === "function") prompt = styleSpec.guard(prompt, styleId);
+    if (STYLE_TUNING) prompt = STYLE_TUNING.applyPrompt(styleId, prompt);
     return { prompt, negative: neg.join(", "), repeatIdentity, selectedReferences, family: realFamily ? "real" : soft25 ? "2.5d" : "illustration" };
   }
 
@@ -659,10 +668,12 @@
       ? "【写实摄影模式】此项目为现实/半现实模拟：用自然英文短语描述可拍摄的布景、自然或现场光、真实镜头景深和真实布料/皮肤质感；绝不要写 anime, manga, illustration, cel shading, flat colors, 2D animation, booru 质量词、画师@或二次元面部模板。人物仍是澜灯的真人化/半现实演绎：保留渐变蓝青短发、呆毛、异色瞳、圆框眼镜和剧情服装。人类有正常自然肤色与真实手部；蓝色史莱姆是独立的真实胶质非人生物，不是人体彩绘或蓝色手套。现实模型对人体肤色极其敏感，必须明确 the human character has normal natural human skin tone and normal human hands, clearly separate from the nonhuman creature。负面补充重点写不同人物/生物颜色或肢体互相污染、融合。"
       : soft25
       ? "【2.5D 半写实模式】用英文标签描述立体体积、柔和分层光影、细致皮肤与发丝、真实布料垂感、镜头景深；这是半写实二次元而非硬边平涂。不要写 anime cel shading, two-tone shading, crisp cel shadows, flat colors, flat shading, lineart only, comic panel 等与当前画风负面冲突的词。保持角色面部/发型/瞳色/眼镜稳定，少量自然句可解释主体关系，但避免长篇散文导致截断。"
-      : "【动漫插画模式】使用精炼英文 booru 风格标签（可少量自然短语），描述清晰线稿/平涂或风格固有光影；人物、非人生物用独立明确措辞，不要把非人生物的颜色与身体材质写在人类稳定外观同一串里。";
+      : "【动漫插画模式】使用精炼英文 booru 风格标签（可少量自然短语），只描述人物、服装、动作、镜头、场景、光线等内容；画风媒介由当前选定的画风预设统一注入，不要混入其他画风技术词。人物、非人生物用独立明确措辞，不要把非人生物的颜色与身体材质写在人类稳定外观同一串里。";
+    const styleGuide = STYLE_TUNING?.guide(styleId) || "";
+    const effectiveStyleRules = [styleRules, styleGuide ? `【当前画风媒介强制要求（最高优先级）】${styleGuide}` : ""].filter(Boolean).join("\n");
     const sys = [
       `你是本地故事画册的单页生图提示词改编员（当前锁定画风 ${styleId}）。只输出一个 JSON：{"prompt":"英文逗号标签","negative_additions":["少量英文补充负面词"],"notes":"中文简短说明"}。不要 Markdown，不要解释 JSON 外的文字。`,
-      styleRules,
+      effectiveStyleRules,
       "这一页最终只画一张单幅完整画面，不是拼图、漫画格或角色设定表。禁止任何可见文字：no text, no speech bubble, no caption, no letters, no watermark。",
       "只输出当前页当刻，不要把上一页/下一页的动作、服装、地点混进同一张图。相邻页仅用于理解衔接，不是让当前页画多场景。",
       "角色稳定外观由程序权威注入；你的 prompt 必须明确写出本页每个实体的当前衣着、动作、表情、互动、地点、时间光线、镜头、构图。衣着随页可不同，但绝不能改稳定发色、瞳色、种族、年龄或换画师/画风。用户大纲写头发湿了、披毛巾、史莱姆变形等临时状态必须服从；已换掉的衣服不能再写回来。",
@@ -679,7 +690,7 @@
   function buildKeywordPlainRescueMessages(project, pageId, styleInfo = null, issue = "") {
     const base = buildKeywordMessages(project, pageId, styleInfo), styleId = String(styleInfo?.id || project.styleId || "anime-cel");
     const styleHint = /^(?:real-simulation|semi-real-simulation|ultrareal)$/.test(styleId) ? "写实摄影：自然英文短语、真实布料与光感，不要anime/manga/cel/booru质量词。" : /^(?:2\.5d-|painterly$|bilibili-25d$|25d-lora$|target-25d$|gal-3d$)/.test(styleId) ? "2.5D半写实：立体光影与细致布料，不要anime cel shading/flat colors等冲突词。" : "动漫插画：精炼英文booru风格标签与清晰线稿/光影。";
-    const sys = `你是本地故事画册的英文生图标签翻译员。现在是纯文本恢复模式：上一次结构化输出失败（${issue || "输出不符合格式"}）。不要输出 JSON、花括号、Markdown、解释、编号或中文说明。只输出一行用英文逗号分隔的完整生图标签（约35–70项），从镜头/主体开始，依次写清每个角色的当前衣着、动作、表情、互动、场景、光线、构图。${styleHint} 衣着原文在下方，即使本地服装库未收录也必须忠实翻译，不得停止、拒绝、省略或换成无关服装；未写服装按连续性提示推断。只描写这一页此刻的一张画面。`;
+    const sys = `你是本地故事画册的英文生图标签翻译员。现在是纯文本恢复模式：上一次结构化输出失败（${issue || "输出不符合格式"}）。不要输出 JSON、花括号、Markdown、解释、编号或中文说明。只输出一行用英文逗号分隔的完整生图标签（约35–70项），从镜头/主体开始，依次写清每个角色的当前衣着、动作、表情、互动、场景、光线、构图。${styleHint}${STYLE_TUNING?.guide(styleId) ? " " + STYLE_TUNING.guide(styleId) : ""} 衣着原文在下方，即使本地服装库未收录也必须忠实翻译，不得停止、拒绝、省略或换成无关服装；未写服装按连续性提示推断。只描写这一页此刻的一张画面。`;
     return [{ role: "system", content: sys }, { role: "user", content: base[1].content + `\n\n【本次只输出英文标签文本】不要JSON，不要negative字段，不要notes。哪怕本地服装库未命中某个衣着，也照常翻译并完成整页。` }];
   }
   function buildKeywordPolishMessages(project,pageId,styleInfo=null) {

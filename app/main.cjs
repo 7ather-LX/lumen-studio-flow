@@ -13,6 +13,7 @@ const { createStoryStore } = require("./story-store.cjs");
 const StoryCore = require("./renderer/story-core.js");
 const { resolveDragFiles } = require("./file-drag.cjs");
 const { createCompanionBridge } = require("./companion-server.cjs");
+const LumenStyleTuning = require("./renderer/style-tuning.js");
 
 // 产品变体：legacy（默认）/ pro / lite，由构建时写入 package.json
 const LUMEN_VARIANT = (() => {
@@ -1101,8 +1102,12 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   const modelMode = String(payload.modelMode || config.modelMode || "anima");
   const checkpoint = String(payload.checkpoint || config.checkpoint || "");
   const useCheckpoint = modelMode === "checkpoint" && checkpoint;
-  const samplerName = String(payload.sampler || config.sampler || (useCheckpoint ? "euler" : "er_sde"));
-  const schedulerName = String(payload.scheduler || config.scheduler || "simple");
+  const styleId = String(payload.style || "").trim();
+  const styleTune = LumenStyleTuning.style(styleId);
+  const legacyStyle = Boolean(styleTune.legacy);
+  const freeformStyle = Boolean(styleTune.freeform);
+  const samplerName = String(payload.sampler || (!legacyStyle && styleTune.sampler) || config.sampler || (useCheckpoint ? "euler" : "er_sde"));
+  const schedulerName = String(payload.scheduler || (!legacyStyle && styleTune.scheduler) || config.scheduler || "simple");
   const seed = Number.isFinite(Number(payload.seed)) && Number(payload.seed) >= 0
     ? Math.floor(Number(payload.seed))
     : Math.floor(Math.random() * 2 ** 31);
@@ -1261,8 +1266,19 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
   }
 
-  // 反水彩/反凌乱：除非用户明确要水彩，否则剔除这类正向词并压制
-  {
+  // Style-owned presets remove other styles' technical tags and apply their own finish.
+  // Freeform/legacy presets keep the old path below.
+  if (!legacyStyle && !freeformStyle) {
+    prompt = LumenStyleTuning.applyPrompt(styleId, prompt);
+    // A reference image + chibi can make Anima draw a miniature duplicate in the hands.
+    // Only guard single-character requests; multi-character chibi must stay allowed.
+    if (styleId === "chibi" && soloRequested) {
+      negative += ", extra head, duplicate head, severed head, holding a head, tiny duplicate, mini-me, doll-sized duplicate, plush toy, doll, miniature person, second character, extra person";
+    }
+  }
+
+  // 反水彩/反凌乱：旧版预设保留历史行为；新画风由专属负面词约束，不能把水墨/粉彩/插画误删。
+  if (legacyStyle) {
     const askedWatercolor = /水彩|水粉|水墨|watercolo?r|gouache|ink wash|painterly|厚涂/i.test(String(payload.prompt || ""));
     const MESSY_TAGS = [
       "watercolor", "watercolour", "watercolor (medium)", "gouache",
@@ -1280,8 +1296,8 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
   }
 
-  // 默认补充词：常规画风保持 0.3.49 原样；fine-texture 不再追加赛璐珞默认词
-  {
+  // 默认补充词：旧版预设保持 0.3.49 原样；新画风已在 applyPrompt 中追加自己的 finish。
+  if (legacyStyle) {
     const isFineTexture = String(payload.style || "") === "fine-texture";
     const isRealSimulation = String(payload.style || "") === "real-simulation" || String(payload.style || "") === "semi-real-simulation" || String(payload.style || "") === "ultrareal";
     const wantsSharpAnatomyFocus = isRealSimulation && /\b(?:sharp focus on (?:the )?(?:hands? and feet|hands?|feet|foot)|deep focus|entire body in focus)\b/i.test(prompt);
@@ -1463,9 +1479,11 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
       };
       workflow[7].inputs.latent_image = ["34", 0];
     }
-    // 0.15 = conservative detail repair, 0.9 = deliberate recomposition.
-    workflow[7].inputs.denoise = Math.max(0.15, Math.min(0.9, Number(payload.denoise) || 0.45));
+    // 0.15 = conservative detail repair, 0.97 = deliberate style/near-full rewrite (chibi/Q-style).
+    workflow[7].inputs.denoise = Math.max(0.15, Math.min(0.97, Number(payload.denoise) || 0.45));
   }
+  let appliedLora = "";
+  let appliedLoraStrength = 0;
   const loraStack = Array.isArray(payload.loraStack) ? payload.loraStack : [];
   if (loraStack.length) {
     let stackCount = 0;
@@ -1487,15 +1505,26 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
         modelRef = [nodeId, 0];
       }
       stackCount += 1;
+      if (!legacyStyle) {
+        appliedLora = appliedLora ? `${appliedLora} + ${name}` : name;
+        appliedLoraStrength = strength;
+      }
     }
     if (stackCount) workflow[7].inputs.model = modelRef;
   } else {
-    // Story Studio sends an explicit style-owned LoRA (possibly empty). Never leak a stale
-    // global-config LoRA such as 25d_anima_v1 into a cel, 2.5D-soft or photography project.
-    const loraName = payload.lora || (payload.storyStudio === true ? "" : config.lora);
+    // Audited presets own their LoRA: a style without a LoRA must not inherit the
+    // stale global-config 25D LoRA. Legacy 2.5D/realism presets keep their old path.
+    const loraPolicy = legacyStyle ? "legacy" : (styleTune.loraPolicy || "style");
+    const configFallback = loraPolicy === "legacy" && payload.storyStudio !== true;
+    const loraName = loraPolicy === "none" ? "" : String(payload.lora || (configFallback ? config.lora : "") || "").trim();
     if (loraName) {
-      const strength = Math.max(0, Math.min(2, Number(payload.loraStrength ?? config.loraStrength) || 1));
-      if (useCheckpoint) {
+      const rawStrength = Number(payload.loraStrength ?? (configFallback ? config.loraStrength : 1));
+      const strength = Math.max(0, Math.min(2, legacyStyle ? (rawStrength || 1) : (Number.isFinite(rawStrength) ? rawStrength : 1)));
+      if (!legacyStyle && strength > 0) {
+        appliedLora = loraName;
+        appliedLoraStrength = strength;
+      }
+      if (strength > 0 && useCheckpoint) {
         workflow[10] = {
           class_type: "LoraLoader",
           inputs: {
@@ -1510,14 +1539,14 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
         clipRef = ["10", 1];
         if (workflow[4]) workflow[4].inputs.clip = clipRef;
         if (workflow[5]) workflow[5].inputs.clip = clipRef;
-      } else {
+      } else if (strength > 0) {
         workflow[10] = {
           class_type: "LoraLoaderModelOnly",
           inputs: { model: modelRef, lora_name: loraName, strength_model: strength },
         };
         modelRef = ["10", 0];
       }
-      workflow[7].inputs.model = modelRef;
+      if (strength > 0) workflow[7].inputs.model = modelRef;
     }
   }
 
@@ -1583,6 +1612,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     cfg,
     batch,
     hires,
+    ...(legacyStyle ? {} : { lora: appliedLora, loraStrength: appliedLoraStrength, styleFinish: styleTune.postprocess || "" }),
   };
 }
 
@@ -2438,7 +2468,12 @@ async function runComfy(payload) {
         type: image.type || "output",
       });
       const response = await comfyFetch(config.comfyUrl, `/view?${query.toString()}`, {}, 30000);
-      const buffer = Buffer.from(await response.arrayBuffer());
+      let buffer = Buffer.from(await response.arrayBuffer());
+      const finishMode = String(built.styleFinish || "");
+      if (finishMode) {
+        send("flow:progress", { stage: `应用画风收尾（${finishMode === "monochrome" ? "黑白" : finishMode}）...`, progress: 0.97 });
+        buffer = applyStyleFinish(config, buffer, finishMode);
+      }
       let name = `flow-${Date.now()}-${images.length + 1}.png`;
       let dedupe = 1;
       while (fs.existsSync(path.join(outputDir(), name))) {
@@ -2464,7 +2499,9 @@ async function runComfy(payload) {
         width: built.width,
         height: built.height,
         model: payload.unet || config.unet,
-        lora: payload.lora || (payload.storyStudio === true ? "" : config.lora) || "",
+        lora: built.lora !== undefined ? built.lora : (payload.lora || (payload.storyStudio === true ? "" : config.lora) || ""),
+        ...(built.loraStrength !== undefined ? { loraStrength: built.loraStrength } : {}),
+        ...(finishMode ? { styleFinish: finishMode } : {}),
         style: String(payload.style || ""),
         performanceProfile: payload.performanceProfile || "manual",
         pixelProfile: payload.pixelProfile || "manual",
@@ -2511,6 +2548,37 @@ function enhanceDetailScript() {
   return app.isPackaged
     ? path.join(process.resourcesPath, "enhance-detail.py")
     : path.join(__dirname, "enhance-detail.py");
+}
+
+function styleFinishScript() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "style-finish.py")
+    : path.join(__dirname, "style-finish.py");
+}
+
+// Hard finish for names that promise a visual invariant (manga-black-white/lineart).
+// A prompt/negative alone is not sufficient: Anima will still color a requested "blue pool".
+function applyStyleFinish(config, buffer, mode) {
+  const cleanMode = String(mode || "").trim().toLowerCase();
+  if (!cleanMode) return buffer;
+  const script = styleFinishScript();
+  const python = resolvePythonForTools(config);
+  if (!fs.existsSync(script)) throw new Error("画风后处理脚本缺失：style-finish.py");
+  if (!python) throw new Error(`画风「${cleanMode}」需要本地图像后处理，但没有找到可用的 Python/Pillow。请先修复 ComfyUI 运行环境。`);
+  const token = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const input = path.join(writableTempDir(), `style-finish-${token}.png`);
+  const output = path.join(writableTempDir(), `style-finish-${token}-out.png`);
+  try {
+    fs.writeFileSync(input, buffer);
+    const result = spawnSync(python, [script, input, output, cleanMode], { encoding: "utf8", timeout: 120000, windowsHide: true });
+    if (!fs.existsSync(output)) {
+      throw new Error(`画风后处理失败（${cleanMode}）：${String(result?.stderr || result?.stdout || "没有生成输出").slice(-240)}`);
+    }
+    return fs.readFileSync(output);
+  } finally {
+    try { fs.unlinkSync(input); } catch {}
+    try { fs.unlinkSync(output); } catch {}
+  }
 }
 
 // 高清化后做一次线条/细节强化，避免放大后糊成一坨
@@ -4124,7 +4192,7 @@ function storyGalleryIndex() {
     let project;
     try { project = storyStore().load(item.id); } catch { continue; }
     if (!/^[a-zA-Z0-9_-]{4,100}$/.test(project.id)) continue;
-    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, coverName: "", coverPath: "", names: [], outdatedNames: [], dragPaths: [], available: true };
+    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, mtime: 0, coverName: "", coverPath: "", names: [], outdatedNames: [], dragPaths: [], available: true };
     for (const page of project.pages) {
       const candidates = Array.isArray(page.candidates) ? page.candidates : [];
       const current = candidates.filter((c) => !StoryCore.candidateIsOutdated(project, page, c)), old = candidates.filter((c) => StoryCore.candidateIsOutdated(project, page, c));
@@ -4139,7 +4207,10 @@ function storyGalleryIndex() {
         owners.set(name, group.projectId);
         if (!group.names.includes(name)) group.names.push(name);
         if (StoryCore.candidateIsOutdated(project, page, c) && !group.outdatedNames.includes(name)) group.outdatedNames.push(name);
-        if (fs.existsSync(filePath) && !group.dragPaths.includes(filePath)) group.dragPaths.push(filePath);
+        if (fs.existsSync(filePath) && !group.dragPaths.includes(filePath)) {
+          group.dragPaths.push(filePath);
+          try { group.mtime = Math.max(group.mtime, fs.statSync(filePath).mtimeMs); } catch {}
+        }
         if (!group.coverName && fs.existsSync(filePath)) { group.coverName = name; group.coverPath = filePath; }
       }
     }
@@ -4177,10 +4248,11 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
       if (mode === "visible" && !hiddenSet.has(name)) {
         let group = storyIndex.groups.get(storyId);
         if (!group) {
-          group = { projectId: storyId, title: metadata.storyProjectTitle || "故事画册（项目记录已移除）", pageCount: Math.max(1, Number(metadata.storyPageNumber) || 1), imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: new Date(mtime || Date.now()).toISOString(), coverName: name, coverPath: path.join(outputDir(), name), names: [], dragPaths: [], available: false };
+          group = { projectId: storyId, title: metadata.storyProjectTitle || "故事画册（项目记录已移除）", pageCount: Math.max(1, Number(metadata.storyPageNumber) || 1), imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: new Date(mtime || Date.now()).toISOString(), mtime: 0, coverName: name, coverPath: path.join(outputDir(), name), names: [], dragPaths: [], available: false };
           storyIndex.groups.set(storyId, group);
         }
         group.imageCount += 1;
+        group.mtime = Math.max(Number(group.mtime) || 0, Number(mtime) || 0);
         if (!group.names.includes(name)) group.names.push(name);
         if (!group.dragPaths.includes(path.join(outputDir(), name))) group.dragPaths.push(path.join(outputDir(), name));
         if (!group.coverName) { group.coverName = name; group.coverPath = path.join(outputDir(), name); }
@@ -4189,6 +4261,15 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
     }
     if (mode === "hidden" ? !hiddenSet.has(name) : (mode === "visible" && hiddenSet.has(name))) continue;
     withTime.push({ name, mtime, metadata });
+  }
+  const storyGroups = mode === "visible" ? [...storyIndex.groups.values()].filter((g) => g.imageCount > 0) : [];
+  for (const group of storyGroups) {
+    try { group.coverUrl = group.coverName ? await ensureThumb(group.coverPath || path.join(outputDir(), group.coverName), group.coverName) : ""; } catch { group.coverUrl = ""; }
+  }
+  const storyTime = (group) => Number(group.mtime) || Date.parse(group.updatedAt || "") || 0;
+  storyGroups.sort((a, b) => storyTime(b) - storyTime(a));
+  if (payload?.storiesOnly === true && mode === "visible") {
+    return { items: [], total: 0, offset: 0, limit, storyGroups };
   }
   const sorted = withTime.sort((a, b) => b.mtime - a.mtime || b.name.localeCompare(a.name));
   const total = sorted.length;
@@ -4216,11 +4297,6 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
       ...metadata,
     });
   }
-  const storyGroups = mode === "visible" ? [...storyIndex.groups.values()].filter((g) => g.imageCount > 0) : [];
-  for (const group of storyGroups) {
-    try { group.coverUrl = group.coverName ? await ensureThumb(group.coverPath || path.join(outputDir(), group.coverName), group.coverName) : ""; } catch { group.coverUrl = ""; }
-  }
-  storyGroups.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
   return { items, total, offset, limit, storyGroups };
 });
 

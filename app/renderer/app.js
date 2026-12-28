@@ -1,6 +1,13 @@
 (() => {
   const bridge = window.flow;
   const $ = (selector) => document.querySelector(selector);
+  const STYLE_TUNING = window.LumenStyleTuning || {
+    style: () => ({ legacy: true }),
+    applyPrompt: (_id, prompt) => String(prompt || ""),
+    stripPrompt: (_id, prompt) => String(prompt || ""),
+    finishTags: () => [],
+    guide: () => "",
+  };
   const state = {
     view: "create",
     aspect: "3:4",
@@ -49,6 +56,7 @@
     hiddenMode: "visible",
     pixelProfile: "auto",
     galleryNotesOnly: false,
+    galleryStoriesOnly: false,
     workNotes: {},
     workNotesLoaded: false,
     workNotesLoading: null,
@@ -95,11 +103,13 @@
     "gal-3d": { modelMode: "checkpoint", checkpoint: "MeinaMix-V10.safetensors" },
     "ririko-cel": { unet: "anima-base-v1.0.safetensors" },
     "mushroom-moe": { unet: "anima-base-v1.0.safetensors" },
+    "bilibili-cel": { unet: "anima-base-v1.0.safetensors" },
+    "bilibili-moe": { unet: "anima-base-v1.0.safetensors" },
     "25d-lora": { unet: "anima-base-v1.0.safetensors" },
     "target-25d": { unet: "anima-base-v1.0.safetensors" },
   };
 
-  const STYLE_AUTO_PARAMS = {"anima-base":{"steps":30,"cfg":4.5,"denoise":0.5},"follow-prompt":{"steps":30,"cfg":3.5,"denoise":0.5},"anime-cel":{"steps":28,"cfg":5,"denoise":0.5},"2.5d-thick":{"steps":32,"cfg":4.5,"denoise":0.88},"2.5d-thick-soft":{"steps":30,"cfg":4.5,"denoise":0.78},"fine-texture":{"steps":30,"cfg":4.5,"denoise":0.45},"real-simulation":{"steps":30,"cfg":6,"denoise":0.85},"ultrareal":{"steps":30,"cfg":6,"denoise":0.5},"semi-real-simulation":{"steps":30,"cfg":6,"denoise":0.5},"painterly":{"steps":30,"cfg":4.5,"denoise":0.5},"gal-3d":{"steps":30,"cfg":5,"denoise":0.5},"ririko-cel":{"steps":28,"cfg":5,"denoise":0.45},"mushroom-moe":{"steps":28,"cfg":4.5,"denoise":0.45},"bilibili-cel":{"steps":28,"cfg":5,"denoise":0.45},"bilibili-25d":{"steps":30,"cfg":4.5,"denoise":0.5},"bilibili-moe":{"steps":28,"cfg":4.5,"denoise":0.45},"25d-lora":{"steps":30,"cfg":4.5,"denoise":0.5},"target-25d":{"steps":30,"cfg":4.5,"denoise":0.55},"manga-bw":{"steps":28,"cfg":5,"denoise":0.4},"ink-wash":{"steps":30,"cfg":5,"denoise":0.45},"retro":{"steps":30,"cfg":5,"denoise":0.5},"pastel":{"steps":30,"cfg":4.5,"denoise":0.45},"lineart":{"steps":28,"cfg":4.5,"denoise":0.35},"ukiyo-e":{"steps":30,"cfg":5,"denoise":0.45},"chibi":{"steps":28,"cfg":5,"denoise":0.45},"cinematic":{"steps":32,"cfg":5,"denoise":0.5},"illustration":{"steps":30,"cfg":4.5,"denoise":0.45},"cyberpunk":{"steps":32,"cfg":5,"denoise":0.55}};
+  const STYLE_AUTO_PARAMS = {"anima-base":{"steps":30,"cfg":4.5,"denoise":0.5},"follow-prompt":{"steps":30,"cfg":3.5,"denoise":0.5},"anime-cel":{"steps":28,"cfg":5,"denoise":0.82},"2.5d-thick":{"steps":32,"cfg":4.5,"denoise":0.88},"2.5d-thick-soft":{"steps":30,"cfg":4.5,"denoise":0.78},"fine-texture":{"steps":30,"cfg":4.5,"denoise":0.45},"real-simulation":{"steps":30,"cfg":6,"denoise":0.85},"ultrareal":{"steps":30,"cfg":6,"denoise":0.5},"semi-real-simulation":{"steps":30,"cfg":6,"denoise":0.5},"painterly":{"steps":30,"cfg":4.5,"denoise":0.5},"gal-3d":{"steps":30,"cfg":5,"denoise":0.5},"ririko-cel":{"steps":28,"cfg":5,"denoise":0.45},"mushroom-moe":{"steps":28,"cfg":4.5,"denoise":0.45},"bilibili-cel":{"steps":28,"cfg":5,"denoise":0.45},"bilibili-25d":{"steps":30,"cfg":4.5,"denoise":0.5},"bilibili-moe":{"steps":28,"cfg":4.5,"denoise":0.45},"25d-lora":{"steps":30,"cfg":4.5,"denoise":0.5},"target-25d":{"steps":30,"cfg":4.5,"denoise":0.55},"manga-bw":{"steps":28,"cfg":4.5,"denoise":0.82},"ink-wash":{"steps":30,"cfg":4.5,"denoise":0.94},"retro":{"steps":28,"cfg":4.0,"denoise":0.88},"pastel":{"steps":28,"cfg":4.0,"denoise":0.88},"lineart":{"steps":28,"cfg":4.5,"denoise":0.9},"ukiyo-e":{"steps":28,"cfg":4.0,"denoise":0.94},"chibi":{"steps":28,"cfg":4.5,"denoise":0.97},"cinematic":{"steps":30,"cfg":4.5,"denoise":0.82},"illustration":{"steps":30,"cfg":4.0,"denoise":0.82},"cyberpunk":{"steps":30,"cfg":4.5,"denoise":0.88}};
 
   const STYLES = {
     "semi-real-simulation": {
@@ -118,9 +128,9 @@
     "anima-base": {
       label: "Anima 基础",
       artists: [],
-      tags: "",
-      hint: "Anima 基础：不加载画风 LoRA，保留基础模型的原生动漫插画质感",
-      negative: "flat color, cel shading, lineart only, flat lighting, comic panel",
+      tags: "anime illustration, anime style, anime face, 2D anime, large anime eyes, 2D anime facial features, soft cel shading, clean lineart, vibrant anime colors, detailed anime eyes, detailed hair, detailed fabric, detailed folds, detailed background, anime key visual",
+      negative: "photorealistic, realistic photo, photograph, 3D render, cgi, western face, realistic skin pores, semi-realistic, glossy skin, 2.5D, oil painting, watercolor, ink wash, monochrome, flat lighting, low detail, blurry, low quality",
+      hint: "Anima 基础：不加载画风 LoRA，也不继承设置里的 25D 等手动 LoRA；保留原生动漫插画质感（柔和赛璐珞 + 清晰线稿 + 细致背景）",
       lora: "",
       loraStrength: 0,
     },
@@ -135,9 +145,9 @@
     "anime-cel": {
       label: "平面赛璐珞",
       artists: [],
-      tags: "masterpiece, best quality, highres, absurdres, ultra detailed, anime cel shading, two-tone shading, crisp cel shadows, detailed shading, ambient occlusion, rim light, detailed eyes, detailed hair, detailed fabric, detailed folds, soft cinematic lighting, japanese anime key visual",
-      negative: "flat lighting, no shadows, simple shading, low detail, blurry, sketch, unfinished, plain background, glossy skin, 3d render, cgi, realistic, photographic",
-      hint: "平面赛璐珞：平涂色块 + 清晰外轮廓 + 有限色板；画师参考  / ",
+      tags: "masterpiece, best quality, highres, absurdres, ultra detailed, anime illustration, anime face, 2D anime, large anime eyes, 2D anime facial features, anime cel shading, two-tone shading, crisp cel shadows, detailed shading, ambient occlusion, rim light, detailed eyes, detailed hair, detailed fabric, detailed folds, soft cinematic lighting, japanese anime key visual, flat colors, bold clean lineart, clean color fills, limited palette, 2D animation key visual",
+      negative: "flat lighting, no shadows, simple shading, low detail, blurry, sketch, unfinished, plain background, glossy skin, 2.5D, semi-realistic anime, subsurface scattering, 3d render, cgi, realistic, photorealistic, photographic, western face, realistic skin pores, oil painting, watercolor, ink wash",
+      hint: "平面赛璐珞：大眼日漫脸型 + 平涂色块 + 清晰外轮廓 + 有限色板；不使用独立 LoRA，只用提示词与赛璐珞流程",
     },
     "2.5d-thick": {
       label: "2.5D 厚涂",
@@ -208,22 +218,25 @@
     },
     "ririko-cel": {
       label: "清透赛璐珞",
-      tags: "ririko_cel_style, anime cel shading, flat colors, clean lineart, crisp shadow edges, bright clean colors, detailed hands, detailed toes",
-      hint: "清透赛璐珞：平涂色块、清晰外轮廓、明确阴影边缘",
+      tags: "ririko_cel_style, anime illustration, anime face, 2D anime, large anime eyes, anime cel shading, flat colors, clean lineart, crisp shadow edges, bright clean colors, clean color fills, limited palette, 2D animation key visual",
+      negative: "glossy skin, semi-realistic anime, 2.5D, subsurface scattering, soft airbrushed shading, 3D render, cgi, photorealistic, oil painting, thick painting, watercolor, ink wash, monochrome, blurry, low quality",
+      hint: "清透赛璐珞：明亮干净的赛璐珞平涂、清晰线稿与明确阴影边缘；使用 ririko Anima LoRA，不再自动加入“detailed toes”导致足部抢镜",
       lora: "ririko_anima_v2.safetensors",
       loraStrength: 0.8,
     },
     "mushroom-moe": {
       label: "柔和萌系",
-      tags: "mushroom_moe_style, moe anime, cute stylized proportions, soft colorful shading, glossy highlights, playful props, clean anime rendering",
-      hint: "柔和萌系：柔和上色、萌系比例、明亮配色",
+      tags: "mushroom_moe_style, moe anime, cute stylized proportions, soft rounded face, big sparkling eyes, soft colorful shading, glossy highlights, pastel palette, clean anime rendering, adorable anime illustration, soft cheerful lighting",
+      negative: "mature face, sharp jaw, long face, realistic proportions, 3D render, cgi, photorealistic, oil painting, thick painting, watercolor, dark horror, monochrome, blurry, low quality",
+      hint: "柔和萌系：圆润可爱的萌系比例、大而明亮的眼睛、柔和彩色光影与干净动漫渲染；保持成年设定，但不要成熟凌厉写实脸",
       lora: "mushroom_anima_v2.safetensors",
       loraStrength: 0.8,
     },
     "bilibili-cel": {
       label: "B站精选赛璐珞",
-      tags: "bilibili_flat_cel_style, score_9, score_8, highres, absurdres, ultra detailed, anime cel shading, clean lineart, crisp shadow edges, detailed fabric",
-      hint: "B站精选 · 赛璐珞：Anima + bilibili_flat_cel LoRA",
+      tags: "bilibili_flat_cel_style, score_9, score_8, highres, absurdres, ultra detailed, anime illustration, anime face, 2D anime, large anime eyes, anime cel shading, flat colors, clean lineart, crisp shadow edges, bright clean colors, clean color fills, detailed fabric, 2D animation key visual",
+      negative: "3D render, cgi, photorealistic, semi-realistic anime, 2.5D, subsurface scattering, glossy skin, soft airbrushed shading, oil painting, watercolor, thick painting, ink wash, monochrome, blurry, low quality",
+      hint: "B站精选 · 赛璐珞：Anima 基础底模 + bilibili_flat_cel LoRA；2D大眼、平涂色块、清晰外轮廓与明确阴影边缘，不走 2.5D 油光脸",
       lora: "bilibili_flat_cel_anima_v1.safetensors",
       loraStrength: 0.75,
     },
@@ -236,8 +249,9 @@
     },
     "bilibili-moe": {
       label: "B站精选萌系",
-      tags: "bilibili_moe_2d_style, score_9, score_8, highres, absurdres, ultra detailed, moe anime, soft colorful shading, glossy highlights, clean anime rendering",
-      hint: "B站精选 · 萌系：Anima + bilibili_moe_2d LoRA",
+      tags: "bilibili_moe_2d_style, score_9, score_8, highres, absurdres, ultra detailed, moe anime, cute rounded face, large expressive eyes, soft colorful shading, glossy highlights, clean anime rendering, vivid clean colors, 2D anime, anime illustration, soft cheerful lighting",
+      negative: "mature face, sharp jaw, long face, realistic proportions, semi-realistic anime, 2.5D, subsurface scattering, glossy skin, 3D render, cgi, photorealistic, painterly, watercolor, thick painting, monochrome, blurry, low quality",
+      hint: "B站精选 · 萌系：Anima 基础底模 + bilibili_moe_2d LoRA；圆润可爱的2D萌系脸、大眼、柔和彩色上色与干净高光，不走写实成熟脸或 2.5D",
       lora: "bilibili_moe_2d_anima_v1.safetensors",
       loraStrength: 0.75,
     },
@@ -258,62 +272,72 @@
     "manga-bw": {
       label: "黑白日式漫画",
       artists: [],
-      tags: "black and white manga, screentone, high contrast ink, panel composition, monochrome, screentones",
-      hint: "黑白日漫：网点纸 + 高对比墨线 + 分镜感；画师参考  / ",
+      tags: "black and white manga, monochrome, greyscale, bold black ink lineart, high contrast ink, screentone, halftone dots, cross-hatching, inked shadows, single manga illustration, white paper",
+      negative: "color, colored, colorful, full color, vivid colors, rainbow, hue, saturation, painterly, oil painting, watercolor, anime cel shading, flat colors, 3D render, photorealistic, cgi, digital painting, smooth gradients, glossy skin, blurry, low quality",
+      hint: "黑白日式漫画：纯黑白灰、黑墨线、网点/排线与强烈黑白对比；输出后由本地画风收尾强制转为真灰度，不会残留彩色",
     },
     "ink-wash": {
-      label: "水墨风",
+      label: "水墨淡彩",
       artists: [],
-      tags: "ink wash painting, sumi-e, flowing brush strokes, negative space, muted paper texture, japanese ink",
-      hint: "水墨：墨色晕染 + 留白 + 纸纹；画师参考 ",
+      tags: "traditional ink wash painting, sumi-e, expressive black ink brushstrokes, wet ink wash, dry brush texture, ink bleeding, ink splashes, rice paper grain, mineral pigment accents, muted indigo and ochre, generous negative space, atmospheric mist, handcrafted brushwork, xieyi figure painting, loose expressive ink brushwork, calligraphic black brush lines, visible paper fiber, minimal color wash",
+      negative: "lineart, clean lineart, pen drawing, coloring book, crisp black outlines, smooth anime face, vector art, hatching, cross-hatching, cel shading, flat colors, anime, cartoon, 3D render, photorealistic, cgi, digital airbrush, neon, plastic, oversaturated, glossy, blurry, low quality",
+      hint: "水墨淡彩：可见墨晕、湿笔/枯笔、宣纸纹理与留白，少量矿物颜料点色；山水场景偏传统水墨，人物为水墨笔线加淡彩，不是赛璐珞上色，也不是纯线稿",
     },
     retro: {
       label: "90 年代复古赛璐珞",
       artists: [],
-      tags: "1990s anime, retro cel, film grain, muted colors, vintage animation, hand-painted background",
-      hint: "复古赛璐珞：90 年代动画色偏 + 颗粒 + 手绘背景；画师参考 ",
+      tags: "1990s anime, retro cel, vintage animation, hand-painted background, bold saturated colors, flat color blocks, film grain, bold black outlines, clean lineart, retro anime illustration",
+      negative: "modern anime, 2.5D, semi-realistic anime, 3D render, cgi, photorealistic, glossy skin, digital airbrush, soft painterly, watercolor, low saturation, pastel, blurry, low quality",
+      hint: "90 年代复古赛璐珞：粗黑轮廓 + 鲜明平涂色块 + 手绘背景 + 胶片颗粒，避免现代高光与柔光磨皮",
     },
     pastel: {
       label: "柔和粉彩",
       artists: [],
-      tags: "soft pastel colors, airy lighting, delicate lineart, dreamy atmosphere, light watercolor texture",
-      hint: "柔和粉彩：低饱和 + 空气感 + 轻水彩；画师参考 ",
+      tags: "soft pastel colors, airy lighting, delicate lineart, dreamy atmosphere, light watercolor texture, soft cel shading, low contrast, pastel palette, gentle bloom, luminous",
+      negative: "dark, harsh shadows, heavy ink, thick black outlines, high contrast, neon, gritty, 3D render, cgi, photorealistic, glossy skin, 2.5D, oil painting, blurry, low quality",
+      hint: "柔和粉彩：低对比粉彩、空气感、轻水彩背景与柔和线稿；不要重阴影、霓虹或 2.5D 油光",
     },
     lineart: {
       label: "精细线稿",
       artists: [],
-      tags: "fine lineart, monochrome, detailed ink illustration, hatching, concept art, clean contours",
-      hint: "精细线稿：细密排线 + 干净轮廓 + 概念设定感；画师参考 ",
+      tags: "fine lineart, monochrome, detailed ink illustration, hatching, cross-hatching, clean contours, black ink on white paper, delicate pen drawing, intricate linework, concept art",
+      negative: "color, colored, colorful, full color, painterly, watercolor, anime cel shading, flat colors, 3D render, photorealistic, cgi, glossy, heavy black fills, blurry, low quality",
+      hint: "精细线稿：白纸黑墨、细密排线与干净轮廓，无填色；输出后强制灰度，不会残留彩色或水墨晕染",
     },
     "ukiyo-e": {
       label: "浮世绘",
       artists: [],
-      tags: "ukiyo-e, woodblock print, flat perspective, wave patterns, traditional japanese colors, bold outlines",
-      hint: "浮世绘：木版画平视构图 + 传统配色 + 装饰性波纹；画师参考 ",
+      tags: "ukiyo-e, woodblock print, flat perspective, wave patterns, traditional japanese colors, bold outlines, flat color blocks, visible washi paper grain, decorative clouds, black key lines, edo period",
+      negative: "anime, modern anime, cel shading, 3D render, cgi, photorealistic, glossy skin, soft airbrush, oil painting, watercolor, monochrome, blurry, low quality",
+      hint: "浮世绘：木版画平视构图、粗黑主版线、平涂传统色块、和纸纹理与装饰波纹",
     },
     chibi: {
       label: "Q 版",
       artists: [],
-      tags: "chibi, super deformed, cute, simple shapes, thick outlines, pastel palette",
-      hint: "Q 版：大头小身 + 简化造型 + 粗轮廓；画师参考 ",
+      tags: "chibi, super deformed, cute, simple shapes, thick outlines, pastel palette, clean lineart, flat colors, large head, small body, 3 heads tall, large expressive eyes, minimal shading",
+      negative: "realistic proportions, tall proportions, mature, adult anatomy, realistic anatomy, 3D render, cgi, photorealistic, glossy skin, 2.5D, oil painting, complex gradient shading, multiple views, character sheet, blurry, low quality",
+      hint: "Q 版：约 2–3 头身、大头小身、大眼小嘴、粗净轮廓与平涂柔和色块；不要正常成人比例",
     },
     cinematic: {
       label: "电影光影",
       artists: [],
-      tags: "cinematic lighting, dramatic shadows, volumetric light, film still, detailed background, anamorphic",
-      hint: "电影光影：体积光 + 强明暗 + 电影镜头感；画师参考 ",
+      tags: "cinematic lighting, dramatic shadows, volumetric light, film still, detailed background, anamorphic, shallow depth of field, atmospheric haze, rich color grading, strong rim light, realistic light, cinematic composition",
+      negative: "anime cel shading, flat colors, flat lighting, bold clean lineart, 2D animation key visual, comic panel, simple background, low contrast, blurry, low quality",
+      hint: "电影光影：体积光、强明暗、强轮廓光、空气雾与宽银幕镜头感；以真实电影摄影质感呈现，不是赛璐珞平涂",
     },
     illustration: {
       label: "日系插画",
       artists: [],
-      tags: "Japanese illustration, soft painterly rendering, detailed eyes, elegant composition, rich colors",
-      hint: "日系插画：柔和上色 + 精细眼睛 + 华丽构图；画师参考 ",
+      tags: "Japanese illustration, soft painterly rendering, detailed eyes, elegant composition, rich colors, delicate fine lineart, clean contours, luminous skin, flowing hair, ornate details, soft gradients, polished anime illustration",
+      negative: "3D render, cgi, photorealistic, photograph, monochrome, rough sketch, unfinished, 2.5D thick impasto, oil painting, blurry, low quality",
+      hint: "日系插画：细腻线稿 + 通透光感 + 精致眼睛/发丝 + 柔和渐变 + 华丽构图；不是 2.5D 塑胶皮肤或照片",
     },
     cyberpunk: {
       label: "赛博霓虹",
       artists: [],
-      tags: "cyberpunk, neon lights, high contrast, futuristic city, chromatic aberration, night scene",
-      hint: "赛博霓虹：霓虹灯 + 高对比 + 未来都市；画师参考 ",
+      tags: "cyberpunk, neon lights, high contrast, futuristic city, chromatic aberration, night scene, anime cel shading, flat colors, bold clean lineart, saturated cyan and magenta neon signs, neon rim light, hard shadows, wet street reflections, graphic illustration, natural human skin tone, normal skin shading, skin retains natural color, anime character illustration",
+      negative: "3D render, cgi, photorealistic, 2.5D, semi-realistic anime, painterly, watercolor, oil painting, soft airbrush, pastel, muted colors, monochrome, magenta skin, purple skin, neon-colored skin, monochrome color cast, colored skin, over-saturated skin, blurry, low quality",
+      hint: "赛博霓虹：青蓝/品红霓虹、硬边高对比、平面动画/图形插画感与雨夜反光；霓虹只染环境与轮廓光，人物保留正常肤色，不是写实电影或 2.5D",
     },
   };
 
@@ -1418,8 +1442,11 @@
     const hint = $("#styleHint");
     if (hint) hint.textContent = STYLES[style]?.hint || "";
     const defaultStrength = STYLE_MODELS[style]?.loraStrength ?? STYLES[style]?.loraStrength ?? 0;
+    const styleUsesLora = Boolean(STYLE_MODELS[style]?.lora || state.styleLoras?.[style] || STYLES[style]?.lora || STYLE_MODELS[style]?.loraStack?.length || STYLES[style]?.loraStack?.length);
     if ($("#styleStrength")) {
       $("#styleStrength").value = String(defaultStrength);
+      $("#styleStrength").disabled = !styleUsesLora;
+      $("#styleStrength").title = styleUsesLora ? "调整这个画风自带的风格 LoRA 强度" : "当前画风不使用独立风格 LoRA；画风由提示词与专属工作流驱动，此滑杆不生效。";
       $("#styleStrengthValue").textContent = Number(defaultStrength).toFixed(2);
     }
     const autoParams = STYLE_AUTO_PARAMS[style];
@@ -1431,7 +1458,8 @@
       const composition = $("#compositionPreset"); if (composition) composition.value = "custom";
       const gearHint = $("#presetGearHint"); if (gearHint) gearHint.textContent = "画风已自动配置参数；你仍可手动微调，档位已切为自定义。";
       document.querySelectorAll("[data-refine].active").forEach((node) => node.classList.remove("active"));
-      const autoHint = $("#styleHint"); if (autoHint) autoHint.textContent = (STYLES[style]?.hint || "") + " · 画风预设（可手动微调）：步数 " + autoParams.steps + " / CFG " + Number(autoParams.cfg).toFixed(1).replace(/\.0$/, "") + " / 重绘 " + Math.round(autoParams.denoise * 100) + "% / 风格强度 " + Number(defaultStrength).toFixed(2);
+      const strengthNote = styleUsesLora ? "风格 LoRA 强度 " + Number(defaultStrength).toFixed(2) : "无独立风格 LoRA（提示词/工作流驱动）";
+      const autoHint = $("#styleHint"); if (autoHint) autoHint.textContent = (STYLES[style]?.hint || "") + " · 画风预设（可手动微调）：步数 " + autoParams.steps + " / CFG " + Number(autoParams.cfg).toFixed(1).replace(/\.0$/, "") + " / 重绘（仅参考图） " + Math.round(autoParams.denoise * 100) + "% / " + strengthNote;
     }
     updateAnimaPreview();
     renderStyleAvailability();
@@ -1683,13 +1711,16 @@ async function setHiddenFor(names, hidden) {
   function applyGalleryMode(mode) {
     state.hiddenMode = mode === "hidden" ? "hidden" : "visible";
     state.galleryNotesOnly = mode === "notes";
+    state.galleryStoriesOnly = mode === "stories";
     state.selectedPaths.clear();
     state.selectedStoryIds.clear();
-    $("#galleryModeVisible")?.classList.toggle("active", state.hiddenMode === "visible");
+    $("#galleryModeVisible")?.classList.toggle("active", state.hiddenMode === "visible" && !state.galleryNotesOnly && !state.galleryStoriesOnly);
     $("#galleryModeHidden")?.classList.toggle("active", state.hiddenMode === "hidden");
     $("#galleryModeNotes")?.classList.toggle("active", state.galleryNotesOnly);
-    $("#galleryHideSelected")?.classList.toggle("hidden", state.galleryNotesOnly);
-    $("#galleryUnhideSelected")?.classList.toggle("hidden", !state.galleryNotesOnly && state.hiddenMode !== "hidden");
+    $("#galleryModeStories")?.classList.toggle("active", state.galleryStoriesOnly);
+    for (const id of ["galleryFavorite", "galleryBatchRefine", "galleryBatchUpscale"]) $("#" + id)?.classList.toggle("hidden", state.galleryStoriesOnly);
+    $("#galleryHideSelected")?.classList.toggle("hidden", state.galleryNotesOnly || state.galleryStoriesOnly);
+    $("#galleryUnhideSelected")?.classList.toggle("hidden", state.galleryStoriesOnly || (!state.galleryNotesOnly && state.hiddenMode !== "hidden"));
     void loadGallery();
   }
 
@@ -2136,7 +2167,7 @@ function setupUpscaleImport() {
     try {
       await hydrateWorkNotes();
       const apiMode = state.galleryNotesOnly ? "all" : state.hiddenMode;
-      const result = await bridge.listOutputs({ mode: apiMode, offset: state.galleryOffset, limit: state.galleryLimit });
+      const result = await bridge.listOutputs({ mode: apiMode, offset: state.galleryOffset, limit: state.galleryLimit, storiesOnly: state.galleryStoriesOnly });
       const rawImages = Array.isArray(result) ? result : (result?.items || []);
       const storyGroups = !append && !state.galleryNotesOnly && state.hiddenMode === "visible" ? (Array.isArray(result?.storyGroups) ? result.storyGroups : []) : [];
       if (!append) { state.storyGroups = storyGroups; const availableStories = new Set(storyGroups.map((g) => g.projectId)); for (const id of [...state.selectedStoryIds]) if (!availableStories.has(id)) state.selectedStoryIds.delete(id); }
@@ -2149,11 +2180,14 @@ function setupUpscaleImport() {
       const countNode = $("#galleryCount");
       const moreBtn = $("#galleryLoadMore");
       if (countNode) {
-        countNode.textContent = state.galleryNotesOnly
+        const storyCount = (state.storyGroups || []).length;
+        countNode.textContent = state.galleryStoriesOnly
+          ? (storyCount ? `只看故事画集 · ${storyCount} 册` : "")
+          : state.galleryNotesOnly
           ? (state.galleryTotal ? `有笔记或评分 ${state.images.length} 张 · 已扫描 ${Math.min(state.galleryOffset, state.galleryTotal)}/${state.galleryTotal}` : "")
-          : [storyGroups.length ? `${storyGroups.length} 个故事画册（已合并显示）` : "", state.galleryTotal ? `散图 ${state.galleryTotal} 张 · 已显示 ${Math.min(state.galleryOffset, state.galleryTotal)} 张` : ""].filter(Boolean).join(" · ");
+          : [storyCount ? `${storyCount} 个故事画册（与散图按时间混排）` : "", state.galleryTotal ? `散图 ${state.galleryTotal} 张 · 已显示 ${Math.min(state.galleryOffset, state.galleryTotal)} 张` : ""].filter(Boolean).join(" · ");
       }
-      if (moreBtn) moreBtn.classList.toggle("hidden", state.galleryOffset >= state.galleryTotal);
+      if (moreBtn) moreBtn.classList.toggle("hidden", state.galleryStoriesOnly || state.galleryOffset >= state.galleryTotal);
       if (!images.length && state.galleryNotesOnly && rawCount > 0 && state.galleryOffset < state.galleryTotal) {
         // A filtered page may legitimately contain zero matches. Continue
         // scanning automatically so "加载更多" never looks like a no-op.
@@ -2162,8 +2196,11 @@ function setupUpscaleImport() {
         if (!append && !state.images.length) { grid.innerHTML = '<div class="gallery-empty">没有找到带笔记或评分的现有作品。</div>'; updateGallerySelection(); }
         return;
       }
-      if (!images.length && !storyGroups.length && !append) {
-        grid.innerHTML = state.hiddenMode === "hidden"
+      const hasGalleryContent = state.galleryStoriesOnly ? storyGroups.length > 0 : (images.length > 0 || storyGroups.length > 0);
+      if (!hasGalleryContent && !append) {
+        grid.innerHTML = state.galleryStoriesOnly
+          ? '<div class="gallery-empty">还没有故事画集。</div>'
+          : state.hiddenMode === "hidden"
           ? '<div class="gallery-empty">没有隐藏的作品。</div>'
           : state.galleryNotesOnly
             ? '<div class="gallery-empty">没有找到带笔记或评分的现有作品。</div>'
@@ -2172,28 +2209,28 @@ function setupUpscaleImport() {
         return;
       }
       if (!images.length && append) return;
-      const groupHtml = storyGroups.map((group) => `
+      const storyCards = (state.storyGroups || []).map((group) => ({ kind: "story", mtime: Number(group.mtime) || Date.parse(group.updatedAt || "") || 0, html: `
             <div class="gallery-story-item" role="button" tabindex="0" data-story-open="${escapeHtml(group.projectId)}" title="点开就地逐张大图查看；勾选卡片可批量删除故事作品">
               <input type="checkbox" class="gallery-story-check" data-story-check="${escapeHtml(group.projectId)}" aria-label="选择故事《${escapeHtml(group.title)}》进行批量删除" ${state.selectedStoryIds.has(group.projectId) ? "checked" : ""} title="勾选以批量删除这个故事的作品" />
               ${group.coverUrl ? `<img src="${escapeHtml(group.coverUrl)}" alt="${escapeHtml(group.title)}" loading="lazy" />` : `<span class="gallery-story-blank">STORY BOOK</span>`}
               <span class="gallery-story-badge">连环画 · 多页合一</span>
               <button type="button" class="gallery-story-delete" data-story-delete="${escapeHtml(group.projectId)}" title="删除这册故事的全部作品图片（项目保留，可重新生成）">删除作品</button>
               <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿${group.outdatedCount ? ` · 含 ${group.outdatedCount} 张旧版本（已标记，仍保留）` : ""}${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><span class="gallery-story-drag" draggable="true" data-story-drag="${escapeHtml(group.projectId)}" role="button" tabindex="0" title="按住拖到微信等聊天窗口：一次发送整册 ${group.imageCount} 张原始高清文件（含当前稿、备选与已标记旧版；不发送缩略图）">⣿ 拖出全册 ${group.imageCount} 张原图</span><em>点开逐张查看 · 可收藏单张为独立插画</em></span>
-            </div>`).join("");
-      const html = groupHtml + images
+            </div>`}));
+      const imageCards = (state.galleryStoriesOnly ? [] : (state.images || []))
         .map((image) => {
           const marked = hasWorkNote(image);
-          return `
+          return { kind: "image", mtime: Number(image.mtime) || 0, html: `
             <div class="gallery-item" data-path="${escapeHtml(image.path)}">
               <input class="gallery-check" type="checkbox" data-path="${escapeHtml(image.path)}" ${state.selectedPaths.has(image.path) ? "checked" : ""} />
               <button class="gallery-fav ${state.favorites.has(image.path) ? "active" : ""}" data-fav="${escapeHtml(image.path)}">★</button>
               <img src="${escapeHtml(image.thumbUrl || image.url)}" alt="${escapeHtml(image.name)}" loading="lazy" />
               <span class="gallery-caption"><span>${escapeHtml(image.savedFromStory ? `独立插画 · ${image.savedFromStory.title || ""} · 第${image.savedFromStory.pageNumber || "?"}页` : image.name)}</span><span class="${marked ? "gallery-note-mark" : ""}">${marked ? "✎ 笔记" : image.savedFromStory ? "FROM STORY" : "OPEN"}</span></span>
-            </div>`;
-        })
-        .join("");
-      if (append) grid.insertAdjacentHTML("beforeend", html);
-      else grid.innerHTML = html;
+            </div>` };
+        });
+      const entries = [...storyCards, ...imageCards];
+      entries.sort((a, b) => (b.mtime - a.mtime) || (a.kind === b.kind ? 0 : (a.kind === "story" ? -1 : 1)));
+      grid.innerHTML = entries.map((entry) => entry.html).join("");
       grid.querySelectorAll(".gallery-story-item").forEach((node) => {
         const openStory = () => {
           const projectId = node.dataset.storyOpen;
@@ -2203,7 +2240,7 @@ function setupUpscaleImport() {
         node.addEventListener("keydown", (event) => { if (event.target === node && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); openStory(); } });
         node.querySelector("[data-story-delete]")?.addEventListener("click", async (event) => {
           event.stopPropagation();
-          const projectId = node.dataset.storyOpen, group = storyGroups.find((x) => x.projectId === projectId);
+          const projectId = node.dataset.storyOpen, group = (state.storyGroups || []).find((x) => x.projectId === projectId);
           if (!group) return;
           const names = Array.isArray(group.names) ? group.names : [];
           if (!names.length) { toast("没有找到可删除的作品文件，请刷新作品栏后重试。"); return; }
@@ -2235,7 +2272,7 @@ function setupUpscaleImport() {
       });
       grid.querySelectorAll(".gallery-item").forEach((node) => {
         node.addEventListener("click", () => {
-          const image = images.find((entry) => entry.path === node.dataset.path) || null;
+          const image = (state.images || []).find((entry) => entry.path === node.dataset.path) || null;
           if (image) openImageDetail(image);
         });
       });
@@ -3041,28 +3078,12 @@ masterpiece, best quality, score_7, safe, ultra detailed, very aesthetic,
 - 场景要用可执行标签：under tree, tree shade, dappled sunlight, sunlight through leaves, indoor, window light, city street, night
 - 禁止「好看的构图」「优雅氛围」这类无法执行的描述，一律换成具体标签。
 
-【线条与质感底线（除用户明确要水彩/水墨，否则必须坚守）】
-- 必须：bold clean lineart, crisp lineart, sharp outlines, flat colors, clean color fills
-- 禁止：watercolor, painterly, brush strokes, messy lines, rough lineart, sketchy,
-       soft focus, hazy, muddy colors, blurry lines, impressionist
-- 负面提示词里要固定带上：watercolor, painterly, brush strokes, messy lines, rough lineart, sketchy, soft focus, hazy, muddy colors
-- 判断标准：放大后线条依然清晰、色块分明；出现「水彩晕开 / 笔触凌乱 / 颜色糊成一坨」即为不合格
-
-【默认画面风格（每张都带，除非用户明确反对）】
-film still, detailed background, anamorphic, anime cel shading, flat colors, bold clean lineart, limited palette, 2D animation key visual
-—— 这组词保证「线条明朗、画面丰富、纹理细节足够」，用户偏好这种质感；
-   如果用户明确要别的风格（比如厚涂 2.5D），再替换成对应词块。
-
-【画风：默认 anima base】
-- 用户没有明确指定画风时：style 留空，prompt 里不要堆 2.5D / 赛璐珞 词，只保留必要的质量与细节词（anima base 本身就是主打画风）。
-- 用户明确要画风时才用对应词块，二选一不要混：
-  2.5D：2.5D anime, semi-realistic anime, soft airbrushed shading, glossy skin, detailed eyes, clean soft lineart, cinematic lighting, subtle gradients
-  赛璐珞：anime cel shading, flat colors, clean lineart, crisp shadow edges, limited palette
-用（detailed anime face, large detailed anime eyes, simple nose, small mouth, smooth face outline）＋中性自然日光的写实材质（soft anime shading, detailed skin shading, soft luminous skin, fine hair strands, silky hair, detailed fabric weave, natural fabric folds, neutral natural window daylight, neutral white balance, subtle soft shadows, photographic background, realistic interior, shallow depth of field, film still）
-  现实模拟：把二次元角色还原为真实质感的真人化角色摄影（photorealistic, RAW photo, realistic cosplay photograph, real-life cosplayer, real person, natural skin texture, visible skin pores, realistic eyelashes, real eyes, individual hair strands, realistic fabric texture, soft overcast daylight, neutral white balance, natural color grading, 50mm lens, subtle film grain, unretouched photo）
-
-【细节强化（默认带上）】
-detailed eyes, detailed hair, detailed hands, detailed skin, clean soft lineart
+【画风归属（最高优先级）】
+- 最终画风、媒介、渲染方式由应用当前选中的画风预设统一注入，不靠你在 prompt 里猜。
+- 系统消息中若存在 CURRENT_STYLE_GUIDE，它覆盖本提示词中任何旧的“默认赛璐珞”“固定线稿/平涂”“每张都带 film still”等规则；必须严格服从 CURRENT_STYLE_GUIDE。
+- 只写画面内容：主体、人数、服装、动作、镜头、场景、光线、气氛。除非 CURRENT_STYLE_GUIDE 明确要求，否则不要写 anime cel shading、flat colors、bold clean lineart、crisp lineart、limited palette、2D animation key visual、film still、anamorphic、2.5D、glossy skin、photorealistic、watercolor、ink wash、monochrome 等媒介/渲染技术词，也不要把两三种画风的技术词混在一起。
+- 不同画风共用同一画面内容时，内容（角色、动作、场景）可以相同，但呈现媒介必须由当前画风决定；禁止让水墨输出赛璐珞上色，禁止让黑白输出彩色，禁止让Q版输出成人比例。
+- 负面词仍只输出空字符串；画风专属负面词由程序根据当前画风自动添加。
 
 【同一角色多实例 / 同一人物换装（最高优先级）】
 - 触发：CHARACTER_FACTS 出现 INSTANCE_COUNT 或 SAME_CHARACTER_REPEAT；或用户说两个/三个某某、同一个角色多套衣服、同貌双生、twins。
@@ -3083,9 +3104,9 @@ negative_prompt 必须输出空字符串 ""。系统后处理会自动生成质�
 字段要求：
 - character：canonical 角色 tag（如 keqing (genshin impact)），识别不到就空字符串
 - work：作品 tag（如 genshin impact），识别不到就空
-- style：用户明确要画风时填（2.5D / anime cel shading 等），否则空
+- style：保留给兼容字段；当前由应用画风预设接管，通常留空，不要在此重复媒介/渲染词
 - artist：只有用户明确点名画师时才填
-- prompt：英文标签，逗号分隔，**45–60 个不重复标签**（不是越多越好，禁止同义词堆叠），必须包含动作、镜头、场景、光线、画风、细节强化；不要重复质量词
+- prompt：英文内容标签，逗号分隔，**45–60 个不重复标签**（不是越多越好，禁止同义词堆叠），必须包含动作、镜头、场景、光线；不要写媒介/画风/渲染技术词或重复质量词，画风由程序注入
 - negative_prompt：**必须是空字符串 ""**；完整负面词由系统后处理自动生成
 - notes：中文，分点写「识别依据 / 防错点 / 未确认项 / 一致性检查」；
   只写与本图相关的内容，不要套用固定模板句（例如人形角色不要写「非人形无需额外标签」）；
@@ -3097,7 +3118,7 @@ negative_prompt 必须输出空字符串 ""。系统后处理会自动生成质�
 - 猫耳/发髻是否被误写成真兽耳
 - 人数是否矛盾、是否混入第二个角色
 - 服装是否被换错
-- prompt 是否在 45–60 个标签、是否含动作+镜头+场景+光线+画风
+- prompt 是否在 45–60 个内容标签、是否含动作+镜头+场景+光线，且没有擅自写入与 CURRENT_STYLE_GUIDE 冲突的画风/媒介技术词
 - 非人形角色是否被误写成 1girl
 - 是否混入了第二个不同角色或同角色冲突版本（明确要求同一角色多实例时，重复同一个 canonical 是正确行为）
 - 若是同一角色多实例：canonical 是否确实重复，2girls和solo是否不同时出现，两套服装是否已按left/right绑定，两边发色瞳色五官是否一致
@@ -3114,7 +3135,7 @@ negative_prompt 必须输出空字符串 ""。系统后处理会自动生成质�
 用户：我想画原神里的刻晴，站立叉腰，站在树下
 CHARACTER_FACTS 给了：purple eyes, purple hair, cone hair bun, long hair, twintails, hair ornament
 输出 prompt 示范（只展示结构与约 47 个标签的长度，不要复用示例里的角色、服装、场景或具体标签）：
-masterpiece, best quality, score_7, safe, ultra detailed, very aesthetic, 1girl, solo, keqing (genshin impact), genshin impact, purple hair, long hair, twintails, cone hair bun, hair ornament, purple eyes, purple dress, high collar, detached sleeves, gold trim, purple thighhighs, electro vision, standing, hands on hips, looking at viewer, full body, from front, under tree, tree shade, leaves, soft shadows, warm ambient light, bold clean lineart, crisp lineart, sharp outlines, flat colors, 2D animation key visual, film still, detailed background, anamorphic, detailed eyes, detailed hair, detailed hands, detailed skin, clean soft lineart, limited palette, subtle gradients`;
+masterpiece, best quality, score_7, ultra detailed, very aesthetic, 1girl, solo, keqing (genshin impact), genshin impact, purple hair, long hair, twintails, cone hair bun, hair ornament, purple eyes, purple dress, high collar, detached sleeves, gold trim, purple thighhighs, electro vision, standing, hands on hips, looking at viewer, full body, from front, under tree, tree shade, leaves, soft shadows, warm ambient light, detailed eyes, detailed hair, detailed hands, detailed fabric`;
 
   const AI_DIRECTION_LIBRARY_RULES = `【动作 / 镜头张力与本地参考库（用户提出“张力 / 动态 / 镜头感 / 自由发挥”时必须执行）】
 - 不要只写 dynamic pose、dramatic pose、dynamic lighting 这类空泛词。把“张力”落到 2–4 个具体身体动作和 1–2 个镜头词上。
@@ -3959,6 +3980,7 @@ async function characterFactsByTag(tag) {
     const data = parseAiJsonObject(text);
     if (!data) return text;
     const originalOnly = isOriginalCharacterRequest(userTextRaw);
+    const runtimeStyleTuning = typeof STYLE_TUNING !== "undefined" ? STYLE_TUNING : (typeof globalThis !== "undefined" ? globalThis.LumenStyleTuning : null);
 
     const canonicalLines = originalOnly ? [] : [...String(factsText || "").matchAll(/CANONICAL:\s*([^|\n]+)/g)]
       .map((m) => cleanTagValue(m[1]))
@@ -3994,6 +4016,9 @@ async function characterFactsByTag(tag) {
     if (!askedStyle) {
       data.style = "";
       promptTags = promptTags.filter((tag) => !STYLE_BLOCK_TAGS.includes(tag.toLowerCase()));
+    }
+    if (runtimeStyleTuning && !runtimeStyleTuning.style(state.style)?.legacy) {
+      promptTags = splitTags(runtimeStyleTuning.stripPrompt(state.style, promptTags.join(", ")));
     }
     if (state.style === "fine-texture" || /精细质感|细腻质感|真实质感|fine[ -]?texture/i.test(String(userText || ""))) {
       data.style = "精细质感";
@@ -4062,7 +4087,7 @@ async function characterFactsByTag(tag) {
 
     // ②c3 水彩/凌乱风：除非用户明确要，否则从 AI 输出里删掉
     {
-      const askedWatercolor = /水彩|水粉|水墨|watercolo?r|gouache|ink wash|painterly|厚涂/i.test(String(userTextRaw || ""));
+      const askedWatercolor = /水彩|水粉|水墨|watercolo?r|gouache|ink wash|painterly|厚涂/i.test(String(userTextRaw || "")) || Boolean(runtimeStyleTuning?.style(state.style)?.allowPainterly);
       if (!askedWatercolor) {
         const MESSY = [
           "watercolor", "watercolour", "watercolor (medium)", "gouache", "painterly",
@@ -5026,6 +5051,7 @@ async function characterFactsByTag(tag) {
         AI_SYSTEM_PROMPT,
         AI_DIRECTION_LIBRARY_RULES,
         AI_LIBRARY_EXPERIMENT_GUIDE,
+        STYLE_TUNING.guide(state.style) ? `CURRENT_STYLE_GUIDE（当前锁定画风，优先级高于所有通用/默认风格条款；只按其媒介写内容，不混用其他画风技术词）：\n${STYLE_TUNING.guide(state.style)}` : "",
         state.style === "fine-texture" ? FINE_TEXTURE_STYLE_GUIDE : "",
         ["real-simulation", "semi-real-simulation"].includes(state.style) ? REAL_SIMULATION_STYLE_GUIDE : "",
         !originalCharacterOnly && characterFacts ? `CHARACTER_FACTS (authoritative — copy hair/eyes/costume tags verbatim):\n${characterFacts}` : "",
@@ -6167,6 +6193,7 @@ async function characterFactsByTag(tag) {
     $("#galleryModeVisible")?.addEventListener("click", () => applyGalleryMode("visible"));
     $("#galleryModeHidden")?.addEventListener("click", () => applyGalleryMode("hidden"));
     $("#galleryModeNotes")?.addEventListener("click", () => applyGalleryMode("notes"));
+    $("#galleryModeStories")?.addEventListener("click", () => applyGalleryMode("stories"));
     $("#galleryBatchUpscale")?.addEventListener("click", async () => {
       const names = [...state.selectedPaths].map((item) => item.split(/[\\/]/).pop()).filter(Boolean);
       if (!names.length) { toast("先勾选要高清化的作品。"); return; }
@@ -6260,7 +6287,7 @@ async function characterFactsByTag(tag) {
       if (paths === null) return; event.preventDefault(); if (paths.length) startOriginalDrag(paths);
     });
     $("#gallerySelectAll").addEventListener("click", () => {
-      state.selectedPaths = new Set(state.images.map((image) => image.path));
+      state.selectedPaths = state.galleryStoriesOnly ? new Set() : new Set((state.images || []).map((image) => image.path));
       state.selectedStoryIds = new Set((state.storyGroups || []).map((group) => group.projectId));
       document.querySelectorAll(".gallery-check, .gallery-story-check").forEach((node) => { node.checked = true; });
       updateGallerySelection();

@@ -1,5 +1,7 @@
 # Anima 画师 / 风格库
 
+> **v0.6.0 说明**：本页保留早期“画师 @tag + 风格 tags”的历史设计记录。当前 28 个画风的实际底模、LoRA、CFG、重绘、介质约束与效果验收，以 [STYLE_TUNING.md](STYLE_TUNING.md) 和 `app/renderer/style-tuning.js` 为准；现在的 `STYLES[*].artists` 默认不注入画师 tag。
+
 Flow 0.1.2 起，风格不再是简单滤镜，而是以 **@画师 + 风格 tags** 的 Anima 提示词预设计入。
 
 ## 使用方式

@@ -1987,6 +1987,8 @@ html, body { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: aut
 /* 作品：显示模式切换 */
 .gallery-modes {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin: 12px 0 4px;
 }
