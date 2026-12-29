@@ -18,7 +18,7 @@ function sliceBetween(source, from, to) {
 }
 
 const mainHelpers = sliceBetween(main, "const FOOT_COVERING_LEGWEAR_RE", "function buildWorkflow(");
-const { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman } = new Function(`${mainHelpers}\nreturn { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman };`)();
+const { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman, applyFootCloseupGuard } = new Function(`${mainHelpers}\nreturn { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman, applyFootCloseupGuard };`)();
 
 const appHelpers = sliceBetween(app, "  function guardRealSimulationPrompt(text) {", "  function cleanUltrarealPrompt(text) {");
 const cleanHelpers = sliceBetween(app, "  function cleanUltrarealPrompt(text) {", "  function composeFreePrompt(style) {");
@@ -87,11 +87,37 @@ add("短结构词召回：wide-angle / worm's-eye / alley / shadows / foreshorte
   }
 });
 
-add("角色/发色短 tag 不召回（不把 9BF 真人感拉回动漫）", () => {
-  const out = simplifyRealSimulationUserPrompt("solo, short brown hair, empty industrial alley, deep shadows");
-  if (out.toLowerCase().includes("short brown hair")) throw new Error("短角色 tag 被召回");
-  if (out.toLowerCase().includes("solo")) throw new Error("solo 被召回");
-  if (!out.includes("empty industrial alley") || !out.includes("deep shadows")) throw new Error("结构短词未召回");
+add("真实/半现实只去画风包装，保留角色/服装/表情/构图短tag", () => {
+  const raw = "masterpiece, 1girl, solo, 2.5D anime, semi-realistic anime, soft airbrushed shading, glossy skin, cinematic lighting, subtle gradients, tingyun (honkai: star rail), foxian, fox girl, brown hair, medium-length hair, heart-shaped pupils, purple fingernails, light blue collar, red ribbon, holding black hair styling tool, one hand raised, close-up, face focus, vertical composition, slightly from below, looking at viewer, tongue out, licking foot, toes near mouth";
+  const out = simplifyRealSimulationUserPrompt(raw);
+  for (const keep of ["tingyun (honkai: star rail)", "foxian", "fox girl", "brown hair", "medium-length hair", "heart-shaped pupils", "purple fingernails", "light blue collar", "red ribbon", "holding black hair styling tool", "close-up", "face focus", "vertical composition", "slightly from below", "looking at viewer", "tongue out", "licking foot", "toes near mouth"]) {
+    if (!out.toLowerCase().includes(keep.toLowerCase())) throw new Error("内容短 tag 被误删：" + keep + " → " + out);
+  }
+  for (const gone of ["2.5d", "semi-realistic", "soft airbrushed shading", "glossy skin", "cinematic lighting", "subtle gradients", "masterpiece", "solo"]) {
+    if (new RegExp(`(^|,\\s*)${gone.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=,|$)`, "i").test(out)) throw new Error("画风包装未清除：" + gone);
+  }
+  if (!out.toLowerCase().includes("one woman")) throw new Error("1girl 未转写为 one woman");
+});
+
+add("脸部/脚部特写不误改全身，不强塞恰好两臂两腿", () => {
+  const p = "1girl, solo, tingyun (honkai: star rail), heart-shaped pupils, tongue out, licking foot, toes near mouth, holding black hair styling tool, one hand raised, close-up, face focus, vertical composition, slightly from below, looking at viewer";
+  const r = applyRealSimulationSafetyGuard(p, "blurry", "ultrareal");
+  if (/\bfull-body shot\b/i.test(r.prompt)) throw new Error("特写被误改为全身：" + r.prompt);
+  if (/exactly two (?:arms|legs|hands|feet)/i.test(r.prompt)) throw new Error("特写被强塞精确肢体数量");
+  if (!r.prompt.includes("anatomically correct human anatomy")) throw new Error("缺通用解剖约束");
+  if (/feet lifted toward camera|feet in foreground|soles facing camera/.test(r.negative)) throw new Error("特写被塞全身脚底负向");
+});
+
+add("脚部特写不抢走用户手持物，不覆盖明确构图，也不凭空添加鞋", () => {
+  const p = "1girl, solo, tingyun (honkai: star rail), heart-shaped pupils, purple fingernails, tongue out, licking foot, toes near mouth, holding black hair styling tool, one hand raised, close-up, face focus, vertical composition, slightly from below, looking at viewer";
+  const r = applyFootCloseupGuard(p, "worst quality", "ultrareal");
+  if (/\b(?:high-heeled shoe|from side|sole facing viewer)\b/i.test(r.prompt)) throw new Error("覆盖用户构图/凭空添加鞋：" + r.prompt);
+  if (!r.prompt.includes("holding black hair styling tool")) throw new Error("原手持物丢失");
+  if (!r.prompt.includes("anatomically correct foot with five naturally separated toes")) throw new Error("缺脚趾解剖锚点");
+  const simple = applyFootCloseupGuard("1girl, toe focus, tongue out, barefoot", "worst quality", "ultrareal");
+  if (!simple.prompt.includes("one bare foot raised near her face") || /high-heeled shoe/i.test(simple.prompt)) throw new Error("无构图基础提示的词未得到版面锚点，或凭空添鞋");
+  const heels = applyFootCloseupGuard("1girl, toe focus, tongue out, barefoot, golden heels", "worst quality", "ultrareal");
+  if (!heels.prompt.includes("holding a single high-heeled shoe in her hand") || heels.prompt.includes("black high-heeled")) throw new Error("有鞋证据时未保留通用高跟锚点/误写黑色");
 });
 
 add("现实/半现实简写保留袜子短tag（white lace thighhighs/fishnet pantyhose/garter straps）", () => {
@@ -139,7 +165,7 @@ add("真实/半现实简写保留 one woman/alone，主进程可恢复反群像�
   if (plain.prompt !== "one adult woman, black sweater, portrait" || plain.negative !== "blurry") throw new Error("普通不计脚部的人像被注入足部锚点");
   const tailGuard = main.indexOf("const realismSingle = !multiRequested && promptRequestsSingleHuman(prompt);");
   const tailCall = main.indexOf('const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle);');
-  const footGuardAt = main.indexOf("const footGuard = applyFootCloseupGuard(prompt, negative);");
+  const footGuardAt = main.indexOf("const footGuard = applyFootCloseupGuard(prompt, negative, styleId);");
   const styleAppendAt = main.indexOf("if (missing.length) prompt = prompt + \", \" + missing.join(\", \");");
   if (!(tailGuard > 0 && tailCall > tailGuard && footGuardAt > styleAppendAt && tailCall > footGuardAt)) throw new Error("真实系最终锚点必须在样例/去重/footGuard之后注入");
   // 最终尾部顺序与成功候选一致：正向 single sentence → foot anatomy；负向 foot neg → single neg → base neg。

@@ -942,6 +942,16 @@ function normalizeFootwearLegwearConflict(prompt, negative) {
 // These anchors complement, never replace, the existing foot/hand anatomy guards.
 const FOOT_TOE_ANATOMY_POS = "two feet, ten toes, five distinct toes on each foot, one big toe and four smaller toes on each foot, individually separated toes, natural toe gaps, clearly defined toe pads, defined heels and arches, anatomically correct feet, (detailed toes:1.3), (five toes on each foot:1.3), detailed feet, separated toes, slightly spread toes, individual toe shapes";
 const FOOT_TOE_ANATOMY_NEG = "(extra toes:1.35), (missing toes:1.35), (fused toes:1.35), (fewer toes:1.3), (more than five toes:1.3), (webbed toes:1.25), (mitten feet:1.25), (featureless soles:1.25), (toe buds:1.2), (merged toes:1.3), (blob toes:1.2), (deformed foot arches:1.2), (twisted feet:1.2), (toes fused together:1.4), (toes without gaps:1.25), (smooth mitten feet:1.3), (amputated toes:1.25), (extra digit:1.25), (missing digit:1.25), (geminated toes:1.2), (toe webs:1.25)";
+// A face+foot close-up normally shows ONE raised foot. The generic "two feet,
+// ten toes" anchor made realistic models pull a second giant foot into frame.
+const SINGLE_FOOT_ANATOMY_POS = "one raised foot near her face, exactly one foot visible in frame, only one foot in this close-up, second foot out of frame, five individually shaped toes on the visible foot, one big toe and four smaller toes, natural toe gaps, natural arch, anatomically correct foot";
+const SINGLE_FOOT_ANATOMY_NEG = "(extra feet:1.45), (second foot:1.4), (duplicate foot:1.45), (two feet in frame:1.4), (multiple soles:1.3), (extra toes:1.4), (missing toes:1.4), (fused toes:1.4), (deformed foot:1.35), (toe duplication:1.3), (more than five toes:1.35)";
+function promptRequestsSingleFootCloseup(text) {
+  const value = String(text || "");
+  const closeup = /\b(?:face and foot close-up|foot focus|toe focus|feet focus|foot worship|licking (?:her |his |the )?foot)\b|\btoes? (?:near|at) (?:her |his |the )?mouth\b/i.test(value);
+  const plural = /\b(?:both feet|two feet|ten toes|two soles|soles facing (?:the )?viewer|feet together|both soles)\b/i.test(value);
+  return closeup && !plural;
+}
 const HAND_FINGER_ANATOMY_POS = "anatomically correct hands, five distinct fingers on each visible hand, one thumb and four fingers on each hand, naturally separated fingers, clear knuckles, individual fingers with natural proportions, (detailed hands:1.25), (five fingers on each hand:1.25), well-formed fingers";
 const HAND_FINGER_ANATOMY_NEG = "(extra fingers:1.35), (missing fingers:1.35), (fused fingers:1.35), (fewer fingers:1.25), (more than five fingers:1.25), (extra digits:1.25), (missing digits:1.25), (fused digits:1.25), (polydactyly:1.3), (webbed fingers:1.2), (extra thumbs:1.2), (extra hands:1.25), (deformed hands:1.3), (twisted fingers:1.25), (extra finger on one hand:1.2), (monkey hands:1.15)";
 const ASYM_HOSIERY_POS = "mismatched stockings, two different stockings, one leg wearing one stocking and the other leg wearing a different stocking, only one stocking on each leg, different colored stockings on each leg, asymmetric hosiery on the two legs";
@@ -949,15 +959,22 @@ const ASYM_HOSIERY_WHITE_FISHNET_POS = "mismatched stockings, two different stoc
 const ASYM_HOSIERY_NEG = "(matching legwear:1.25), (symmetrical legwear:1.25), (identical stockings on both legs:1.3), (same stockings on both legs:1.3), (layered stockings:1.2), (double legwear:1.2)";
 const ASYM_HOSIERY_WHITE_FISHNET_NEG = "(fishnet pattern on both legs:1.2), (white stockings on both legs:1.25), (fishnet over white stockings:1.2)";
 
-function applyDigitAnatomyGuidance(prompt, negative) {
+function applyDigitAnatomyGuidance(prompt, negative, options = {}) {
   let p = String(prompt || "");
   let n = String(negative || "");
   const hosiery = footCoveringLegwearPieces(p);
   const explicitFeet = /\b(?:feet|foot|toes?|soles?|barefoot|footwear|foot\s*focus|toe\s*focus|foot\s*close[- ]?up)\b|脚趾|脚掌|脚底|足部|裸足/i.test(p);
   const explicitHands = /\b(?:hands?|fingers?|thumbs?|palms?|wrists?)\b|手指|手掌|手势/i.test(p) && /\b(?:detailed hands|spread fingers|fingers? (?:spread|interlocked|crossed|visible)|hands? (?:visible|together|clasped|interlocked|on|over|in front|raised|forward)|palms? (?:facing|toward|up|down)|pointing|peace sign|v sign|rock gesture|clenched|holding|gripping|cupping|hands? around|hands? holding)\b|手指|手势|比耶|比心|托腮|握着的?|捧着|拿着|张开.*手指|交叉.*手指/i.test(p);
-  if (explicitFeet && !p.includes("five distinct toes on each foot")) {
-    p += ", " + FOOT_TOE_ANATOMY_POS + (hosiery.length ? ", hosiery tightly wrapped around each toe" : "");
-    if (!n.includes("(extra toes:1.35)")) n = FOOT_TOE_ANATOMY_NEG + ", " + n;
+  if (explicitFeet) {
+    if (options.singleVisibleFoot) {
+      if (!p.includes("exactly one foot visible in frame")) {
+        p += ", " + SINGLE_FOOT_ANATOMY_POS;
+        if (!n.includes("(second foot:1.4)")) n = SINGLE_FOOT_ANATOMY_NEG + ", " + n;
+      }
+    } else if (!p.includes("five distinct toes on each foot")) {
+      p += ", " + FOOT_TOE_ANATOMY_POS + (hosiery.length ? ", hosiery tightly wrapped around each toe" : "");
+      if (!n.includes("(extra toes:1.35)")) n = FOOT_TOE_ANATOMY_NEG + ", " + n;
+    }
   }
   if (explicitHands && !p.includes("five distinct fingers on each visible hand")) {
     p += ", " + HAND_FINGER_ANATOMY_POS;
@@ -1020,6 +1037,9 @@ function applyRealismFootGuidance(prompt, negative, style, singleSubject = false
 }
 
 const REALISTIC_STYLE_IDS = new Set(["real-simulation", "semi-real-simulation", "ultrareal"]);
+// UltraReal is a standalone finetune. The old global 25D/手动 LoRA fallback
+// contaminated it (and made its metadata lie), so it must never inherit it.
+const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal"]);
 const REAL_ANATOMY_POS = "anatomically correct human body, natural human anatomy, exactly two arms, exactly two legs, exactly two hands, exactly two feet, five fingers per hand, five toes per foot, accurate limb count, coherent joints, natural joint articulation";
 const REAL_ANATOMY_NEG = "bad anatomy, bad hands, bad feet, extra fingers, missing fingers, fused fingers, extra toes, missing toes, fused toes, deformed hands, deformed feet, deformed limbs, extra limbs, extra hands, extra arms, extra legs, extra feet, multiple limbs, twisted limbs, fused limbs, missing limbs, malformed hands, malformed feet, polydactyly, duplicate feet, duplicate limbs";
 
@@ -1038,9 +1058,18 @@ function applyRealSimulationSafetyGuard(prompt, negative, style, externalMultipl
   const multiplePeople = externalMultiple || /\b(?:2girls|2boys|3girls|3boys|two (?:women|girls|men|boys|people)|three (?:women|girls|men|boys|people)|multiple (?:girls|boys|women|men)|couple|group|duo|trio)\b/i.test(base);
   const unusualCamera = /\b(?:low[- ]angle|high[- ]angle|dutch|tilt(?:ed)?(?: angle)?|fisheye|wide[- ]angle|worm'?s[- ]eye|bird'?s[- ]eye|overhead|top[- ]down|bottom[- ]up|from below|from above|from behind|foreshorten\w*|extreme perspective|extreme angle)\b/i.test(base);
   const acrobaticPose = /\b(?:handstand|backbend|cartwheel|somersault|bridge|squat\w*|crouch\w*|kneel\w*|arched|twisted pose|lying on her back|arms raised|legs raised|legs spread)\b/i.test(base);
+  // A face-and-foot close-up is already a complete composition. Treating it as
+  // an acrobatic full-body shot created contradictory prompts ("full-body shot"
+  // plus "extreme close-up") and made the model invent extra feet/limbs.
+  const explicitFaceFootCloseup = /\b(?:face and foot close-up|face focus|foot focus|toe focus|feet focus|close-up on feet|foot worship|licking (?:her |his |the )?foot)\b|\btoes? (?:near|at) (?:her |his |the )?mouth\b/i.test(base);
+  const closeUpFramed = /\bclose[- ]?up\b|\b(?:face|foot|toe|feet) focus\b/i.test(base);
+  const fullBodyPose = /\b(?:standing|sitting|seated|lying|(?:squat|crouch|kneel)\w*|handstand|bridge|legs? (?:spread|raised|bent)|feet (?:planted|on (?:the )?(?:floor|ground))|full[- ]?body)\b/i.test(base);
   if (unusualCamera || acrobaticPose) {
     // 多人合图时不能强行写“恰好两臂两腿”；只加不涉及数量的通用结构约束。
-    nextPrompt += multiplePeople
+    // 特写镜头中只要求自然解剖，不强塞“恰好两条腿/两只脚”，否则模型会为了
+    // 满足数量提示把镜头拉远并重造全身。
+    const exactCounts = !explicitFaceFootCloseup && (!closeUpFramed || acrobaticPose);
+    nextPrompt += multiplePeople || !exactCounts
       ? ", anatomically correct human anatomy, natural joint articulation, natural hands and feet"
       : ", " + REAL_ANATOMY_POS;
     nextNegative += multiplePeople
@@ -1049,7 +1078,8 @@ function applyRealSimulationSafetyGuard(prompt, negative, style, externalMultipl
   }
   // 极端机位 + close-up 与“深蹲/倒立/脚踩地”全身姿态并存时，模型常为满足 close-up
   // 另画一对脚底（出现 4 只脚）。把镜头改为 full-body shot 并明确两脚平放、腿连髋。
-  if (unusualCamera && /\bclose[- ]?up\b/i.test(base)
+  if (unusualCamera && /\bclose[- ]?up\b/i.test(base) && !explicitFaceFootCloseup
+      && (acrobaticPose || fullBodyPose)
       && /\b(?:squat\w*|crouch\w*|kneel\w*|handstand|bridge|feet|foot|toes|legs?|knees?|full[- ]body)\b/i.test(base)) {
     nextPrompt = nextPrompt.replace(/\bclose[- ]?up\b/gi, "full-body shot");
     nextPrompt += coveredLegwear
@@ -1067,27 +1097,56 @@ function applyRealSimulationSafetyGuard(prompt, negative, style, externalMultipl
 // an invented seated pose, or malformed toes. Only this explicit evidence cluster
 // is affected; ordinary foot/barefoot prompts are untouched.
 const FOOT_CLOSEUP_NEG = "extra toes, missing toes, fused toes, extra feet, extra legs, duplicate feet, overlapping feet, two soles facing viewer, multiple soles, feet filling frame, polydactyly, deformed feet, deformed toes, toe duplication, more than five toes on a foot, club foot, missing toes, only one toe, toes merged into a point, no visible toes";
-function applyFootCloseupGuard(prompt, negative) {
+const FOOT_GUARD_REAL_STYLES = new Set(["real-simulation", "semi-real-simulation", "ultrareal"]);
+function applyFootCloseupGuard(prompt, negative, style = "") {
   const text = String(prompt || "");
   const hasFocus = /\b(?:foot focus|toe focus|feet focus|foot worship|licking foot)\b/i.test(text);
   const hasTongue = /\b(?:tongue out|licking)\b/i.test(text);
   const hasBare = /\b(?:barefoot|bare foot|bare feet|soles|toes)\b/i.test(text);
   if (!hasFocus || !hasTongue || !hasBare) return { prompt, negative };
+  const realPrompt = FOOT_GUARD_REAL_STYLES.has(String(style || ""));
   let nextPrompt = text;
   let nextNegative = String(negative || "");
   if (!nextPrompt.toLowerCase().includes("face and foot close-up")) {
-    const anchors = [
-      "extreme close-up", "face and foot close-up", "from side", "one bare foot raised near her face",
-      "sole facing viewer", "all five toes visible", "toes pointing up", "tongue touching the sole of her foot",
-      /\bblack (?:footwear|high heels|shoes)\b/i.test(text) ? "holding a single black high-heeled shoe in her hand" : "holding a single high-heeled shoe in her hand",
-    ];
-    if (/\b(?:purple nails|purple nail polish|purple fingernails)\b/i.test(text)) anchors.push("purple nail polish");
-    if (/\b(?:heart-shaped|symbol-shaped) pupils\b/i.test(text)) anchors.push("heart-shaped pupils");
+    const anchors = [];
+    // Keep the historical reference-image layout for illustration/2.5D presets.
+    // Realistic presets must not overwrite explicit composition or invent props:
+    // a face+foot close-up with "holding a hair styling tool" used to receive a
+    // second, unrequested high-heeled shoe and a conflicting side-view anchor.
+    const detailedComposition = /\bclose[- ]?up\b|\bface focus\b|\bvertical composition\b|\bfrom below\b|\blooking at viewer\b|\btoes? (?:near|at) (?:her |his |the )?mouth\b/i.test(text);
+    if (!realPrompt || !detailedComposition) {
+      anchors.push(
+        "extreme close-up", "face and foot close-up", "from side", "one bare foot raised near her face",
+        "sole facing viewer", "all five toes visible", "toes pointing up", "tongue touching the sole of her foot",
+      );
+    }
+    // Never invent a held shoe when the user already assigned the hand(s) to
+    // something else, or when footwear was never mentioned.
+    const hasShoeEvidence = /\b(?:black footwear|black high heels?|black shoes?|high[- ]?heels?|heels?|shoes?|footwear|strappy heels|unworn shoes)\b/i.test(text);
+    const alreadyHolding = /\bholding\b/i.test(text);
+    if (realPrompt ? (hasShoeEvidence && !alreadyHolding) : true) {
+      anchors.push(/\bblack (?:footwear|high heels|shoes)\b/i.test(text)
+        ? "holding a single black high-heeled shoe in her hand"
+        : "holding a single high-heeled shoe in her hand");
+    }
+    if (/\b(?:purple nails|purple nail polish|purple fingernails)\b/i.test(text) && (!realPrompt || !/purple nail polish/i.test(nextPrompt))) anchors.push("purple nail polish");
+    if (/\b(?:heart-shaped|symbol-shaped) pupils\b/i.test(text) && (!realPrompt || !/heart-shaped pupils/i.test(nextPrompt))) anchors.push("heart-shaped pupils");
     anchors.push("anatomically correct foot with five naturally separated toes");
     nextPrompt += ", " + anchors.join(", ");
   }
   if (!nextNegative.includes("more than five toes on a foot")) nextNegative = `${FOOT_CLOSEUP_NEG}, ${nextNegative}`;
   return { prompt: nextPrompt, negative: nextNegative };
+}
+
+const ULTRA_TRIGGER_TAG_RE = /(^|,\s*)@2025\s+score_8(?=\s*(?:,|$))/gi;
+function normalizeUltrarealTrigger(prompt, negative) {
+  const strip = (text) => String(text || "")
+    .replace(ULTRA_TRIGGER_TAG_RE, "$1")
+    .replace(/,\s*,/g, ", ")
+    .replace(/^,\s*/, "").replace(/,\s*$/, "")
+    .trim();
+  const positive = strip(prompt);
+  return { prompt: positive ? `${positive}, @2025 score_8` : "@2025 score_8", negative: strip(negative) };
 }
 
 function buildWorkflow(config, payload, initImageName = "", characterImageName = "", textureImageName = "") {
@@ -1226,7 +1285,8 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     prompt = safety.prompt;
     negative = safety.negative;
   }
-  if (/feet|foot|toes|barefoot|footwear|足|脚|丝袜|裸足|thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?|socks?/i.test(prompt)) {
+  const singleFootCloseup = REALISTIC_STYLE_IDS.has(String(payload.style || "")) && promptRequestsSingleFootCloseup(prompt);
+  if (!singleFootCloseup && /feet|foot|toes|barefoot|footwear|足|脚|丝袜|裸足|thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?|socks?/i.test(prompt)) {
     // “脚踩地板/站立/深蹲”不该强塞 detailed soles，否则模型可能为了展示脚底另画一对脚。
     // 只有明确要 soles、脚底或“toes in foreground”时才加。
     const soleFocus = /\bsoles?\b|脚底|脚心|脚掌|脚板|plantar|toes? (?:in|near) (?:the )?(?:close |immediate )?foreground/i.test(prompt);
@@ -1242,7 +1302,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
   }
   {
-    const digitGuide = applyDigitAnatomyGuidance(prompt, negative);
+    const digitGuide = applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup });
     prompt = digitGuide.prompt;
     negative = digitGuide.negative;
   }
@@ -1356,7 +1416,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   }
 
   {
-    const footGuard = applyFootCloseupGuard(prompt, negative);
+    const footGuard = applyFootCloseupGuard(prompt, negative, styleId);
     prompt = footGuard.prompt;
     negative = footGuard.negative;
   }
@@ -1368,6 +1428,14 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle);
     prompt = realismGuide.prompt;
     negative = realismGuide.negative;
+  }
+  if (styleId === "ultrareal") {
+    // Keep the finetune trigger at the very end of POSITIVE. Repair old/custom
+    // callers that appended it after an inline NEGATIVE block (it ended up in
+    // the negative and silently stopped triggering the finetune).
+    const trigger = normalizeUltrarealTrigger(prompt, negative);
+    prompt = trigger.prompt;
+    negative = trigger.negative;
   }
 
   // 反向词：压掉白边/重影/贴纸描边
@@ -1484,6 +1552,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   }
   let appliedLora = "";
   let appliedLoraStrength = 0;
+  const appliedLoraStack = [];
   const loraStack = Array.isArray(payload.loraStack) ? payload.loraStack : [];
   if (loraStack.length) {
     let stackCount = 0;
@@ -1505,22 +1574,26 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
         modelRef = [nodeId, 0];
       }
       stackCount += 1;
-      if (!legacyStyle) {
-        appliedLora = appliedLora ? `${appliedLora} + ${name}` : name;
-        appliedLoraStrength = strength;
-      }
+      appliedLoraStack.push({ name, strength });
     }
-    if (stackCount) workflow[7].inputs.model = modelRef;
+    if (stackCount) {
+      workflow[7].inputs.model = modelRef;
+      appliedLora = appliedLoraStack.map((entry) => entry.name).join(" + ");
+      appliedLoraStrength = stackCount === 1
+        ? appliedLoraStack[0].strength
+        : Math.max(0, Math.min(2, Number.isFinite(Number(payload.loraStrength)) ? Number(payload.loraStrength) : 1));
+    }
   } else {
-    // Audited presets own their LoRA: a style without a LoRA must not inherit the
-    // stale global-config 25D LoRA. Legacy 2.5D/realism presets keep their old path.
-    const loraPolicy = legacyStyle ? "legacy" : (styleTune.loraPolicy || "style");
+    // Audited presets own their LoRA. UltraReal is a standalone finetune and
+    // must never inherit the stale global-config 25D LoRA. Other legacy presets
+    // (2.5D thick/soft etc.) keep their historical global fallback.
+    const loraPolicy = NO_GLOBAL_LORA_STYLES.has(styleId) ? "none" : (legacyStyle ? "legacy" : (styleTune.loraPolicy || "style"));
     const configFallback = loraPolicy === "legacy" && payload.storyStudio !== true;
     const loraName = loraPolicy === "none" ? "" : String(payload.lora || (configFallback ? config.lora : "") || "").trim();
     if (loraName) {
       const rawStrength = Number(payload.loraStrength ?? (configFallback ? config.loraStrength : 1));
       const strength = Math.max(0, Math.min(2, legacyStyle ? (rawStrength || 1) : (Number.isFinite(rawStrength) ? rawStrength : 1)));
-      if (!legacyStyle && strength > 0) {
+      if (strength > 0) {
         appliedLora = loraName;
         appliedLoraStrength = strength;
       }
@@ -1612,7 +1685,10 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     cfg,
     batch,
     hires,
-    ...(legacyStyle ? {} : { lora: appliedLora, loraStrength: appliedLoraStrength, styleFinish: styleTune.postprocess || "" }),
+    lora: appliedLora,
+    loraStrength: appliedLoraStrength,
+    ...(appliedLoraStack.length ? { loraStack: appliedLoraStack } : {}),
+    ...(legacyStyle ? {} : { styleFinish: styleTune.postprocess || "" }),
   };
 }
 
@@ -2501,6 +2577,7 @@ async function runComfy(payload) {
         model: payload.unet || config.unet,
         lora: built.lora !== undefined ? built.lora : (payload.lora || (payload.storyStudio === true ? "" : config.lora) || ""),
         ...(built.loraStrength !== undefined ? { loraStrength: built.loraStrength } : {}),
+        ...(Array.isArray(built.loraStack) && built.loraStack.length ? { loraStack: built.loraStack } : {}),
         ...(finishMode ? { styleFinish: finishMode } : {}),
         style: String(payload.style || ""),
         performanceProfile: payload.performanceProfile || "manual",

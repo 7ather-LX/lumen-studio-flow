@@ -1,4 +1,4 @@
-# Lumen Studio Flow 画风调参与验收表（v0.6.0）
+# Lumen Studio Flow 画风调参与验收表（v0.6.1）
 
 本文对应 `app/renderer/style-tuning.js` 的共享调参表。它是应用唯一的新画风提示词净化/收尾规则来源，主进程、普通创作页、故事画室和本地提示词编译都会读取它。**画风名代表画面介质，不只是一个可被其他提示词覆盖的标签。**
 
@@ -14,7 +14,7 @@
 
 ## 2. 当前 28 个画风
 
-“底模-当前”=跟随性能档所选 Anima 底模（质量档默认 `Anima-2.9B-preview-v1`，快速/低显存档 `anima-base-v1.0`）；“固定”=画风自身指定底模。非专属 LoRA 的新画风不再继承设置里的旧 25D LoRA，也不会继承 `follow-prompt` 的外部手动 LoRA。旧版 2.5D/写实系列保留旧路径，确保已有手感不回退。
+“底模-当前”=跟随性能档所选 Anima 底模（质量档默认 `Anima-2.9B-preview-v1`，快速/低显存档 `anima-base-v1.0`）；“固定”=画风自身指定底模。非专属 LoRA 的新画风不再继承设置里的旧 25D LoRA，也不会继承 `follow-prompt` 的外部手动 LoRA。旧版画风的底模、LoRA 栈和默认词继续保留；其中真实模拟三档在 v0.6.1 定向修复了提示词、触发词和保护逻辑，详见第 6 节。
 
 ### 2.1 新调参的 17 个画风
 
@@ -40,7 +40,7 @@
 
 新画风统一使用 `sampler=er_sde`、`scheduler=simple`。提示词净化按“媒介组”（旧赛璐珞默认、2.5D厚油、照片、手绘、水墨、黑白、Q版、版画、90年代、粉彩、电影、赛博）移除其他组的技术词，再追加本画风收尾；内容标签（主体、动作、服装、场景）保留。重复角色锚点不会在这里被折叠。
 
-### 2.2 保留旧流程的 11 个画风（本轮未改手感，已做基线回归）
+### 2.2 保留旧模型路径的 11 个画风（真实三档在 v0.6.1 定向修复）
 
 | ID / 显示名 | 底模 | 画风 LoRA（强度） | 步数 / CFG | 推荐参考重绘 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -48,15 +48,15 @@
 | `2.5d-thick-soft` 2.5D 柔光 | `anima-base-v1.0` | 同上 | 30 / 4.5 | 78% | 已知在用的稳定系列；不改参数 |
 | `painterly` 2.5D 半写实 | `anima-base-v1.0` | `25d_anima_v4`（0.55） | 30 / 4.5 | 50% | 保留旧流程 |
 | `fine-texture` 精细质感 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 4.5 | 45% | 保留旧流程 |
-| `real-simulation` 现实模拟 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 6.0 | 85% | 保留旧流程 |
-| `semi-real-simulation` 半现实模拟 | `Anima-2.9B-preview-v1` | 三层质感 LoRA（`_40` 文件）0.75 / 0.70 / 0.75 | 30 / 6.0 | 50% | 保留旧流程 |
-| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | 无专属风格 LoRA；旧路径手动/配置 LoRA 仍可用 | 30 / 6.0 | 50% | 保留旧流程 |
+| `real-simulation` 现实模拟 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 6.0 | 85% | 模型路径不变；v0.6.1 保留身份/服装短 tag、特写单脚与构图修复 |
+| `semi-real-simulation` 半现实模拟 | `Anima-2.9B-preview-v1` | 三层质感 LoRA（`_40` 文件）0.75 / 0.70 / 0.75 | 30 / 6.0 | 50% | 模型路径不变；v0.6.1 保留身份/服装短 tag、特写单脚与构图修复 |
+| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；v0.6.1 起明确禁止继承任何全局/手动 25D LoRA，强度滑杆禁用并显示 0 | 30 / 6.0 | 50% | `@2025 score_8` 固定在正向最末；提示词去除泛化人脸，仅保留摄影触发词 |
 | `gal-3d` Galgame 3D | `MeinaMix-V10` Checkpoint | `make25d_type2_v100`（0.55，Checkpoint `LoraLoader`） | 30 / 5.0 | 50% | 保留旧流程 |
 | `bilibili-25d` B站精选2.5D | 当前 | `bilibili_2_5d_semi_anima_v1`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `25d-lora` 2.5D LoRA | `anima-base-v1.0` | `25d_anima_v4`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `target-25d` 目标2.5D | `anima-base-v1.0` | `25d_anima_v5`（0.45） | 30 / 4.5 | 55% | 保留旧流程 |
 
-这 11 个画风仍走旧的 `legacy` 分支（旧提示词填充、旧默认词、旧 LoRA 继承逻辑），只做了 v0.6.0 基线出图确认未回退；因此没有把它们的参数混进新画的验证结论里。
+这 11 个画风仍走旧的 `legacy` 模型/默认词分支。2.5D 厚涂/柔光、精细质感、Galgame、B站2.5D 等保留原参数；真实模拟三档在 v0.6.1 只修正了会互相冲突/吞内容的提示词与保护逻辑，没有把底层模型替换成其他画风，也没有并入 17 个新调参表。精细质感保留旧生成路径，只修正了 LoRA 元数据记录。
 
 ## 3. 名称与效果验收
 
@@ -86,3 +86,29 @@
 - QA：`qa-style-fidelity.cjs` 覆盖调参表完整性、跨风格词清洗、重复锚点保留、名称约束、LoRA 策略、灰度收尾接线、故事/AI/主进程三处接线。
 
 生成模型仍有随机性；上表是参数与流程的当前基线，真实出图请固定种子对照同内容多画风，不要用彩图直接覆盖主图后再把残留颜色误判成画风参数错误。若只需“保人物加一点画风”，可将参考重绘降到 50–65%；若要把已有彩图彻底切到黑白/水墨/Q版等强媒介，使用 82–97% 参考重绘或直接纯文生图。
+
+## 6. v0.6.1：真实模拟系列修复（现实/半现实/UltraReal）
+
+### 6.1 定位到的冲突
+
+1. **UltraReal 继承旧 25D LoRA**：它是独立微调底模，却在旧 `legacy` 分支没有独立 LoRA，于是从本机配置回退 `25d_anima_v1.safetensors`（强度 1）；界面还提示“无独立风格 LoRA”，前后不一致。实测元数据确实记录了该 LoRA。
+2. **触发词落到负向**：用户粘贴 `PROMPT: ... NEGATIVE: ...` 到一个输入框时，UltraReal 的 `@2025 score_8` 被追加在整段文本末尾；主进程拆分负向时把它一并放进 negative，导致微调触发词失效还可能反向压制该风格。
+3. **身份/服装短 tag 被删**：现实模拟/半现实按“≥4 个英文词”过滤，删掉 `light blue collar`、`red ribbon`、`heart-shaped pupils`、`purple fingernails`、`fox girl` 等内容；剩下的提示词再被角色库补齐时已无法还原服装，输出变成通用毛衣/吊带。
+4. **脸+脚特写被改成全身**：真实系人体保护只要看到 `slightly from below`、`close-up` 等词和脚部词，就会把 `close-up` 全部替换为 `full-body shot`，追加“两脚平放于身下”等句，并加上“脚趾朝镜头/脚在近景”等负面；同一正向还残留 `extreme close-up / face and foot close-up`，模型收到直接矛盾指令。
+5. **凭空添加道具与构图**：脚部保护对已有明确构图/手持物的提示词仍追加 `from side / sole facing viewer / holding a single high-heeled shoe`；用户的 `holding black hair styling tool` 因此同时出现第二只鞋。
+6. **特写强塞“双脚十趾”**：即使在脸部+单脚近景，仍会追加 `two feet, ten toes / five distinct toes on each foot`，真实模型为满足数量把另一只巨大脚底画进前景，造成多脚、脚趾融合/错位。
+
+### 6.2 v0.6.1 行为
+
+- UltraReal 固定 `NO_GLOBAL_LORA_STYLES`，不读取 `config.lora`；`loraPolicy=none`，UI 风格强度禁用并显示 0。主进程最终强制 `@2025 score_8` 位于正向末尾、负向清除该词、只出现一次，兼容旧客户端/手写粘贴。
+- 渲染器先拆出 `PROMPT/NEGATIVE`（包括非粘贴事件写入、中文“负面提示词”），再组合风格词；内联负向合并到负向字段，不再让风格触发词坠入负向。
+- 现实/半现实只移除质量词和冲突画风包装（2.5D/赛璐璐/柔光/油光等），**保留角色、服装、表情、动作、机位、场景等所有语义短 tag**；1girl 转 one woman，保留构图/姿态约束。
+- 现实三档在脸部+脚部近景遇到已有构图时不再改 `full-body shot`，不再强加精确四肢数量；脚部保护仅在没有构图时补版面，且只有出现鞋/高跟证据且手中未持物时才添加持鞋锚点。非真实系插画/2.5D 继续用旧参考图锚点。
+- 真实三档的脸+单脚近景改用 `exactly one foot visible in frame / second foot out of frame` 的单脚结构锚点与 `(second foot:1.4)` 等负面，不再注入 `two feet, ten toes`；普通双脚场景仍用旧双脚保护。手部结构保护保留。
+- 实际 LoRA 元数据统一记录真正应用的 LoRA（单 LoRA 名称/强度，多 LoRA 名列表与逐项强度）；不再把“配置里存在但未加载”的 25D LoRA 写进半现实/精细质感/UltraReal 作品元数据。
+
+### 6.3 实测与边界
+
+- 复现素材是用户 2026-12-29 提供的 Tingyun 提示词与 seed `1651099246`，低像素 896×896 逐画风对照；另用 1:1 质量档（1280 + Hires 1.15 = 1472×1472、30+10 步）复测真实三档。结果/命令见任务报告 `REPORT-v0.6.1.md`。
+- 现实模型仍有自己的审美/结构波动：UltraReal 是社区微调，不能保证每个 seed 的脚趾/服装完美；同 seed 下，v0.6.1 消除了 25D LoRA、触发词负向、内容短 tag 丢失、全身/特写冲突和凭空鞋锚点，残余的服装/脚趾/比例问题属于模型能力边界，需多抽/换 seed 或改用参考图。不能把单 seed 的改善夸大为 100% 治愈。
+- 普通 2.5D/插画/精细质感的提示词与保护路径未改为新逻辑（仅内联负向拆分与元数据记录为通用修复）；黑白/B站等新调参画风不受真实系保护变更影响。

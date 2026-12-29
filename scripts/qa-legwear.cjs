@@ -87,12 +87,14 @@ add("现实模拟特殊镜头安全保护不再强插 bare feet，改包脚袜�
   assert(bareN.prompt.includes("exactly two bare feet resting flat"), "普通真实裸足场景误改");
 });
 
-add("真实/半现实简写保留袜子短tag，不再只剩 barefoot", () => {
-  const s = renderer.indexOf("  const REAL_SIM_STRUCTURE_RE = ");
-  const e = renderer.indexOf("  function simplifyRealSimulationUserPrompt(text) {", s);
-  assert(s >= 0 && e > s, "REAL_SIM_STRUCTURE_RE 缺失");
-  const reSrc = renderer.slice(s, e);
-  assert(/thigh\[- \]\?highs\?/.test(reSrc) && /pantyhose/.test(reSrc) && /fishnets\?/.test(reSrc) && /garter/.test(reSrc), "REAL_SIM_STRUCTURE_RE 未覆盖袜类");
+add("真实/半现实保留角色、服装与袜子短tag，只清除画风包装", () => {
+  const gs = renderer.indexOf("  function guardRealSimulationPrompt(text) {");
+  const fe = renderer.indexOf("  function composeFreePrompt(style) {", gs);
+  assert(gs >= 0 && fe > gs, "真实系短tag清理函数缺失");
+  const realFns = new Function(`${renderer.slice(gs, fe)}\nreturn { guardRealSimulationPrompt, simplifyRealSimulationUserPrompt, cleanUltrarealPrompt, withUltrarealTrigger };`)();
+  const out = realFns.simplifyRealSimulationUserPrompt("masterpiece, 1girl, white lace thighhighs, red ribbon, light blue collar, barefoot, 2.5D anime, glossy skin, lying on stomach, white background");
+  for (const keep of ["white lace thighhighs", "red ribbon", "light blue collar", "barefoot", "one woman", "lying on stomach", "white background"]) assert(out.toLowerCase().includes(keep), `短tag被误删：${keep} → ${out}`);
+  for (const gone of ["masterpiece", "2.5D anime", "glossy skin"]) assert(!new RegExp(`(^|,\\s*)${gone}(?=,|$)`, "i").test(out), `画风包装未清除：${gone} → ${out}`);
 });
 
 add("NSFW服装栏已添加异色/异类袜选项，标签不重复且原选项保留", () => {

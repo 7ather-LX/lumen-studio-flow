@@ -98,7 +98,7 @@
     "2.5d-thick-soft": { unet: "anima-base-v1.0.safetensors" },
     "fine-texture": { unet: "anima-base-v1.0.safetensors", loraStrength: 1 },
     "real-simulation": { unet: "anima-base-v1.0.safetensors", loraStrength: 1 },
-    "ultrareal": { unet: "Anima_UltraReal_finetune_v3.safetensors", loraStrength: 1 },
+    "ultrareal": { unet: "Anima_UltraReal_finetune_v3.safetensors", loraStrength: 0 },
     "semi-real-simulation": { unet: "Anima-2.9B-preview-v1.safetensors", loraStrength: 1 },
     "gal-3d": { modelMode: "checkpoint", checkpoint: "MeinaMix-V10.safetensors" },
     "ririko-cel": { unet: "anima-base-v1.0.safetensors" },
@@ -196,11 +196,11 @@
     "ultrareal": {
       label: "插件现实模拟",
       artists: [],
-      tags: "@dslr_photo @professional_photo @sfw @candid_photo @available_light, young East Asian woman, fair skin, delicate soft facial features, small nose, soft lips, natural makeup, naturally beautiful",
-      hint: "插件现实模拟：社区 UltraReal 微调（真实感最强但审美不稳定；建议使用完整自然语言描述）",
+      tags: "@dslr_photo @professional_photo @sfw @candid_photo @available_light",
+      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；不继承全局 25D LoRA，不写死泛化人脸或种族；建议使用完整自然语言描述",
       negative: "anime, anime style, anime face, anime eyes, 2d, illustration, drawing, painting, cartoony, 3d render, cgi, low quality, blurry, bad anatomy, extra fingers, watermark, text",
       loraStack: [],
-      loraStrength: 1,
+      loraStrength: 0,
     },
     painterly: {
       label: "2.5D 半写实",
@@ -519,6 +519,18 @@
     return { positive, negative };
   }
 
+  function promptSectionsFromInput() {
+    return splitPastedPromptSections($("#prompt")?.value || "");
+  }
+
+  // Keep the user's inline negative when the prompt was filled by a script or
+  // typed (not via the paste event). Style negatives are appended only after the
+  // split, so UltraReal's @2025 trigger can never land in the negative by accident.
+  function generationNegative(style) {
+    const inline = promptSectionsFromInput().negative;
+    return [$("#negative")?.value.trim(), inline, style?.negative || ""].filter(Boolean).join(", ");
+  }
+
   function characterCandidates(idea) {
     if (isOriginalCharacterRequest(idea)) return [];
     const value = String(idea || "").toLowerCase();
@@ -722,8 +734,9 @@
       .replace(/\bhorse girl\b/gi, "a real young woman with real horse ears")
       .replace(/\b1girl\b/gi, "one woman")
       .replace(/\bsolo\b/gi, "")
+      .replace(/\bPROMPT\s*[:：]\s*/gi, "")
       .replace(/\b(?:masterpiece|best quality|high quality|highres|absurdres|ultra detailed|very aesthetic|score_\d+|safe)\b/gi, "")
-      .replace(/\b(?:professional illustration|illustration|anime style|anime face|anime coloring|anime|2d anime|2d|cel[- ]shading|flat colors|superflat|cartoon|comic|manga|serafuku|thick paint|oil painting|watercolor|sketch|lineart)\b/gi, "")
+      .replace(/\b(?:professional illustration|illustration|anime style|anime face|anime coloring|anime|2d anime|2d|cel[- ]shading|flat colors|superflat|cartoon|comic|manga|serafuku|thick paint|oil painting|watercolor|sketch|clean soft lineart|lineart|2\.5d|semi-realistic|pseudo-3d shading|soft airbrushed shading|glossy specular skin|glossy skin|clean soft|cinematic lighting|cinematic rendering|subtle gradients|soft gradients|animation key visual|3d render|cgi)\b/gi, "")
       .replace(/,\s*,/g, ", ")
       .replace(/\(\s*\)/g, "")
       .replace(/^\s*,|,\s*$/g, "")
@@ -731,30 +744,12 @@
       .trim();
   }
 
-  // ≥4 词主干保留了 9BF "完全真人" 质感，不能把所有短 tag 放回来；
-  // 但镜头/动作/解剖/布景短词被删会让非常规机位丢失肢体约束。
-  // 这里只召回不影响画风的几何/姿态/解剖/场景短词，不放回角色/服装/画质 tag。
-  const REAL_SIM_STRUCTURE_RE = new RegExp(
-    "\\b(?:" + [
-      "low[- ]angle", "high[- ]angle", "eye[- ]level", "bird'?s[- ]eye", "worm'?s[- ]eye",
-      "dutch", "tilt(?:ed)?", "fisheye", "wide[- ]angle", "telephoto", "macro", "close[- ]?up",
-      "full[- ]?body", "upper[- ]?body", "one (?:adult )?(?:woman|girl|man|boy|person)", "single (?:adult )?(?:woman|girl|man|boy|person)", "alone", "from below", "from above", "from behind",
-      "looking up", "looking down", "from the side", "side view", "front view", "back view", "profile",
-      "perspective", "lens", "foreshorten\\w*", "depth of field", "deep focus", "sharp focus", "focus",
-      "pose", "posing", "kneel\\w*", "crouch\\w*", "squat\\w*", "handstand", "bridge", "bending", "leaning", "twist\\w*",
-      "arms?", "hands?", "fingers?", "thumbs?", "palms?", "wrists?", "elbows?", "legs?", "knees?", "ankles?",
-      "feet", "foot", "toes?", "soles?", "barefoot", "thigh[- ]?highs?", "pantyhose", "stockings?", "tights?", "fishnets?", "knee[- ]?highs?", "socks?", "hosiery", "legwear", "garter (?:belt|straps?)", "limbs?", "body", "anatomy",
-      "alley", "streetlight", "street", "gym", "studio", "bedroom", "outdoor", "indoor",
-      "night", "daylight", "sunlight", "shadows?", "lighting", "neon",
-    ].join("|") + ")\\b",
-    "i",
-  );
-
+  // Realism presets remove only medium/style wrappers. Character identity, outfit,
+  // expression, camera and pose tags are user content and must stay intact. Dropping
+  // short tags here used to erase collars/ribbons/pupils and produce the wrong outfit.
   function simplifyRealSimulationUserPrompt(text) {
     const cleaned = guardRealSimulationPrompt(text);
-    const parts = cleaned.split(",").map((s) => s.trim()).filter(Boolean);
-    const kept = parts.filter((piece) => piece.split(/\s+/).filter(Boolean).length >= 4 || REAL_SIM_STRUCTURE_RE.test(piece));
-    const out = kept.join(", ")
+    const out = cleaned
       .replace(/\bhorse ears and tail\b/gi, "real horse ears growing from her head and a real horse tail")
       .replace(/,\s*,/g, ", ")
       .replace(/^,|,$/g, "")
@@ -782,12 +777,19 @@
     }).join(", ");
   }
 
+  function withUltrarealTrigger(text) {
+    const parts = String(text || "").split(",").map((piece) => piece.trim()).filter(Boolean);
+    const filtered = parts.filter((piece, index) => piece.toLowerCase() !== "@2025 score_8" || parts.findIndex((item) => item.toLowerCase() === piece.toLowerCase()) === index);
+    if (!filtered.some((piece) => piece.toLowerCase() === "@2025 score_8")) filtered.push("@2025 score_8");
+    return filtered.join(", ");
+  }
+
   function composeFreePrompt(style) {
-    const rawUserText = $("#prompt").value.trim();
+    const rawUserText = promptSectionsFromInput().positive.trim();
     const userText = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(rawUserText) : rawUserText;
     const base = [styleSuffix(style), userText].filter(Boolean).join(", ");
     let composed = state.style === "ultrareal"
-      ? cleanUltrarealPrompt(base) + ", @2025 score_8"
+      ? withUltrarealTrigger(cleanUltrarealPrompt(base))
       : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(base) : base);
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
@@ -823,8 +825,8 @@
     const artistRaw = clean($("#animaArtist")?.value);
     const tagsRaw = clean($("#animaTags")?.value);
     const natural = String($("#animaNatural")?.value || "").trim();
-    const rawFreePrompt = clean($("#prompt")?.value);
-    const freePrompt = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(rawFreePrompt) : rawFreePrompt;
+    const freePromptRaw = promptSectionsFromInput().positive;
+    const freePrompt = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(freePromptRaw) : freePromptRaw;
     const translatedPromptTags = translateChinesePrompt(freePrompt);
     const textureNote = clean($("#textureNote")?.value);
     const artist = artistRaw ? (artistRaw.startsWith("@") ? artistRaw : `@${artistRaw}`) : "";
@@ -868,7 +870,7 @@
       })
       .join(", ");
     let composed = state.style === "ultrareal"
-      ? cleanUltrarealPrompt(normalizedPrompt) + ", @2025 score_8"
+      ? withUltrarealTrigger(cleanUltrarealPrompt(normalizedPrompt))
       : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(normalizedPrompt) : normalizedPrompt);
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
@@ -2348,7 +2350,7 @@ function setupUpscaleImport() {
       unet: STYLE_MODELS[state.style]?.unet || state.config?.unet || undefined,
       prompt,
       forbiddenTags: Array.isArray(state.forbiddenTags) ? state.forbiddenTags : [],
-      negative: [$("#negative").value.trim(), style?.negative || ""].filter(Boolean).join(", "),
+      negative: generationNegative(style),
       width: pixelPlan.width,
       height: pixelPlan.height,
       steps: Number($("#steps").value),
@@ -2475,8 +2477,7 @@ function setupUpscaleImport() {
     }
     const seedValue = Number($("#seed").value);
     const seed = Number.isFinite(seedValue) && seedValue >= 0 ? Math.floor(seedValue) : -1;
-    const styleNegative = style?.negative || "";
-    const negative = [$("#negative").value.trim(), styleNegative].filter(Boolean).join(", ");
+    const negative = generationNegative(style);
     setBusy(true);
     updateProgress({ stage: "连接 ComfyUI...", progress: 0 });
     $("#resultMeta").textContent = "生成中";
@@ -2530,7 +2531,7 @@ function setupUpscaleImport() {
         autoUpscale: Boolean($("#autoUpscale")?.checked),
         upscaleFactor: Number($("#autoUpscaleFactor")?.value || 2),
         upscaleModel: String($("#autoUpscaleEngine")?.value || "auto"),
-        repeatIdentity: detectRepeatIdentity($("#prompt")?.value || ""),
+        repeatIdentity: detectRepeatIdentity(promptSectionsFromInput().positive),
       });
       if (res?.images?.length) {
         renderResults(res.images);
@@ -7441,7 +7442,7 @@ async function characterFactsByTag(tag) {
     },
     sanitizeStoryPrompt(styleId, prompt) {
       const text = String(prompt || "");
-      if (styleId === "ultrareal") return cleanUltrarealPrompt(text) + ", @2025 score_8";
+      if (styleId === "ultrareal") return withUltrarealTrigger(cleanUltrarealPrompt(text));
       if (["real-simulation", "semi-real-simulation"].includes(styleId)) return guardRealSimulationPrompt(text);
       return text;
     },

@@ -204,7 +204,7 @@ add("接线：两种 compose 出口都追加POV关系锚点，系统规则含POV
 });
 add("接线：两种 compose 出口都添加视觉脚部锚点，main 在最终提示词上执行保护", () => {
   assert((app.match(/visionFootCloseupAnchors\(state\.visionContext, composed\)/g) || []).length === 2, "compose 出口未全部接锚点");
-  assert(main.includes("const footGuard = applyFootCloseupGuard(prompt, negative);"), "buildWorkflow 未调用 guard");
+  assert(main.includes("const footGuard = applyFootCloseupGuard(prompt, negative, styleId);"), "buildWorkflow 未调用 guard");
 });
 add("接线：ensureComfyReady 遇到另一路启动中会等待健康，而不是立即报失败", () => {
   const block = sliceBetween(main, "async function ensureComfyReady(config) {", "async function runWorkflowRaw", "ensureComfyReady");
