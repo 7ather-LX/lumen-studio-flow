@@ -10,6 +10,8 @@ const crypto = require("node:crypto");
 const { pathToFileURL } = require("node:url");
 const { createWorkNotesStore } = require("./work-notes-store.cjs");
 const { createStoryStore } = require("./story-store.cjs");
+const { importStoryExtras } = require("./story-extras.cjs");
+const { createGalleryOrderStore } = require("./gallery-order-store.cjs");
 const StoryCore = require("./renderer/story-core.js");
 const { resolveDragFiles } = require("./file-drag.cjs");
 const { createCompanionBridge } = require("./companion-server.cjs");
@@ -3633,16 +3635,52 @@ ipcMain.handle("flow:story:save", (_event, project) => storyStore().save(project
 ipcMain.handle("flow:story:delete", (_event, id) => storyStore().remove(id));
 ipcMain.handle("flow:story:export", (_event, id) => storyStore().exportText(id));
 ipcMain.handle("flow:story:import", (_event, text) => storyStore().importText(text));
+// External images are copied into <dataRoot>/story-studio/<project>/extras.
+// The original outside file is never modified or required again afterwards.
+ipcMain.handle("flow:story:pick-extras", async (event, payload) => {
+  const project = storyStore().load(String(payload?.projectId || ""));
+  if ((project.extras || []).length >= StoryCore.MAX_EXTRAS) throw new Error(`每个故事画册最多插入 ${StoryCore.MAX_EXTRAS} 张外部画面`);
+  const owner = BrowserWindow.fromWebContents(event.sender);
+  const options = {
+    title: "插入作品目录外的画面",
+    buttonLabel: "插入到故事画册",
+    properties: ["openFile", "multiSelections"],
+    filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg", "webp"] }],
+  };
+  const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+  if (picked.canceled || !picked.filePaths?.length) return { canceled: true, project };
+  const records = importStoryExtras(storyStore().root, project.id, picked.filePaths);
+  if (!records.length) throw new Error("没有可插入的 PNG / JPG / WEBP 图片");
+  for (const record of records) {
+    try {
+      const image = nativeImage.createFromPath(record.path);
+      if (!image.isEmpty()) { const size = image.getSize(); record.width = Number(size.width) || 0; record.height = Number(size.height) || 0; }
+    } catch {}
+  }
+  let updated = StoryCore.addExtras(project, records);
+  updated = await storyStore().save(updated);
+  return { canceled: false, project: updated, addedIds: records.map((record) => record.id) };
+});
+ipcMain.handle("flow:story:remove-extra", async (_event, payload) => {
+  const project = storyStore().load(String(payload?.projectId || ""));
+  const updated = StoryCore.removeExtra(project, String(payload?.extraId || ""));
+  if (updated === project) return { ok: false, error: "这张外部画面不在画册中", project };
+  return { ok: true, project: await storyStore().save(updated) };
+});
 ipcMain.handle("flow:story:image", (_event, requested) => {
   try {
-    const root = path.resolve(outputDir()); const file = path.resolve(String(requested || ""));
-    if (!file.startsWith(root + path.sep) || !/\.(png|jpe?g|webp)$/i.test(file)) return "";
+    const roots = [path.resolve(outputDir()), path.resolve(storyStore().root)];
+    const file = path.resolve(String(requested || ""));
+    if (!roots.some((root) => file.startsWith(root + path.sep)) || !/\.(png|jpe?g|webp)$/i.test(file)) return "";
     const buf = fs.readFileSync(file); const ext = path.extname(file).toLowerCase();
     return `data:${ext === ".png" ? "image/png" : ext === ".webp" ? "image/webp" : "image/jpeg"};base64,${buf.toString("base64")}`;
   } catch { return ""; }
 });
 ipcMain.handle("flow:story:image-exists", (_event, requested) => {
-  try { const root = path.resolve(outputDir()), file = path.resolve(String(requested || "")); return file.startsWith(root + path.sep) && /\.(png|jpe?g|webp)$/i.test(file) && fs.existsSync(file) && fs.statSync(file).isFile(); } catch { return false; }
+  try {
+    const roots = [path.resolve(outputDir()), path.resolve(storyStore().root)], file = path.resolve(String(requested || ""));
+    return roots.some((root) => file.startsWith(root + path.sep)) && /\.(png|jpe?g|webp)$/i.test(file) && fs.existsSync(file) && fs.statSync(file).isFile();
+  } catch { return false; }
 });
 // Extract a liked frame as an independent illustration. We copy (never move) the original pixels,
 // record provenance separately from story grouping so Archive lists it as an ordinary piece.
@@ -3787,6 +3825,22 @@ async function setHiddenWorks(payload) {
   await hiddenWriteChain.catch(() => {});
   return result;
 }
+
+// ---------- 作品栏自由排序 ----------
+let galleryOrderStoreCache = null;
+function galleryOrderStore() {
+  const root = dataRoot();
+  if (!galleryOrderStoreCache || galleryOrderStoreCache.rootDir !== root) galleryOrderStoreCache = createGalleryOrderStore(root);
+  return galleryOrderStoreCache;
+}
+ipcMain.handle("flow:gallery-order:set", (_event, payload) => {
+  try { return { ok: true, ...galleryOrderStore().setManual(payload?.manual === true, { reset: payload?.reset === true }) }; }
+  catch (error) { return { ok: false, error: String(error?.message || error) }; }
+});
+ipcMain.handle("flow:gallery-order:move", (_event, payload) => {
+  try { return { ok: true, ...galleryOrderStore().move({ key: payload?.key, beforeKey: payload?.beforeKey, afterKey: payload?.afterKey }) }; }
+  catch (error) { return { ok: false, error: String(error?.message || error) }; }
+});
 
 // ---------- 放大模型安装（其他设备首次使用时补齐） ----------
 // GitHub 加速镜像只作传输，不改变内容；每个文件完成后再校验官方大小与 SHA-256。
@@ -4315,8 +4369,25 @@ function storyGalleryIndex() {
     let project;
     try { project = storyStore().load(item.id); } catch { continue; }
     if (!/^[a-zA-Z0-9_-]{4,100}$/.test(project.id)) continue;
-    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, mtime: 0, coverName: "", coverPath: "", names: [], outdatedNames: [], dragPaths: [], available: true };
-    for (const page of project.pages) {
+    const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, extraCount: 0, albumCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, mtime: 0, coverName: "", coverPath: "", names: [], outdatedNames: [], dragPaths: [], available: true };
+    const entries = StoryCore.albumEntries(project);
+    for (const entry of entries) {
+      if (entry.kind === "extra") {
+        const extra = entry.extra, filePath = String(extra?.path || ""), name = path.basename(filePath);
+        if (!name || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
+        try {
+          if (!fs.statSync(filePath).isFile()) continue;
+        } catch { continue; }
+        // The external file lives inside the project folder (not outputDir). It is
+        // part of the album and drag-out, but NOT of group.names so "delete works"
+        // never tries to delete it through the output-directory API.
+        group.extraCount += 1;
+        group.mtime = Math.max(group.mtime, fs.statSync(filePath).mtimeMs);
+        if (!group.dragPaths.includes(filePath)) group.dragPaths.push(filePath);
+        if (!group.coverName) { group.coverName = name; group.coverPath = filePath; }
+        continue;
+      }
+      const page = entry.page;
       const candidates = Array.isArray(page.candidates) ? page.candidates : [];
       const current = candidates.filter((c) => !StoryCore.candidateIsOutdated(project, page, c)), old = candidates.filter((c) => StoryCore.candidateIsOutdated(project, page, c));
       const ordered = [...current.filter((c) => c.id === page.adoptedCandidateId), ...current.filter((c) => c.id !== page.adoptedCandidateId), ...old];
@@ -4337,6 +4408,7 @@ function storyGalleryIndex() {
         if (!group.coverName && fs.existsSync(filePath)) { group.coverName = name; group.coverPath = filePath; }
       }
     }
+    group.albumCount = group.extraCount;
     groups.set(group.projectId, group);
   }
   return { groups, owners };
@@ -4360,6 +4432,7 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
     .map((entry) => entry.name)
     .filter((name) => /\.(png|jpe?g|webp)$/i.test(name) && !name.startsWith("."));
   const withTime = [];
+  const allImageTimes = [];
   const storyIndex = storyGalleryIndex();
   for (const name of allNames) {
     let mtime = 0;
@@ -4371,7 +4444,7 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
       if (mode === "visible" && !hiddenSet.has(name)) {
         let group = storyIndex.groups.get(storyId);
         if (!group) {
-          group = { projectId: storyId, title: metadata.storyProjectTitle || "故事画册（项目记录已移除）", pageCount: Math.max(1, Number(metadata.storyPageNumber) || 1), imageCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: new Date(mtime || Date.now()).toISOString(), mtime: 0, coverName: name, coverPath: path.join(outputDir(), name), names: [], dragPaths: [], available: false };
+          group = { projectId: storyId, title: metadata.storyProjectTitle || "故事画册（项目记录已移除）", pageCount: Math.max(1, Number(metadata.storyPageNumber) || 1), imageCount: 0, extraCount: 0, albumCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: new Date(mtime || Date.now()).toISOString(), mtime: 0, coverName: name, coverPath: path.join(outputDir(), name), names: [], dragPaths: [], available: false };
           storyIndex.groups.set(storyId, group);
         }
         group.imageCount += 1;
@@ -4382,19 +4455,37 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
       }
       continue;
     }
+    allImageTimes.push({ name, mtime });
     if (mode === "hidden" ? !hiddenSet.has(name) : (mode === "visible" && hiddenSet.has(name))) continue;
     withTime.push({ name, mtime, metadata });
   }
-  const storyGroups = mode === "visible" ? [...storyIndex.groups.values()].filter((g) => g.imageCount > 0) : [];
+  for (const group of storyIndex.groups.values()) group.albumCount = (Number(group.imageCount) || 0) + (Number(group.extraCount) || 0);
+  const storyTime = (group) => Number(group.mtime) || Date.parse(group.updatedAt || "") || 0;
+  // Reconcile ONE complete order containing all output images (hidden or not) and
+  // all story albums. Filtering and pagination never drop keys from this list.
+  const recency = [
+    ...[...storyIndex.groups.values()].map((group) => ({ key: `story:${group.projectId}`, time: storyTime(group), kind: 0 })),
+    ...allImageTimes.map((item) => ({ key: item.name, time: Number(item.mtime) || 0, kind: 1 })),
+  ].sort((a, b) => (b.time - a.time) || (a.kind - b.kind) || a.key.localeCompare(b.key));
+  const validKeys = [...allImageTimes.map((item) => item.name), ...[...storyIndex.groups.keys()].map((id) => `story:${id}`)];
+  const orderState = galleryOrderStore().reconcile(validKeys, recency.map((item) => item.key));
+  const rank = new Map(orderState.order.map((key, index) => [key, index]));
+  const storyGroups = mode === "visible" ? [...storyIndex.groups.values()].filter((g) => (Number(g.albumCount) || 0) > 0) : [];
+  for (const group of storyIndex.groups.values()) {
+    group.galleryKey = `story:${group.projectId}`;
+    group.galleryRank = rank.has(group.galleryKey) ? rank.get(group.galleryKey) : -1;
+  }
   for (const group of storyGroups) {
     try { group.coverUrl = group.coverName ? await ensureThumb(group.coverPath || path.join(outputDir(), group.coverName), group.coverName) : ""; } catch { group.coverUrl = ""; }
   }
-  const storyTime = (group) => Number(group.mtime) || Date.parse(group.updatedAt || "") || 0;
-  storyGroups.sort((a, b) => storyTime(b) - storyTime(a));
+  if (orderState.manual) storyGroups.sort((a, b) => (a.galleryRank - b.galleryRank) || (storyTime(b) - storyTime(a)));
+  else storyGroups.sort((a, b) => storyTime(b) - storyTime(a));
   if (payload?.storiesOnly === true && mode === "visible") {
-    return { items: [], total: 0, offset: 0, limit, storyGroups };
+    return { items: [], total: 0, offset: 0, limit, storyGroups, manualOrder: Boolean(orderState.manual) };
   }
-  const sorted = withTime.sort((a, b) => b.mtime - a.mtime || b.name.localeCompare(a.name));
+  const sorted = orderState.manual
+    ? withTime.sort((a, b) => ((rank.get(a.name) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.name) ?? Number.MAX_SAFE_INTEGER)) || (b.mtime - a.mtime) || b.name.localeCompare(a.name))
+    : withTime.sort((a, b) => b.mtime - a.mtime || b.name.localeCompare(a.name));
   const total = sorted.length;
   const names = sorted.slice(offset, offset + limit).map((item) => item.name);
   const items = [];
@@ -4418,9 +4509,11 @@ ipcMain.handle("flow:list-outputs", async (_event, payload) => {
       url: `data:image/${ext === "jpg" ? "jpeg" : ext};base64,${buffer.toString("base64")}`,
       hidden: hiddenSet.has(name),
       ...metadata,
+      galleryKey: name,
+      galleryRank: rank.has(name) ? rank.get(name) : -1,
     });
   }
-  return { items, total, offset, limit, storyGroups };
+  return { items, total, offset, limit, storyGroups, manualOrder: Boolean(orderState.manual) };
 });
 
 ipcMain.handle("flow:delete-output", async (_event, payload) => {

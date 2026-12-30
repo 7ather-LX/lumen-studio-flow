@@ -58,7 +58,7 @@
 .sx-toolbar, .sx-actions { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .sx-spacer { flex: 1 1 auto; }
 .sx-toolbar { padding-bottom: 10px; border-bottom: 1px solid #2a4034; }
-.sx-stages { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.sx-stages { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 9px; }
 .sx-stages button { display: flex; align-items: center; gap: 11px; text-align: left; border: 1px solid #2c4838; background: #102019; border-radius: 12px; padding: 12px 14px; color: #b9d1c0; cursor: pointer; }
 .sx-stages button i { font-style: normal; font-family: var(--mono,monospace); font-size: 11px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #20372a; color: #b9d687; }
 .sx-stages button span { font-weight: 600; display: grid; gap: 3px; }
@@ -250,3 +250,31 @@
 .sx-missing-image .sx-btn { margin-top: 5px; }
 .sx-missing-image small { color: #e4b3b4; font-size: 10px; }
 @media (max-width: 1000px) { .sx-page-refs { grid-template-columns: 1fr; } }
+
+/* Order editing: visual album order and external inserted frames */
+.sx-order-note { margin: 13px 0 10px; padding: 11px 13px; border: 1px solid #2c4a38; border-left: 3px solid #c9ed7d; border-radius: 9px; background: rgba(24, 51, 36, 0.55); color: #a9c3b1; font-size: 11px; line-height: 1.75; }
+.sx-order-note b { color: #dff3cc; }
+.sx-order-summary { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: 0 0 12px; }
+.sx-order-summary .sx-note-small { margin-left: 4px; }
+.sx-order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; align-items: start; }
+.sx-order-card { position: relative; display: grid; grid-template-columns: 34px 86px minmax(0, 1fr); gap: 10px; align-items: center; padding: 11px 11px 11px 9px; border: 1px solid #2a4737; border-radius: 13px; background: linear-gradient(135deg, #12251b, #0d1a15); box-shadow: 0 5px 18px rgba(0, 0, 0, 0.18); }
+.sx-order-card.extra { border-color: #3e5a45; background: linear-gradient(135deg, #17291f, #111c19); }
+.sx-order-card.dragging { opacity: 0.45; }
+.sx-order-card.dragover { border-color: #d6ff79; box-shadow: 0 0 0 2px rgba(214, 255, 121, 0.28), 0 8px 24px rgba(0, 0, 0, 0.26); }
+.sx-order-handle { align-self: stretch; display: grid; place-items: center; min-height: 72px; border: 1px dashed #3e604a; border-radius: 8px; background: #0d1c14; color: #b9d79e; font-size: 19px; cursor: grab; user-select: none; }
+.sx-order-handle:hover { border-color: #c9ed7d; color: #e5ffb5; background: #193323; }
+.sx-order-handle:active { cursor: grabbing; }
+.sx-order-no { position: absolute; top: 7px; right: 9px; font: 650 9px/1 var(--mono, monospace); color: #7b9a86; letter-spacing: 0.08em; }
+.sx-order-thumb { width: 86px; height: 112px; display: grid; place-items: center; overflow: hidden; border: 1px solid #2b4737; border-radius: 9px; background: #0b1712; color: #73907e; font-size: 10px; text-align: center; }
+.sx-order-thumb.extra { border-color: #4c6d51; }
+.sx-order-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sx-order-body { display: grid; gap: 6px; align-content: center; min-width: 0; padding-right: 4px; }
+.sx-order-body b { color: #eaf6df; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.sx-order-body small { color: #8fa999; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.sx-order-title { width: 100%; min-width: 0; padding: 6px 8px !important; border: 1px solid #2d4b3a !important; border-radius: 7px; background: #0b1712; color: #e6f4dc; font-size: 12px; font-weight: 600; }
+.sx-order-title:focus { border-color: #8fb865 !important; outline: none; }
+.sx-order-actions { grid-column: 2 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-top: 2px; }
+.sx-order-actions .sx-btn { margin-left: auto; }
+.sx-order-actions .sx-btn + .sx-btn { margin-left: 0; }
+@media (max-width: 1180px) { .sx-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .sx-order-grid { grid-template-columns: 1fr; } }

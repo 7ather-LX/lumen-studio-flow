@@ -14,7 +14,7 @@ test("主进程：故事册记录最新画面 mtime；列表按时间混排数�
   assert(main.includes("const storyTime = (group) => Number(group.mtime) || Date.parse(group.updatedAt || \"\") || 0;"));
   assert(main.includes("storyGroups.sort((a, b) => storyTime(b) - storyTime(a));"));
   assert(main.includes("if (payload?.storiesOnly === true && mode === \"visible\")"));
-  assert(main.includes("return { items: [], total: 0, offset: 0, limit, storyGroups };"));
+  assert(main.includes("return { items: [], total: 0, offset: 0, limit, storyGroups, manualOrder: Boolean(orderState.manual) };"));
   const early = main.indexOf("if (payload?.storiesOnly === true && mode === \"visible\")");
   const readImages = main.indexOf("const names = sorted.slice(offset, offset + limit)", early);
   assert(early > 0 && readImages > early, "stories-only must return before reading/encoding ordinary images");

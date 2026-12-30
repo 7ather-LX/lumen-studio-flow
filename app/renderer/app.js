@@ -57,6 +57,7 @@
     pixelProfile: "auto",
     galleryNotesOnly: false,
     galleryStoriesOnly: false,
+    galleryManual: false,
     workNotes: {},
     workNotesLoaded: false,
     workNotesLoading: null,
@@ -1719,6 +1720,43 @@
     if (!files.length) { toast("没有可拖出的高清原图：请先勾选有画面的作品或故事。"); return false; }
     bridge.startFileDrag(files); return true;
   }
+  function syncGalleryManualButtons() {
+    const toggle = $("#galleryManualSort"), reset = $("#galleryResetOrder"), hint = $("#galleryOrderEnd");
+    if (toggle) { toggle.classList.toggle("active", state.galleryManual); toggle.textContent = state.galleryManual ? "↕ 自由排序中" : "↕ 自由排序"; }
+    reset?.classList.toggle("hidden", !state.galleryManual);
+    hint?.classList.toggle("hidden", !state.galleryManual);
+  }
+  async function setGalleryManual(enabled) {
+    if (!bridge) return;
+    try {
+      const res = await bridge.galleryOrderSet({ manual: Boolean(enabled), reset: !enabled });
+      if (res?.ok === false) throw new Error(res.error || "无法切换作品排序");
+      state.galleryManual = Boolean(res?.manual ?? enabled);
+      await loadGallery();
+      toast(enabled ? "已开启自由排序：拖动每张卡片上的 ⠿ 把手，拖到另一张卡片的上/下半部即可插入；跨散图与故事画册有效，重启后保留。" : "已恢复按修改时间倒序；再次开启自由排序会从当前时间顺序开始。");
+    } catch (error) { toast(`切换排序失败：${error?.message || error}`); await loadGallery(); }
+  }
+  function gallerySortDragging(event) { return Array.from(event.dataTransfer?.types || []).includes("application/x-lumen-gallery"); }
+  function clearGallerySortMarks() { document.querySelectorAll(".gallery-sorting,.gallery-sort-over").forEach((node) => node.classList.remove("gallery-sorting", "gallery-sort-over")); }
+  async function dropGallerySort(event, forceEnd = false) {
+    event.preventDefault();
+    const sourceKey = event.dataTransfer.getData("application/x-lumen-gallery");
+    const targetCard = forceEnd ? null : event.target.closest?.("[data-gallery-key]");
+    clearGallerySortMarks();
+    if (!sourceKey || !state.galleryManual) return;
+    if (targetCard && targetCard.dataset.galleryKey === sourceKey) return;
+    const payload = { key: sourceKey };
+    if (targetCard) {
+      const targetKey = targetCard.dataset.galleryKey, rect = targetCard.getBoundingClientRect();
+      if (event.clientY > rect.top + rect.height / 2) payload.afterKey = targetKey; else payload.beforeKey = targetKey;
+    } else payload.beforeKey = null;
+    try {
+      const res = await bridge.galleryOrderMove(payload);
+      if (!res?.ok) throw new Error(res?.error || "排序保存失败");
+      await loadGallery();
+      toast("已调整作品栏顺序；散图和故事画册共用同一套自由排序，重启后保留。");
+    } catch (error) { toast(`排序失败：${error?.message || error}`); await loadGallery(); }
+  }
 
 async function setHiddenFor(names, hidden) {
     if (!bridge || !names.length) return;
@@ -2063,14 +2101,26 @@ function setupUpscaleImport() {
     let project;
     try { project = await bridge.storyLoad(projectId); } catch (error) { toast(`无法打开故事逐张查看：${error?.message || error}`); return; }
     const items = [];
-    for (let pi = 0; pi < project.pages.length; pi += 1) {
-      const page = project.pages[pi], raw = Array.isArray(page.candidates) ? page.candidates : [];
+    const entries = globalThis.LumenStoryCore?.albumEntries?.(project) || project.pages.map((page, index) => ({ kind: "page", id: page.id, index, page }));
+    for (const entry of entries) {
+      if (entry.kind === "extra") {
+        const extra = entry.extra; let exists = false;
+        try { exists = await bridge.storyImageExists(extra.path); } catch {}
+        if (exists) items.push({
+          kind: "extra", extra: true, path: extra.path, name: extra.name, id: extra.id, extraId: extra.id,
+          pageId: null, pageNumber: null, albumPosition: entry.index + 1, pageCount: project.pages.length,
+          pageTitle: extra.title || extra.name || "外部画面", approved: false, adopted: false, outdated: false,
+          candidateNumber: null, candidateCount: 0, width: extra.width, height: extra.height, seed: null,
+        });
+        continue;
+      }
+      const page = entry.page, pi = project.pages.indexOf(page), raw = Array.isArray(page.candidates) ? page.candidates : [];
       const outdatedOf = (c) => Boolean(globalThis.LumenStoryCore?.candidateIsOutdated(project, page, c));
       const mapped = raw.map((c, i) => ({ c, number: i + 1, outdated: outdatedOf(c) }));
       const ordered = [...mapped.filter((x) => !x.outdated && x.c.id === page.adoptedCandidateId), ...mapped.filter((x) => !x.outdated && x.c.id !== page.adoptedCandidateId), ...mapped.filter((x) => x.outdated)];
       for (const { c, number, outdated } of ordered) {
         let exists = false; try { exists = await bridge.storyImageExists(c.path); } catch {}
-        if (exists) items.push({ path: c.path, name: c.name, seed: c.seed, id: c.id, pageId: page.id, pageNumber: pi + 1, pageCount: project.pages.length, pageTitle: page.title || `第 ${pi + 1} 页`, approved: Boolean(page.approved) && !outdated, adopted: c.id === page.adoptedCandidateId && !outdated, outdated, candidateNumber: number, candidateCount: raw.length });
+        if (exists) items.push({ kind: "candidate", path: c.path, name: c.name, seed: c.seed, id: c.id, pageId: page.id, pageNumber: pi + 1, albumPosition: entry.index + 1, pageCount: project.pages.length, pageTitle: page.title || `第 ${pi + 1} 页`, approved: Boolean(page.approved) && !outdated, adopted: c.id === page.adoptedCandidateId && !outdated, outdated, candidateNumber: number, candidateCount: raw.length });
       }
     }
     state.storyViewerCache.clear(); state.storyViewerToken += 1;
@@ -2098,21 +2148,23 @@ function setupUpscaleImport() {
     $("#storyViewerPrev").disabled = !total || viewer.index <= 0;
     $("#storyViewerNext").disabled = !total || viewer.index >= total - 1;
     $("#storyViewerPrev").hidden = !total; $("#storyViewerNext").hidden = !total;
-    $("#storyViewerEdit").textContent = current ? `编辑第 ${current.pageNumber} 页 ↗` : "进入画册审稿补画 ↗";
+    $("#storyViewerEdit").textContent = current ? (current.kind === "extra" ? "进入顺序编辑 ↗" : `编辑第 ${current.pageNumber} 页 ↗`) : "进入画册审稿补画 ↗";
     $("#storyViewer").classList.toggle("manage-mode", Boolean(viewer.manage));
     $("#storyViewerManage").textContent = viewer.manage ? "完成批量选择" : "批量删除画面";
     $("#storyViewerManage").disabled = !total;
-    $("#storyViewerSaveIllustration").disabled = !current || Boolean(viewer.saving);
-    $("#storyViewerSaveIllustration").textContent = viewer.saving ? "正在收藏…" : current && viewer.saved.has(current.id) ? "★ 已收藏为独立插画" : "☆ 收藏为独立插画";
+    const canSaveIllustration = Boolean(current) && current.kind !== "extra";
+    $("#storyViewerSaveIllustration").disabled = !canSaveIllustration || Boolean(viewer.saving);
+    $("#storyViewerSaveIllustration").textContent = viewer.saving ? "正在收藏…" : current?.kind === "extra" ? "外部画面不可收藏" : current && viewer.saved.has(current.id) ? "★ 已收藏为独立插画" : "☆ 收藏为独立插画";
+    $("#storyViewerSaveIllustration").title = current?.kind === "extra" ? "外部插入画面只属于这本故事画册；故事生成的候选才可收藏为独立插画" : "把当前这一张单独复制为作品栏中的独立插画；原故事画面仍保留";
     $("#storyViewerDeleteSelected").classList.toggle("hidden", !viewer.manage);
     $("#storyViewerDeleteSelected").disabled = Boolean(viewer.deleting) || !viewer.selected.size;
     $("#storyViewerDeleteSelected").textContent = viewer.deleting ? "正在删除…" : `删除已选 (${viewer.selected.size})`;
     $("#storyViewerSelectAll").classList.toggle("hidden", !viewer.manage);
     $("#storyViewerSelectAll").textContent = total && viewer.selected.size === total ? "取消全选" : "全选画面";
-    $("#storyViewerHint").textContent = viewer.manage ? "批量管理：点击下方画面或大图勾选/取消；只删除已选画面，故事文字与其他画面保留" : "← → 或 Home / End 手动切换 · Esc 关闭 · 点击下方编号跳转";
-    $("#storyViewerPage").textContent = current ? `第 ${current.pageNumber} 页 · ${current.pageTitle}` : "暂无图片";
-    $("#storyViewerMeta").textContent = current ? ` · ${current.outdated ? "历史候选" : current.adopted ? "当前采用" : "候选 " + current.candidateNumber + "/" + current.candidateCount}${current.approved ? " · ★ 满意稿" : ""} · seed ${current.seed ?? "—"}` : "";
-    const version = $("#storyViewerVersion"); version.textContent = current?.outdated ? "旧版本 · 提示词/逻辑已更新，仍保留在本机" : current ? "当前版本" : ""; version.classList.toggle("outdated", Boolean(current?.outdated));
+    $("#storyViewerHint").textContent = viewer.manage ? "批量管理：故事候选会永久删除；外部画面仅从画册移出，不删除原文件或项目内复制件。故事文字与其他画面保留" : "← → 或 Home / End 手动切换 · Esc 关闭 · 点击下方编号跳转 · 顺序与画册一致";
+    $("#storyViewerPage").textContent = current ? (current.kind === "extra" ? `画册第 ${current.albumPosition} 位 · ${current.pageTitle}` : `画册第 ${current.albumPosition} 位 · 故事第 ${current.pageNumber} 页 · ${current.pageTitle}`) : "暂无图片";
+    $("#storyViewerMeta").textContent = current ? (current.kind === "extra" ? ` · 外部插入画面${current.width && current.height ? ` · ${current.width} × ${current.height}` : ""} · 已复制到项目` : ` · ${current.outdated ? "历史候选" : current.adopted ? "当前采用" : "候选 " + current.candidateNumber + "/" + current.candidateCount}${current.approved ? " · ★ 满意稿" : ""} · seed ${current.seed ?? "—"}`) : "";
+    const version = $("#storyViewerVersion"); version.textContent = current?.kind === "extra" ? "外部画面 · 原外部文件未改动" : current?.outdated ? "旧版本 · 提示词/逻辑已更新，仍保留在本机" : current ? "当前版本" : ""; version.classList.toggle("outdated", Boolean(current?.outdated));
     $("#storyViewerDragCurrent").classList.toggle("is-empty", !current);
     $("#storyViewerDragAll").classList.toggle("is-empty", !total); $("#storyViewerDragAll").textContent = `⣿ 拖出整册原图${total ? ` (${total}张)` : ""}`;
     $("#storyViewerDragSelected").classList.toggle("hidden", !viewer.manage); $("#storyViewerDragSelected").classList.toggle("is-empty", !viewer.selected.size); $("#storyViewerDragSelected").textContent = `⣿ 拖出已选原图${viewer.selected.size ? ` (${viewer.selected.size}张)` : ""}`;
@@ -2120,7 +2172,7 @@ function setupUpscaleImport() {
     $("#storyViewerLoading").classList.toggle("hidden", !total);
     const img = $("#storyViewerImage"); img.classList.toggle("hidden", !total); img.classList.toggle("manage-pick", Boolean(viewer.manage)); img.classList.toggle("selected", Boolean(current && viewer.selected.has(current.id))); img.title = viewer.manage ? "点击勾选/取消这张画面" : ""; if (!total) { img.onload = null; img.removeAttribute("src"); }
     const strip = $("#storyViewerStrip");
-    strip.innerHTML = items.map((it, i) => `<button type="button" class="story-viewer-jump${i === viewer.index ? " active" : ""}${it.adopted ? " adopted" : ""}${it.outdated ? " outdated" : ""}${viewer.selected.has(it.id) ? " picked" : ""}" data-story-frame="${i}" title="第${it.pageNumber}页 · ${escapeHtml(it.pageTitle)} · ${it.outdated ? "旧版本（已更新，仍保留）" : it.adopted ? "当前采用" : "候选 " + it.candidateNumber}" aria-label="${viewer.manage ? "勾选" : "查看"}第 ${i + 1} 张"><i class="story-viewer-pickmark">✓</i><b>${String(it.pageNumber).padStart(2, "0")}${it.adopted ? "" : "." + it.candidateNumber}</b><small>${i + 1}${it.outdated ? " · 旧" : ""}</small></button>`).join("");
+    strip.innerHTML = items.map((it, i) => `<button type="button" class="story-viewer-jump${i === viewer.index ? " active" : ""}${it.adopted ? " adopted" : ""}${it.outdated ? " outdated" : ""}${viewer.selected.has(it.id) ? " picked" : ""}" data-story-frame="${i}" title="${it.kind === "extra" ? "外部画面" : "第" + it.pageNumber + "页"} · ${escapeHtml(it.pageTitle)} · ${it.kind === "extra" ? "插入画面" : it.outdated ? "旧版本（已更新，仍保留）" : it.adopted ? "当前采用" : "候选 " + it.candidateNumber}" aria-label="${viewer.manage ? "勾选" : "查看"}第 ${i + 1} 张"><i class="story-viewer-pickmark">✓</i><b>${String(it.albumPosition || it.pageNumber || i + 1).padStart(2, "0")}${it.kind === "extra" ? " ◆" : it.adopted ? "" : "." + it.candidateNumber}</b><small>${i + 1}${it.kind === "extra" ? " · 外" : it.outdated ? " · 旧" : ""}</small></button>`).join("");
     strip.querySelectorAll("[data-story-frame]").forEach((button) => button.addEventListener("click", () => { const index = Number(button.dataset.storyFrame); if (viewer.manage) toggleStoryFrameSelection(index); else gotoStoryViewerFrame(index); }));
     const active = strip.querySelector(".active"); active?.scrollIntoView({ block: "nearest", inline: "center" });
   }
@@ -2156,6 +2208,7 @@ function setupUpscaleImport() {
   }
   async function saveCurrentStoryIllustration() {
     const viewer = state.storyViewer, item = viewer?.items[viewer.index]; if (!viewer || !item || viewer.saving) return;
+    if (item.kind === "extra") { toast("外部插入画面只用于这本故事画册，不能收藏为独立故事插画。"); return; }
     viewer.saving = true; renderStoryViewer();
     try {
       const res = await bridge.storySaveIllustration({ projectId: viewer.projectId, candidateId: item.id });
@@ -2167,13 +2220,24 @@ function setupUpscaleImport() {
     const viewer = state.storyViewer; if (!viewer || viewer.deleting) return;
     const chosen = viewer.items.filter((it) => viewer.selected.has(it.id)); if (!chosen.length) { toast("先点击要删除的画面进行勾选。"); return; }
     const oldCount = chosen.filter((it) => it.outdated).length;
-    if (!confirm(`确认永久删除已选中的 ${chosen.length} 张故事画面${oldCount ? `（其中 ${oldCount} 张旧版本）` : ""}？\n\n只删除这些画面及其元数据/缩略图；故事项目、文字和其他画面保留，已另存为独立插画的副本也不受影响。此操作不可恢复。`)) return;
+    const candidates = chosen.filter((it) => it.kind !== "extra"), extras = chosen.filter((it) => it.kind === "extra");
+    if (!confirm(`确认处理已选中的 ${chosen.length} 张画面${oldCount ? `（其中 ${oldCount} 张旧版本）` : ""}？\n\n${candidates.length ? `● ${candidates.length} 张故事候选：永久删除图片及其元数据、缩略图，不可恢复。\n` : ""}${extras.length ? `● ${extras.length} 张外部画面：只从画册移出并调整顺序，不删除你原来的外部文件，也不删除项目内的复制件。\n` : ""}\n故事项目、文字和其他画面保留；已另存为独立插画的副本不受影响。`)) return;
     const projectId = viewer.projectId, pageId = chosen[viewer.index]?.pageId || viewer.items[viewer.index]?.pageId || "";
     viewer.deleting = true; renderStoryViewer();
     try {
-      const res = await bridge.storyDeleteCandidates({ projectId, candidateIds: chosen.map((it) => it.id) });
-      toast(`已删除 ${res.deletedCandidateIds?.length || chosen.length} 张故事画面${res.skipped?.length ? `，${res.skipped.length} 条因路径校验跳过` : ""}。故事项目和其他画面仍保留。`);
-      window.dispatchEvent(new CustomEvent("lumen-story-project-updated", { detail: { projectId, project: res.project } }));
+      let project = null, deleted = 0, skipped = 0;
+      if (candidates.length) {
+        const res = await bridge.storyDeleteCandidates({ projectId, candidateIds: candidates.map((it) => it.id) });
+        project = res.project; deleted = res.deletedCandidateIds?.length || 0; skipped = res.skipped?.length || 0;
+      }
+      let removedExtras = 0;
+      for (const item of extras) {
+        const res = await bridge.storyRemoveExtra({ projectId, extraId: item.extraId || item.id });
+        if (!res?.ok) { skipped += 1; continue; }
+        project = res.project; removedExtras += 1;
+      }
+      toast(`${candidates.length ? `已永久删除 ${deleted} 张故事候选` : ""}${candidates.length && removedExtras ? "；" : ""}${removedExtras ? `已从画册移出 ${removedExtras} 张外部画面（文件保留）` : ""}${skipped ? `；${skipped} 条跳过` : ""}。故事项目和其他画面仍保留。`);
+      if (project) window.dispatchEvent(new CustomEvent("lumen-story-project-updated", { detail: { projectId, project } }));
       await openStoryViewer(projectId, pageId);
     } catch (error) { viewer.deleting = false; renderStoryViewer(); toast(`批量删除失败：${error?.message || error}`); }
   }
@@ -2181,6 +2245,10 @@ function setupUpscaleImport() {
     const viewer = state.storyViewer; if (!viewer) return;
     const projectId = viewer.projectId, pageId = viewer.items[viewer.index]?.pageId || null;
     closeStoryViewer(); setView("story");
+    if (viewer.items[viewer.index]?.kind === "extra") {
+      window.dispatchEvent(new CustomEvent("lumen-open-story", { detail: { projectId, stage: "order", pageId } }));
+      return;
+    }
     window.dispatchEvent(new CustomEvent("lumen-open-story", { detail: { projectId, stage: "album", pageId } }));
   }
 
@@ -2192,6 +2260,8 @@ function setupUpscaleImport() {
       await hydrateWorkNotes();
       const apiMode = state.galleryNotesOnly ? "all" : state.hiddenMode;
       const result = await bridge.listOutputs({ mode: apiMode, offset: state.galleryOffset, limit: state.galleryLimit, storiesOnly: state.galleryStoriesOnly });
+      state.galleryManual = result?.manualOrder === true;
+      syncGalleryManualButtons();
       const rawImages = Array.isArray(result) ? result : (result?.items || []);
       const storyGroups = !append && !state.galleryNotesOnly && state.hiddenMode === "visible" ? (Array.isArray(result?.storyGroups) ? result.storyGroups : []) : [];
       if (!append) { state.storyGroups = storyGroups; const availableStories = new Set(storyGroups.map((g) => g.projectId)); for (const id of [...state.selectedStoryIds]) if (!availableStories.has(id)) state.selectedStoryIds.delete(id); }
@@ -2234,27 +2304,31 @@ function setupUpscaleImport() {
       }
       if (!images.length && append) return;
       const storyCards = (state.storyGroups || []).map((group) => ({ kind: "story", mtime: Number(group.mtime) || Date.parse(group.updatedAt || "") || 0, html: `
-            <div class="gallery-story-item" role="button" tabindex="0" data-story-open="${escapeHtml(group.projectId)}" title="点开就地逐张大图查看；勾选卡片可批量删除故事作品">
+            <div class="gallery-story-item" role="button" tabindex="0" data-story-open="${escapeHtml(group.projectId)}" data-gallery-key="${escapeHtml(group.galleryKey || `story:${group.projectId}`)}" title="点开就地逐张大图查看；勾选卡片可批量删除故事作品">
               <input type="checkbox" class="gallery-story-check" data-story-check="${escapeHtml(group.projectId)}" aria-label="选择故事《${escapeHtml(group.title)}》进行批量删除" ${state.selectedStoryIds.has(group.projectId) ? "checked" : ""} title="勾选以批量删除这个故事的作品" />
+              ${state.galleryManual ? `<span class="gallery-order-handle story" draggable="true" data-gallery-order-handle="${escapeHtml(group.galleryKey || `story:${group.projectId}`)}" title="按住拖动调整故事画册在作品栏中的顺序">⠿</span>` : ""}
               ${group.coverUrl ? `<img src="${escapeHtml(group.coverUrl)}" alt="${escapeHtml(group.title)}" loading="lazy" />` : `<span class="gallery-story-blank">STORY BOOK</span>`}
               <span class="gallery-story-badge">连环画 · 多页合一</span>
               <button type="button" class="gallery-story-delete" data-story-delete="${escapeHtml(group.projectId)}" title="删除这册故事的全部作品图片（项目保留，可重新生成）">删除作品</button>
-              <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿${group.outdatedCount ? ` · 含 ${group.outdatedCount} 张旧版本（已标记，仍保留）` : ""}${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><span class="gallery-story-drag" draggable="true" data-story-drag="${escapeHtml(group.projectId)}" role="button" tabindex="0" title="按住拖到微信等聊天窗口：一次发送整册 ${group.imageCount} 张原始高清文件（含当前稿、备选与已标记旧版；不发送缩略图）">⣿ 拖出全册 ${group.imageCount} 张原图</span><em>点开逐张查看 · 可收藏单张为独立插画</em></span>
-            </div>`}));
+              <span class="gallery-story-info"><strong>${escapeHtml(group.title)}</strong><small>${group.pageCount} 页 · ${group.imageCount} 张底稿${group.extraCount ? ` · ${group.extraCount} 张外部画面` : ""}${group.outdatedCount ? ` · 含 ${group.outdatedCount} 张旧版本（已标记，仍保留）` : ""}${group.illustrated ? ` · ${group.illustrated} 页有图` : ""}${group.approved ? ` · ${group.approved} 页满意` : ""}</small><span class="gallery-story-drag" draggable="true" data-story-drag="${escapeHtml(group.projectId)}" role="button" tabindex="0" title="按住拖到微信等聊天窗口：一次发送整册 ${(group.dragPaths?.length ?? group.imageCount)} 张原始高清文件（含当前稿、备选、外部插入画面与已标记旧版；不发送缩略图）">⣿ 拖出全册 ${(group.dragPaths?.length ?? group.imageCount)} 张原图</span><em>点开逐张查看 · 可收藏单张为独立插画</em></span>
+            </div>`, order: Number(group.galleryRank ?? -1), key: group.galleryKey || `story:${group.projectId}` }));
       const imageCards = (state.galleryStoriesOnly ? [] : (state.images || []))
         .map((image) => {
           const marked = hasWorkNote(image);
           return { kind: "image", mtime: Number(image.mtime) || 0, html: `
-            <div class="gallery-item" data-path="${escapeHtml(image.path)}">
+            <div class="gallery-item" data-path="${escapeHtml(image.path)}" data-gallery-key="${escapeHtml(image.galleryKey || image.name)}">
               <input class="gallery-check" type="checkbox" data-path="${escapeHtml(image.path)}" ${state.selectedPaths.has(image.path) ? "checked" : ""} />
               <button class="gallery-fav ${state.favorites.has(image.path) ? "active" : ""}" data-fav="${escapeHtml(image.path)}">★</button>
+              ${state.galleryManual ? `<span class="gallery-order-handle" draggable="true" data-gallery-order-handle="${escapeHtml(image.galleryKey || image.name)}" title="按住拖动调整作品在作品栏中的顺序">⠿</span>` : ""}
               <img src="${escapeHtml(image.thumbUrl || image.url)}" alt="${escapeHtml(image.name)}" loading="lazy" />
               <span class="gallery-caption"><span>${escapeHtml(image.savedFromStory ? `独立插画 · ${image.savedFromStory.title || ""} · 第${image.savedFromStory.pageNumber || "?"}页` : image.name)}</span><span class="${marked ? "gallery-note-mark" : ""}">${marked ? "✎ 笔记" : image.savedFromStory ? "FROM STORY" : "OPEN"}</span></span>
-            </div>` };
+            </div>`, order: Number(image.galleryRank ?? -1), key: image.galleryKey || image.name };
         });
       const entries = [...storyCards, ...imageCards];
-      entries.sort((a, b) => (b.mtime - a.mtime) || (a.kind === b.kind ? 0 : (a.kind === "story" ? -1 : 1)));
+      if (state.galleryManual) entries.sort((a, b) => (a.order - b.order) || (b.mtime - a.mtime) || (a.kind === b.kind ? 0 : (a.kind === "story" ? -1 : 1)));
+      else entries.sort((a, b) => (b.mtime - a.mtime) || (a.kind === b.kind ? 0 : (a.kind === "story" ? -1 : 1)));
       grid.innerHTML = entries.map((entry) => entry.html).join("");
+      grid.querySelectorAll("[data-gallery-order-handle]").forEach((handle) => handle.addEventListener("click", (event) => event.stopPropagation()));
       grid.querySelectorAll(".gallery-story-item").forEach((node) => {
         const openStory = () => {
           const projectId = node.dataset.storyOpen;
@@ -2268,9 +2342,9 @@ function setupUpscaleImport() {
           if (!group) return;
           const names = Array.isArray(group.names) ? group.names : [];
           if (!names.length) { toast("没有找到可删除的作品文件，请刷新作品栏后重试。"); return; }
-          if (!confirm(`确认删除《${group.title}》的全部 ${names.length} 张作品图片？\n\n将永久删除这些图片、元数据与缩略图；故事项目与文字大纲保留（可打开后一键重新生成），但删除的图片无法恢复。`)) return;
+          if (!confirm(`确认删除《${group.title}》的全部 ${names.length} 张作品图片？\n\n将永久删除这些图片、元数据与缩略图；故事项目与文字大纲保留（可打开后一键重新生成），但删除的图片无法恢复。${group.extraCount ? `\n\n另有 ${group.extraCount} 张外部插入画面不在此列，仍保留在故事画册中；需要时可进入“顺序编辑”移出。` : ""}`)) return;
           const button = event.currentTarget; button.disabled = true; button.textContent = "删除中…";
-          try { for (const name of names) await bridge.deleteOutput({ name }); state.selectedPaths.clear(); state.selectedStoryIds.delete(projectId); await loadGallery(); toast(`已删除《${group.title}》的 ${names.length} 张作品；故事项目与文字仍保留。`); }
+          try { for (const name of names) await bridge.deleteOutput({ name }); state.selectedPaths.clear(); state.selectedStoryIds.delete(projectId); await loadGallery(); toast(`已删除《${group.title}》的 ${names.length} 张作品；故事项目与文字仍保留。${group.extraCount ? `${group.extraCount} 张外部插入画面仍保留在画册中。` : ""}`); }
           catch (error) { toast(`删除未完成：${error?.message || error}`); await loadGallery(); }
         });
       });
@@ -6217,6 +6291,11 @@ async function characterFactsByTag(tag) {
     $("#galleryModeHidden")?.addEventListener("click", () => applyGalleryMode("hidden"));
     $("#galleryModeNotes")?.addEventListener("click", () => applyGalleryMode("notes"));
     $("#galleryModeStories")?.addEventListener("click", () => applyGalleryMode("stories"));
+    $("#galleryManualSort")?.addEventListener("click", () => {
+      if (state.galleryManual) toast("自由排序已开启：拖动每张卡片上的 ⠿ 把手即可调整；要自动按时间排列请点“恢复按时间”。");
+      else void setGalleryManual(true);
+    });
+    $("#galleryResetOrder")?.addEventListener("click", () => void setGalleryManual(false));
     $("#galleryBatchUpscale")?.addEventListener("click", async () => {
       const names = [...state.selectedPaths].map((item) => item.split(/[\\/]/).pop()).filter(Boolean);
       if (!names.length) { toast("先勾选要高清化的作品。"); return; }
@@ -6292,12 +6371,49 @@ async function characterFactsByTag(tag) {
     // Native OS multi-file drag: always hand original artwork paths to Electron startDrag.files,
     // never the 520px thumbnail/data URL of the visible preview.
     $("#galleryGrid").addEventListener("dragstart", (event) => {
+      const orderHandle = event.target.closest?.("[data-gallery-order-handle]");
+      if (orderHandle && state.galleryManual) {
+        const key = orderHandle.dataset.galleryOrderHandle;
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("application/x-lumen-gallery", key);
+        event.dataTransfer.setData("text/plain", JSON.stringify({ gallery: key }));
+        orderHandle.closest("[data-gallery-key]")?.classList.add("gallery-sorting");
+        return;
+      }
       const storyHandle = event.target.closest?.("[data-story-drag]");
       if (storyHandle) { const group = (state.storyGroups || []).find((g) => g.projectId === storyHandle.dataset.storyDrag); event.preventDefault(); startOriginalDrag(group?.dragPaths || []); return; }
       const card = event.target.closest?.(".gallery-item"); if (!card) return;
       const image = (state.images || []).find((entry) => entry.path === card.dataset.path); if (!image) return;
       event.preventDefault();
       startOriginalDrag(state.selectedPaths.has(image.path) ? galleryOriginalDragPaths() : [image.path]);
+    });
+    $("#galleryGrid").addEventListener("dragend", () => clearGallerySortMarks());
+    $("#galleryGrid").addEventListener("dragover", (event) => {
+      if (!state.galleryManual || !gallerySortDragging(event)) return;
+      event.preventDefault(); event.dataTransfer.dropEffect = "move";
+      const card = event.target.closest?.("[data-gallery-key]");
+      document.querySelectorAll(".gallery-sort-over").forEach((node) => { if (node !== card) node.classList.remove("gallery-sort-over"); });
+      card?.classList.add("gallery-sort-over");
+    });
+    $("#galleryGrid").addEventListener("dragleave", (event) => {
+      if (!state.galleryManual || !gallerySortDragging(event)) return;
+      const card = event.target.closest?.("[data-gallery-key]");
+      if (card && !card.contains(event.relatedTarget)) card.classList.remove("gallery-sort-over");
+    });
+    $("#galleryGrid").addEventListener("drop", (event) => {
+      if (!state.galleryManual || !gallerySortDragging(event)) return;
+      void dropGallerySort(event, false);
+    });
+    $("#galleryOrderEnd")?.addEventListener("dragover", (event) => {
+      if (!state.galleryManual || !gallerySortDragging(event)) return;
+      event.preventDefault(); event.dataTransfer.dropEffect = "move";
+      $("#galleryOrderEnd")?.classList.add("gallery-sort-over");
+    });
+    $("#galleryOrderEnd")?.addEventListener("dragleave", (event) => $("#galleryOrderEnd")?.classList.remove("gallery-sort-over"));
+    $("#galleryOrderEnd")?.addEventListener("drop", (event) => {
+      $("#galleryOrderEnd")?.classList.remove("gallery-sort-over");
+      if (!state.galleryManual || !gallerySortDragging(event)) return;
+      void dropGallerySort(event, true);
     });
     $("#galleryDragSelection").addEventListener("dragstart", (event) => { event.preventDefault(); startOriginalDrag(galleryOriginalDragPaths()); });
     $("#galleryDragSelection").addEventListener("click", () => { const n = galleryOriginalDragPaths().length; toast(n ? `已选 ${n} 张高清原图：按住这个按钮拖到微信聊天窗口即可一次发送。` : "先勾选普通作品或故事画册，再按住这里拖出高清原图。"); });

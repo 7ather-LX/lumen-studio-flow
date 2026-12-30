@@ -17,7 +17,7 @@ function createStoryStore(rootDir) {
     fs.mkdirSync(root, { recursive: true }); const out = [];
     for (const ent of fs.readdirSync(root, { withFileTypes: true })) {
       if (!ent.isDirectory() || !SAFE_ID.test(ent.name)) continue;
-      try { const p = load(ent.name); const adopted = p.pages.map((pg) => pg.candidates.find((c) => c.id === pg.adoptedCandidateId)).filter(Boolean); out.push({ id: p.id, title: p.title, updatedAt: p.updatedAt, createdAt: p.createdAt, status: p.status, styleId: p.styleId, pageCount: p.pages.length, illustrated: adopted.length, approved: p.pages.filter((pg) => pg.approved).length, revision: p.revision }); } catch (e) { out.push({ id: ent.name, title: "无法读取的项目", error: e.message }); }
+      try { const p = load(ent.name); const adopted = p.pages.map((pg) => pg.candidates.find((c) => c.id === pg.adoptedCandidateId)).filter(Boolean); out.push({ id: p.id, title: p.title, updatedAt: p.updatedAt, createdAt: p.createdAt, status: p.status, styleId: p.styleId, pageCount: p.pages.length, extraCount: (p.extras || []).length, illustrated: adopted.length, approved: p.pages.filter((pg) => pg.approved).length, revision: p.revision }); } catch (e) { out.push({ id: ent.name, title: "无法读取的项目", error: e.message }); }
     }
     return out.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
   }

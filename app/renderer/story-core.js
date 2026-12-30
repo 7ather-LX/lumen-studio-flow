@@ -17,8 +17,10 @@
   })();
   const SCHEMA_VERSION = 1;
   const MAX_PAGES = 120;
+  const MAX_EXTRAS = 120;
   const MAX_CHARACTERS = 12;
   const MAX_BEATS = 16;
+  const IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
   const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const now = () => new Date().toISOString();
   const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -137,7 +139,7 @@
       settings: { pageCountHint: input.pageCountHint ? clampInt(input.pageCountHint, 1, MAX_PAGES, 5) : null, readingDirection: "ltr", titleSource: input.title ? "user" : "ai", adult: { enabled: false, tags: [] } },
       render: { preset: input.preset === "draft" ? "draft" : "standard", candidateCount: clampInt(input.candidateCount || 1, 1, 4, 1), lastSeed: null },
       characters: (Array.isArray(input.characters) ? input.characters : []).slice(0, MAX_CHARACTERS).map(normalizeCharacter),
-      pages: [], status: "idea",
+      pages: [], extras: [], albumOrder: [], status: "idea",
     };
   }
 
@@ -165,6 +167,62 @@
       generation: { status: "idle", error: "", updatedAt: null },
       candidates: [], adoptedCandidateId: null, approved: false,
     };
+  }
+
+  function normalizeExtra(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const path = txt(raw.path, 2000);
+    const name = txt(raw.name || path.split(/[\\/]/).pop() || "", 240);
+    if (!path || !name || !IMAGE_EXT.test(name)) return null;
+    return {
+      id: txt(raw.id || uid("extra"), 80),
+      title: txt(raw.title || name.replace(/\.[^.]+$/, "") || "外部画面", 160),
+      name,
+      path,
+      width: clampInt(raw.width || 0, 0, 20000, 0),
+      height: clampInt(raw.height || 0, 0, 20000, 0),
+      addedAt: txt(raw.addedAt || now(), 40),
+    };
+  }
+
+  /** The visual album order is independent of the narrative page order. Invalid/missing
+   * IDs are ignored; unknown pages and extras are appended deterministically. */
+  function orderedAlbumIds(project) {
+    const pageIds = new Set((project?.pages || []).map((pg) => pg.id));
+    const extraIds = new Set((project?.extras || []).map((x) => x.id));
+    const out = [], seen = new Set();
+    const push = (id) => {
+      if (!id || seen.has(id) || (!pageIds.has(id) && !extraIds.has(id))) return;
+      seen.add(id); out.push(id);
+    };
+    for (const id of Array.isArray(project?.albumOrder) ? project.albumOrder : []) push(txt(id, 80));
+    for (const id of pageIds) push(id);
+    for (const id of extraIds) push(id);
+    return out;
+  }
+
+  function albumEntries(project) {
+    const pages = new Map((project?.pages || []).map((pg) => [pg.id, pg]));
+    const extras = new Map((project?.extras || []).map((x) => [x.id, x]));
+    return orderedAlbumIds(project).map((id, index) => {
+      if (pages.has(id)) return { kind: "page", id, index, page: pages.get(id) };
+      if (extras.has(id)) return { kind: "extra", id, index, extra: extras.get(id) };
+      return null;
+    }).filter(Boolean);
+  }
+
+  /** Re-assign the existing page slots in albumOrder to the (possibly reordered)
+   * narrative pages. Extras keep their visual slots. Used by movePage only. */
+  function syncAlbumPageSlots(p) {
+    const extras = new Set((p.extras || []).map((x) => x.id));
+    const pageIds = new Set((p.pages || []).map((pg) => pg.id));
+    const order = orderedAlbumIds(p).map((id) => (pageIds.has(id) ? "__page__" : extras.has(id) ? id : null)).filter(Boolean);
+    const pages = (p.pages || []).map((pg) => pg.id);
+    let pi = 0;
+    const next = order.map((slot) => (slot === "__page__" ? (pi < pages.length ? pages[pi++] : null) : slot)).filter(Boolean);
+    while (pi < pages.length) next.push(pages[pi++]);
+    p.albumOrder = orderedAlbumIds({ ...p, albumOrder: next });
+    return p;
   }
 
   function normalizeBeat(v) {
@@ -217,6 +275,13 @@
     if (Array.isArray(raw.pages) && raw.pages.length > remaining) warnings.push(`本次页数超过可容纳上限，仅保留到第 ${MAX_PAGES} 页`);
     next.pages = startIndex > 0 ? [...(next.pages || []), ...pages] : pages;
     if (next.pages.length > MAX_PAGES) next.pages = next.pages.slice(0, MAX_PAGES);
+    next.extras = Array.isArray(next.extras) ? next.extras : [];
+    // A full AI re-outline replaces every old page, so old pages no longer hold visual
+    // slots. Keep inserted external frames and show the new pages in narrative order.
+    // Incremental continuation preserves the user's custom album order instead.
+    next.albumOrder = startIndex > 0
+      ? orderedAlbumIds(next)
+      : [...next.pages.map((pg) => pg.id), ...next.extras.map((x) => x.id)];
     next.status = "outlined"; next.updatedAt = now(); next.revision += 1;
     for (const c of next.characters) if (c.source !== "catalog") c.needsReview = true;
     for (const page of next.pages) if (!page.cast.length) warnings.push(`第 ${next.pages.indexOf(page) + 1} 页没有绑定角色`);
@@ -245,6 +310,15 @@
       page.candidates = Array.isArray(raw.candidates) ? raw.candidates : []; page.adoptedCandidateId = raw.adoptedCandidateId || null; page.approved = Boolean(raw.approved); page.stale = Boolean(raw.stale);
       return page;
     });
+    p.extras = [];
+    const extraIds = new Set();
+    for (const raw of (Array.isArray(input.extras) ? input.extras : []).slice(0, MAX_EXTRAS * 2)) {
+      const extra = normalizeExtra(raw);
+      if (!extra || extraIds.has(extra.id) || p.pages.some((pg) => pg.id === extra.id)) continue;
+      extraIds.add(extra.id); p.extras.push(extra);
+      if (p.extras.length >= MAX_EXTRAS) break;
+    }
+    p.albumOrder = orderedAlbumIds({ ...p, albumOrder: Array.isArray(input.albumOrder) ? input.albumOrder : [] });
     p.status = p.pages.length ? (p.pages.every((pg) => pg.candidates.length) ? "illustrated" : p.pages.some((pg) => pg.keywords.prompt) ? "keywords" : "outlined") : "idea";
     return p;
   }
@@ -263,6 +337,14 @@
       if (pg.adoptedCandidateId && !pg.candidates.some((c) => c.id === pg.adoptedCandidateId)) errors.push(`第${i + 1}页采用版本不存在`);
     }
     for (const c of p.characters) if (c.source === "catalog" && !c.canonical) errors.push(`角色 ${c.name} 缺少 canonical`);
+    if (!Array.isArray(p.extras)) errors.push("extras 必须是数组");
+    if (p.extras && p.extras.length > MAX_EXTRAS) errors.push("外部画面超过上限");
+    const extraIds = new Set();
+    for (const [i, extra] of (p.extras || []).entries()) {
+      if (!extra.id || extraIds.has(extra.id) || pageIds.has(extra.id)) errors.push(`第${i + 1}张外部画面ID缺失或重复`);
+      extraIds.add(extra.id);
+      if (!extra.path || !IMAGE_EXT.test(extra.name || "")) errors.push(`第${i + 1}张外部画面路径无效`);
+    }
     return errors;
   }
 
@@ -321,6 +403,7 @@
     const p = clone(project), from = p.pages.findIndex((x) => x.id === pageId); if (from < 0) return p;
     toIndex = clampInt(toIndex, 0, p.pages.length - 1, from); if (from === toIndex) return p;
     const [pg] = p.pages.splice(from, 1); p.pages.splice(toIndex, 0, pg); p.pages.forEach((x, i) => { x.title = x.title || `第 ${i + 1} 页`; });
+    syncAlbumPageSlots(p);
     p.pages.forEach((x, i) => { if (i >= Math.min(from, toIndex)) { x.stale = true; if (["ready", "edited"].includes(x.keywords.status)) x.keywords.status = "stale"; } });
     return commit(p, "move-page");
   }
@@ -328,10 +411,71 @@
     const p = clone(project); if (p.pages.length >= MAX_PAGES) return p;
     const at = p.pages.findIndex((x) => x.id === afterPageId); const pg = createPage((at >= 0 ? at + 2 : p.pages.length + 1));
     if (at >= 0) p.pages.splice(at + 1, 0, pg); else p.pages.push(pg);
+    const order = orderedAlbumIds(p).filter((id) => id !== pg.id);
+    if (at >= 0) {
+      const anchor = order.indexOf(afterPageId);
+      if (anchor >= 0) order.splice(anchor + 1, 0, pg.id);
+      else order.push(pg.id);
+    } else {
+      const lastPage = p.pages[p.pages.length - 2]?.id || "";
+      const slot = lastPage ? order.indexOf(lastPage) : -1;
+      if (slot >= 0) order.splice(slot + 1, 0, pg.id); else order.push(pg.id);
+    }
+    p.albumOrder = order;
     return commit(p, "add-page");
   }
   function deletePage(project, pageId) {
-    const p = clone(project); if (p.pages.length <= 1) return p; p.pages = p.pages.filter((x) => x.id !== pageId); return commit(p, "delete-page");
+    const p = clone(project); if (p.pages.length <= 1) return p; p.pages = p.pages.filter((x) => x.id !== pageId);
+    p.albumOrder = orderedAlbumIds(p).filter((id) => id !== pageId);
+    return commit(p, "delete-page");
+  }
+
+  /** Insert external images (already copied into the project folder by main) into the album.
+   * These frames have no keywords/generation state and never mark story pages stale. */
+  function addExtras(project, records) {
+    const p = clone(project);
+    p.extras = Array.isArray(p.extras) ? p.extras : [];
+    const have = new Set(p.extras.map((x) => x.id));
+    let changed = false;
+    for (const raw of (Array.isArray(records) ? records : [records]).slice(0, MAX_EXTRAS)) {
+      const extra = normalizeExtra(raw);
+      if (!extra || have.has(extra.id) || p.pages.some((pg) => pg.id === extra.id)) continue;
+      if (p.extras.length >= MAX_EXTRAS) break;
+      have.add(extra.id); p.extras.push(extra); changed = true;
+    }
+    if (!changed) return p;
+    p.albumOrder = orderedAlbumIds(p);
+    return commit(p, "add-extras");
+  }
+
+  /** Remove an external frame from the album. The copied local file is intentionally kept
+   * as an undo/history-safe orphan; deleting the story removes the whole project folder. */
+  function removeExtra(project, extraId) {
+    const p = clone(project); const id = txt(extraId, 80);
+    if (!Array.isArray(p.extras) || !p.extras.some((x) => x.id === id)) return p;
+    p.extras = p.extras.filter((x) => x.id !== id);
+    p.albumOrder = orderedAlbumIds(p).filter((x) => x !== id);
+    return commit(p, "remove-extra");
+  }
+
+  function setExtraTitle(project, extraId, title) {
+    const p = clone(project); const extra = (p.extras || []).find((x) => x.id === extraId);
+    if (!extra) return p;
+    const next = txt(title, 160) || extra.name.replace(/\.[^.]+$/, "") || "外部画面";
+    if (next === extra.title) return p;
+    extra.title = next; return commit(p, "extra-title");
+  }
+
+  /** Free album sorting. This is presentation-only: it does not touch page content,
+   * keywords, candidate files, stale flags, or the narrative pages array. */
+  function reorderAlbum(project, itemId, toIndex) {
+    const p = clone(project); const id = txt(itemId, 80), order = orderedAlbumIds(p);
+    const from = order.indexOf(id); if (from < 0) return p;
+    const target = clampInt(toIndex, 0, order.length - 1, from);
+    if (from === target) return p;
+    order.splice(from, 1); order.splice(target, 0, id);
+    p.albumOrder = order;
+    return commit(p, "reorder-album");
   }
   function setCharacter(project, characterId, patch) {
     const p = clone(project), c = p.characters.find((x) => x.id === characterId); if (!c) return p;
@@ -699,5 +843,5 @@
     return base;
   }
 
-  return { SCHEMA_VERSION, MAX_PAGES, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeOutline, ensureProject, validateProject, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, candidateIsOutdated, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, resolveCostumeGuide, matchCostumeLibrary, wardrobeMentions, repairJsonCandidate, rawOutputDiagnosis, salvageKeywordDraft, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPlainRescueMessages, buildKeywordPolishMessages, BASE_NEGATIVE };
+  return { SCHEMA_VERSION, MAX_PAGES, MAX_EXTRAS, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeExtra, normalizeOutline, ensureProject, validateProject, orderedAlbumIds, albumEntries, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, addExtras, removeExtra, setExtraTitle, reorderAlbum, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, candidateIsOutdated, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, resolveCostumeGuide, matchCostumeLibrary, wardrobeMentions, repairJsonCandidate, rawOutputDiagnosis, salvageKeywordDraft, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPlainRescueMessages, buildKeywordPolishMessages, BASE_NEGATIVE };
 });

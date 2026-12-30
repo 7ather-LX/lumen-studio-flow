@@ -1177,6 +1177,16 @@ input[type="range"]::-webkit-slider-thumb {
 .gallery-drag-selection:hover { border-color: #d6ff79; background: #28543b; }
 .gallery-drag-selection.is-empty { opacity: .42; cursor: default; }
 .gallery-drag-bar small { flex: 1 1 260px; color: #8aa798; font-size: 10px; line-height: 1.55; }
+/* Free-sort handles never replace the existing drag-out gesture: only the small
+   handle starts HTML5 sorting, while the card itself still drags out originals. */
+.gallery-order-handle { position: absolute; top: 34px; left: 8px; z-index: 4; display: grid; place-items: center; width: 27px; height: 27px; border: 1px solid rgba(214, 255, 121, 0.72); border-radius: 8px; background: rgba(15, 34, 22, 0.94); color: #ddff9b; font: 700 15px/1 var(--mono, monospace); cursor: grab; user-select: none; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); -webkit-user-drag: element; }
+.gallery-order-handle.story { top: 66px; left: 9px; }
+.gallery-order-handle:hover { border-color: #eeffbf; background: #294f36; color: #fff9d7; }
+.gallery-order-handle:active { cursor: grabbing; }
+.gallery-item.gallery-sorting, .gallery-story-item.gallery-sorting { opacity: 0.42; }
+.gallery-item.gallery-sort-over, .gallery-story-item.gallery-sort-over { outline: 3px solid #d6ff79; outline-offset: 2px; border-radius: 10px; }
+.gallery-order-end { margin: 12px 0 2px; padding: 13px 15px; border: 1px dashed rgba(214, 255, 121, 0.5); border-radius: 10px; background: rgba(22, 48, 32, 0.42); color: #c9e0b7; font-size: 11px; line-height: 1.6; text-align: center; }
+.gallery-order-end.gallery-sort-over { border-style: solid; border-color: #d6ff79; background: rgba(42, 86, 58, 0.66); color: #f1ffdc; }
 /* Phone Bridge control center */
 #view-companion { display: none; gap: 16px; }
 #view-companion.active { display: grid; }
