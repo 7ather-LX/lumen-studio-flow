@@ -14,6 +14,7 @@ const StoryCore = require("./renderer/story-core.js");
 const { resolveDragFiles } = require("./file-drag.cjs");
 const { createCompanionBridge } = require("./companion-server.cjs");
 const LumenStyleTuning = require("./renderer/style-tuning.js");
+const UltrarealTuning = require("./renderer/ultrareal-tuning.js");
 
 // 产品变体：legacy（默认）/ pro / lite，由构建时写入 package.json
 const LUMEN_VARIANT = (() => {
@@ -965,7 +966,7 @@ function applyDigitAnatomyGuidance(prompt, negative, options = {}) {
   const hosiery = footCoveringLegwearPieces(p);
   const explicitFeet = /\b(?:feet|foot|toes?|soles?|barefoot|footwear|foot\s*focus|toe\s*focus|foot\s*close[- ]?up)\b|脚趾|脚掌|脚底|足部|裸足/i.test(p);
   const explicitHands = /\b(?:hands?|fingers?|thumbs?|palms?|wrists?)\b|手指|手掌|手势/i.test(p) && /\b(?:detailed hands|spread fingers|fingers? (?:spread|interlocked|crossed|visible)|hands? (?:visible|together|clasped|interlocked|on|over|in front|raised|forward)|palms? (?:facing|toward|up|down)|pointing|peace sign|v sign|rock gesture|clenched|holding|gripping|cupping|hands? around|hands? holding)\b|手指|手势|比耶|比心|托腮|握着的?|捧着|拿着|张开.*手指|交叉.*手指/i.test(p);
-  if (explicitFeet) {
+  if (explicitFeet && !options.skipFeet) {
     if (options.singleVisibleFoot) {
       if (!p.includes("exactly one foot visible in frame")) {
         p += ", " + SINGLE_FOOT_ANATOMY_POS;
@@ -1001,6 +1002,7 @@ const SEMI_FOOT_WEIGHTS_POS = "(five distinct toes on each foot:1.45), (five vis
 const SEMI_FOOT_WEIGHTS_NEG = "(fused toes:1.6), (fused toe:1.55), (extra toes:1.55), (missing toes:1.55), (toe fusion:1.5), (toes merged together:1.55), (mitten feet:1.45), (webbed toes:1.4), (featureless sole:1.4), (toe buds:1.35), (fewer toes:1.45)";
 const REALISM_SINGLE_SUBJECT_POS = "one adult woman, only one woman in frame, single person, solo female";
 const REALISM_SINGLE_SUBJECT_NEG = "(two women:1.45), (two girls:1.45), (multiple women:1.45), (multiple girls:1.45), (duplicate woman:1.4), (cloned woman:1.35), (second woman:1.45), (extra person:1.4), (extra woman:1.4), (same woman shown twice:1.3), (twin women:1.35), (split screen:1.25), (mirrored people:1.25)";
+const ULTRAREAL_FULL_BODY_POS = "(single continuous full-body frame:1.4), (one complete figure from head to toe:1.4), (full-length portrait:1.35), (whole body visible:1.3), (centered standing pose:1.2), one unbroken scene, one complete person";
 
 function promptRequestsSingleHuman(prompt) {
   const text = String(prompt || "");
@@ -1286,12 +1288,32 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     negative = safety.negative;
   }
   const singleFootCloseup = REALISTIC_STYLE_IDS.has(String(payload.style || "")) && promptRequestsSingleFootCloseup(prompt);
+  // A full-body UltraReal prompt such as "full body, barefoot, detailed feet"
+  // asks for ordinary feet inside the whole-body composition, not a foot
+  // close-up. The legacy multi-hundred-token toe/hand anchor stack used to pull
+  // the camera into giant soles (the reported "five-short" / wrong-proportion
+  // failure). Keep explicit foot-focus shots untouched and every hand anchor,
+  // but replace the weighted toe stack with one short normal-foot anchor.
+  const ultrarealIncidentalFeet = String(payload.style || "") === "ultrareal"
+    && /\b(?:full[- ]?body|entire body|head[- ]?to[- ]?toe|from head to toe)\b/i.test(prompt)
+    && !/\b(?:foot focus|toe focus|feet focus|foot close[- ]?up|feet close[- ]?up|foot worship|licking (?:her |his |the )?foot|soles? (?:facing|toward|visible)|toes? (?:near|at|in) (?:her |his |the )?(?:mouth|foreground)|high[- ]?heels? focus|shoe focus)\b/i.test(prompt);
   if (!singleFootCloseup && /feet|foot|toes|barefoot|footwear|足|脚|丝袜|裸足|thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?|socks?/i.test(prompt)) {
     // “脚踩地板/站立/深蹲”不该强塞 detailed soles，否则模型可能为了展示脚底另画一对脚。
     // 只有明确要 soles、脚底或“toes in foreground”时才加。
     const soleFocus = /\bsoles?\b|脚底|脚心|脚掌|脚板|plantar|toes? (?:in|near) (?:the )?(?:close |immediate )?foreground/i.test(prompt);
     const coveredHosiery = footCoveringLegwearPieces(prompt);
-    if (coveredHosiery.length) {
+    if (ultrarealIncidentalFeet) {
+      // Keep one short foot anchor so the full-body subject does not split into
+      // a diptych to satisfy "detailed feet", but avoid the giant weighted toe
+      // block that used to pull the camera into a sole close-up.
+      if (coveredHosiery.length) {
+        prompt += ", natural hosiery-covered feet, five toes per foot, clean foot anatomy";
+        negative += ", barefoot, bare feet, bare toes, exposed toes, toeless legwear, missing toes, extra toes, fused toes, deformed feet, bad feet";
+      } else {
+        prompt += ", natural bare feet, five toes per foot, clean foot anatomy" + (soleFocus ? ", detailed soles" : "");
+        negative += ", missing toes, extra toes, fused toes, deformed feet, bad feet";
+      }
+    } else if (coveredHosiery.length) {
       // Stockings/thighhighs/pantyhose/tights/fishnets/socks cover the feet too.
       // Reinforce fabric-covered feet instead of asking for naked "detailed toes".
       prompt += ", hosiery covering both feet and toes, stocking-covered feet, hosiery fabric fully enclosing the feet, covered toes";
@@ -1302,7 +1324,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
   }
   {
-    const digitGuide = applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup });
+    const digitGuide = applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet });
     prompt = digitGuide.prompt;
     negative = digitGuide.negative;
   }
@@ -1430,6 +1452,18 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     negative = realismGuide.negative;
   }
   if (styleId === "ultrareal") {
+    // UltraReal keeps its own legacy finetune path. Before the trigger is
+    // normalized, remove foreign Fine-Texture triggers, resolve copied
+    // clothing/nudity contradictions in favor of the requested outfit, replace
+    // Fine Texture's anti-photo negatives with UltraReal-compatible material
+    // constraints, and add its missing UltraReal-only face/hair/proportion
+    // guidance (compact tags for full-body, prose for medium/close framing).
+    // No shared style pipeline, model, or LoRA stack is involved.
+    prompt = UltrarealTuning.addRealismGuidance(UltrarealTuning.cleanPrompt(prompt));
+    negative = UltrarealTuning.sanitizeNegative(negative, prompt);
+    if (ultrarealIncidentalFeet && promptRequestsSingleHuman(prompt) && !prompt.includes("single continuous full-body frame")) {
+      prompt += ", " + ULTRAREAL_FULL_BODY_POS;
+    }
     // Keep the finetune trigger at the very end of POSITIVE. Repair old/custom
     // callers that appended it after an inline NEGATIVE block (it ended up in
     // the negative and silently stopped triggering the finetune).

@@ -197,8 +197,8 @@
       label: "插件现实模拟",
       artists: [],
       tags: "@dslr_photo @professional_photo @sfw @candid_photo @available_light",
-      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；不继承全局 25D LoRA，不写死泛化人脸或种族；建议使用完整自然语言描述",
-      negative: "anime, anime style, anime face, anime eyes, 2d, illustration, drawing, painting, cartoony, 3d render, cgi, low quality, blurry, bad anatomy, extra fingers, watermark, text",
+      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；不继承全局 25D LoRA，不限定种族；已内置材质/比例净化，全身避免使用比例表术语",
+      negative: "anime, anime style, anime face, anime eyes, 2d, illustration, drawing, painting, cartoony, cgi, low quality, blurry, bad anatomy, extra fingers, watermark, text, plastic skin, waxy skin, porcelain skin, overly smooth skin, synthetic skin, doll-like face, plastic hair, wig-like hair, helmet hair, solid hair mass, clumped hair, toy hair, resin hair, hard glossy hair, asymmetrical eyes, distorted facial features, unnatural body proportions, oversized head, shortened legs, disproportionate limbs, (split screen:1.5), (diptych:1.5), (triptych:1.5), (two panels:1.5), (multiple panels:1.5), (collage:1.5), (duplicate figure:1.5), (same face twice:1.5)",
       loraStack: [],
       loraStrength: 0,
     },
@@ -526,9 +526,13 @@
   // Keep the user's inline negative when the prompt was filled by a script or
   // typed (not via the paste event). Style negatives are appended only after the
   // split, so UltraReal's @2025 trigger can never land in the negative by accident.
-  function generationNegative(style) {
+  function generationNegative(style, promptText = "") {
     const inline = promptSectionsFromInput().negative;
-    return [$("#negative")?.value.trim(), inline, style?.negative || ""].filter(Boolean).join(", ");
+    const merged = [$("#negative")?.value.trim(), inline, style?.negative || ""].filter(Boolean).join(", ");
+    const tuning = globalThis.LumenUltrarealTuning;
+    return style?.label === "插件现实模拟" && tuning?.sanitizeNegative
+      ? tuning.sanitizeNegative(merged, promptText || promptSectionsFromInput().positive)
+      : merged;
   }
 
   function characterCandidates(idea) {
@@ -760,6 +764,8 @@
   function cleanUltrarealPrompt(text) {
     let out = String(text || "").split(",").map((piece) => piece.trim().toLowerCase() === "solo" ? "alone" : piece).join(", ");
     out = guardRealSimulationPrompt(out);
+    const tuning = globalThis.LumenUltrarealTuning;
+    if (tuning?.cleanPrompt) out = tuning.cleanPrompt(out);
     const noisy = new Set([
       "thick brushstrokes", "impasto painting", "layered paint texture", "painterly realism",
       "cinematic rendering", "semi-realistic", "soft", "clean rendering", "delicate", "soft gradients",
@@ -784,12 +790,24 @@
     return filtered.join(", ");
   }
 
+  // UltraReal is a standalone finetune (prefix tags, scene core, era/score).
+  // Keep that independent path: clean user style wrappers, apply the
+  // UltraReal-only material/face/proportion guidance (compact tags for
+  // full-body, prose for medium/close), then keep the trigger at the end.
+  // Other styles and the shared style-tuning pipeline are deliberately untouched.
+  function prepareUltrarealPrompt(text) {
+    let out = cleanUltrarealPrompt(text);
+    const tuning = globalThis.LumenUltrarealTuning;
+    if (tuning?.addRealismGuidance) out = tuning.addRealismGuidance(out);
+    return withUltrarealTrigger(out);
+  }
+
   function composeFreePrompt(style) {
     const rawUserText = promptSectionsFromInput().positive.trim();
     const userText = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(rawUserText) : rawUserText;
     const base = [styleSuffix(style), userText].filter(Boolean).join(", ");
     let composed = state.style === "ultrareal"
-      ? withUltrarealTrigger(cleanUltrarealPrompt(base))
+      ? prepareUltrarealPrompt(base)
       : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(base) : base);
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
@@ -870,7 +888,7 @@
       })
       .join(", ");
     let composed = state.style === "ultrareal"
-      ? withUltrarealTrigger(cleanUltrarealPrompt(normalizedPrompt))
+      ? prepareUltrarealPrompt(normalizedPrompt)
       : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(normalizedPrompt) : normalizedPrompt);
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
@@ -2350,7 +2368,7 @@ function setupUpscaleImport() {
       unet: STYLE_MODELS[state.style]?.unet || state.config?.unet || undefined,
       prompt,
       forbiddenTags: Array.isArray(state.forbiddenTags) ? state.forbiddenTags : [],
-      negative: generationNegative(style),
+      negative: generationNegative(style, prompt),
       width: pixelPlan.width,
       height: pixelPlan.height,
       steps: Number($("#steps").value),
@@ -2477,7 +2495,7 @@ function setupUpscaleImport() {
     }
     const seedValue = Number($("#seed").value);
     const seed = Number.isFinite(seedValue) && seedValue >= 0 ? Math.floor(seedValue) : -1;
-    const negative = generationNegative(style);
+    const negative = generationNegative(style, prompt);
     setBusy(true);
     updateProgress({ stage: "连接 ComfyUI...", progress: 0 });
     $("#resultMeta").textContent = "生成中";
@@ -7442,7 +7460,7 @@ async function characterFactsByTag(tag) {
     },
     sanitizeStoryPrompt(styleId, prompt) {
       const text = String(prompt || "");
-      if (styleId === "ultrareal") return withUltrarealTrigger(cleanUltrarealPrompt(text));
+      if (styleId === "ultrareal") return prepareUltrarealPrompt(text);
       if (["real-simulation", "semi-real-simulation"].includes(styleId)) return guardRealSimulationPrompt(text);
       return text;
     },

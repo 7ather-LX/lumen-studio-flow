@@ -11,6 +11,8 @@ const assert = require("node:assert/strict");
 const L = path.resolve(__dirname, "..");
 const app = fs.readFileSync(path.join(L, "app", "renderer", "app.js"), "utf8").replace(/\r\n/g, "\n");
 const main = fs.readFileSync(path.join(L, "app", "main.cjs"), "utf8").replace(/\r\n/g, "\n");
+const UltrarealTuning = require(path.join(L, "app", "renderer", "ultrareal-tuning.js"));
+globalThis.LumenUltrarealTuning = UltrarealTuning;
 
 function sliceBetween(source, from, to, label) {
   const start = source.indexOf(from);
@@ -101,6 +103,66 @@ test("现实模拟/半现实模拟：同一输入保留身份/服装/动作短ta
   }
 });
 
+test("UltraReal 专用净化：清除精细质感触发词，服装优先化解裸露冲突", () => {
+  state.style = "ultrareal";
+  dom["#prompt"].value = "masterpiece, @anifr, @Semi2realisti, fine-texture, 1girl, solo, satono diamond (umamusume), horse ears, long sleeves, white shirt, very long brown hair, naked body, semi-transparent jelly-like skin texture, bedroom, night, medium shot";
+  dom["#negative"].value = "bad anatomy";
+  const prompt = renderer.composeFreePrompt(STYLES.ultrareal);
+  for (const junk of ["@anifr", "@Semi2realisti", "fine-texture"]) assert.ok(!prompt.toLowerCase().includes(junk.toLowerCase()), `残留外部画风触发词：${junk}`);
+  assert.ok(prompt.includes("long sleeves") && prompt.includes("white shirt"), "请求的服装丢失");
+  assert.ok(!/\bnaked body\b/i.test(prompt), "服装与裸露冲突时仍保留裸露");
+  assert.ok(prompt.includes("semi-transparent jelly-like skin texture"), "非裸露的明确材质创意被误删");
+  assert.ok(prompt.endsWith("@2025 score_8") && (prompt.match(/@2025 score_8/gi) || []).length === 1, "触发词位置/次数错误");
+});
+
+test("UltraReal 专用负向：剔除精细质感反照片词、去重，保留反塑料与用户负向", () => {
+  state.style = "ultrareal";
+  dom["#prompt"].value = "one woman, long sleeves, white shirt, portrait";
+  dom["#negative"].value = "worst quality, blurry, worst quality, @anifr, fine-texture, real person, western face, realistic lips, realistic nose, nostrils, normal human skin, full clothing, plastic, extra fingers";
+  const negative = renderer.generationNegative(STYLES.ultrareal, dom["#prompt"].value);
+  for (const bad of ["real person", "western face", "realistic lips", "realistic nose", "nostrils", "normal human skin", "full clothing", "@anifr", "fine-texture"]) assert.ok(!negative.toLowerCase().includes(bad), `仍含 UltraReal 冲突负向：${bad}`);
+  assert.equal((negative.match(/\bworst quality\b/gi) || []).length, 1, "重复负向未去重");
+  assert.ok(negative.includes("plastic") && negative.includes("extra fingers") && negative.includes("plastic hair"), "有效材质/结构负向丢失");
+  const noGarment = UltrarealTuning.sanitizeNegative("portrait, bad anatomy", "one woman, close-up");
+  assert.ok(noGarment.includes("portrait"), "多词负向标签被误删");
+});
+
+test("UltraReal 引导：全身用短材质标签、中近景用自然语言，按机位与明确材质内容条件启用", () => {
+  const full = UltrarealTuning.addRealismGuidance("one woman, long hair, white shirt, full body, beach");
+  assert.ok(full.includes("natural balanced facial harmony") && full.includes("clear expressive eyes"), "全身缺面部引导");
+  assert.ok(full.includes("healthy realistic skin") && full.includes("fine natural skin texture") && full.includes("subtle natural pores"), "全身缺皮肤真实材质");
+  assert.ok(full.includes("individual soft hair strands") && full.includes("gentle natural hair sheen"), "全身缺发丝材质");
+  assert.ok(full.includes("requested clothing colors preserved") && full.includes("realistic woven fabric texture") && full.includes("white shirt"), "全身缺服装布料描述");
+  assert.ok(full.includes("naturally balanced adult figure") && full.includes("long graceful legs"), "全身缺比例引导");
+  assert.ok(!/head-to-body ratio|torso-to-leg proportions/i.test(full), "全身使用易触发双联参考图的比例表术语");
+  assert.equal(UltrarealTuning.addRealismGuidance(full), full, "全身引导不幂等");
+  assert.ok(full.length < 420, "全身引导过长，易稀释主体约束");
+  const medium = UltrarealTuning.addRealismGuidance("one woman, white shirt, medium shot, bedroom");
+  assert.ok(medium.includes("natural candid photograph of the requested adult subject") && medium.includes("healthy realistic skin"), "中近景缺自然语言材质描述");
+  assert.ok(!medium.includes("naturally long legs") && !medium.includes("long graceful legs"), "中景被强塞腿长");
+  assert.equal(UltrarealTuning.addRealismGuidance(medium), medium, "中近景引导不幂等");
+  const jelly = UltrarealTuning.addRealismGuidance("one woman, white shirt, full body, semi-transparent jelly-like skin texture");
+  assert.ok(jelly.includes("photographic detail in the requested skin material") && !jelly.includes("healthy realistic skin"), "明确果冻皮肤被自然皮肤引导覆盖");
+  assert.equal(UltrarealTuning.addRealismGuidance("empty beach, blue sky, no people"), "empty beach, blue sky, no people", "无人场景被注入人物");
+  assert.ok(UltrarealTuning.addRealismGuidance("one woman").length > "one woman".length, "未识别单人居中引导");
+  assert.ok(!UltrarealTuning.addRealismGuidance("2girls, white shirts, full body").includes("naturally long legs"), "多人场景被写成单数人物");
+});
+
+test("UltraReal 全身不再叠加巨型脚趾锚点；主进程仍走独立 legacy 路径", () => {
+  assert.ok(main.includes("const ultrarealIncidentalFeet = String(payload.style || \"\") === \"ultrareal\""));
+  assert.ok(main.includes("skipFeet: ultrarealIncidentalFeet"));
+  assert.ok(main.includes("ULTRAREAL_FULL_BODY_POS") && main.includes("(single continuous full-body frame:1.4)"));
+  assert.ok(main.includes("prompt = UltrarealTuning.addRealismGuidance(UltrarealTuning.cleanPrompt(prompt));"));
+  assert.ok(main.includes("negative = UltrarealTuning.sanitizeNegative(negative, prompt);"));
+  assert.ok(main.includes('if (styleId === "ultrareal")'));
+  assert.ok(main.includes("const trigger = normalizeUltrarealTrigger(prompt, negative);"));
+  assert.ok(main.includes("const loraPolicy = NO_GLOBAL_LORA_STYLES.has(styleId) ? \"none\""));
+  assert.ok(app.includes("prepareUltrarealPrompt(base)") && app.includes("prepareUltrarealPrompt(normalizedPrompt)"));
+  assert.ok(app.includes('<script src="./ultrareal-tuning.js"></script>') === false, "脚本在 index.html，不在 app.js");
+  const html = fs.readFileSync(path.join(L, "app", "renderer", "index.html"), "utf8");
+  assert.ok(html.includes('<script src="./ultrareal-tuning.js"></script>'));
+});
+
 test("提示词拆分器仍支持中文负面标记且 UltraReal 触发词幂等", () => {
   const parts = renderer.splitPastedPromptSections("PROMPT: 1girl, solo, red ribbon 负面提示词：worst quality, blurry");
   assert.equal(parts.positive, "1girl, solo, red ribbon");
@@ -185,12 +247,12 @@ test("真实系脸部+脚近景只约束一只可见脚，不再强塞双脚十�
   assert.ok(general.prompt.includes("two feet, ten toes"), "普通双脚场景被误伤");
   assert.equal(mainApi.promptRequestsSingleFootCloseup("1girl, foot focus, tongue out, both feet, two soles"), false);
   assert.ok(main.includes("REALISTIC_STYLE_IDS.has(String(payload.style || \"\")) && promptRequestsSingleFootCloseup(prompt)"));
-  assert.ok(main.includes("applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup })"));
+  assert.ok(main.includes("applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet })"));
 });
 
 test("渲染器生成入口已用合并负向，真实系不再按词数丢弃短 tag", () => {
-  assert.ok(app.includes("negative: generationNegative(style),"));
-  assert.ok(app.includes("const negative = generationNegative(style);"));
+  assert.ok(app.includes("negative: generationNegative(style, prompt),"));
+  assert.ok(app.includes("const negative = generationNegative(style, prompt);"));
   assert.ok(app.includes("const rawUserText = promptSectionsFromInput().positive.trim();"));
   assert.ok(app.includes("const freePromptRaw = promptSectionsFromInput().positive;"));
   assert.ok(!app.includes("REAL_SIM_STRUCTURE_RE"));
@@ -199,5 +261,5 @@ test("渲染器生成入口已用合并负向，真实系不再按词数丢弃�
   assert.ok(main.includes("...(Array.isArray(built.loraStack) && built.loraStack.length ? { loraStack: built.loraStack } : {}),"));
 });
 
-console.log(`\n${pass}/11 passed`);
-process.exit(pass === 11 ? 0 : 1);
+console.log(`\n${pass}/15 passed`);
+process.exit(pass === 15 ? 0 : 1);

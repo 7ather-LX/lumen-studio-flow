@@ -1,4 +1,4 @@
-# Lumen Studio Flow 画风调参与验收表（v0.6.1）
+# Lumen Studio Flow 画风调参与验收表（v0.6.2）
 
 本文对应 `app/renderer/style-tuning.js` 的共享调参表。它是应用唯一的新画风提示词净化/收尾规则来源，主进程、普通创作页、故事画室和本地提示词编译都会读取它。**画风名代表画面介质，不只是一个可被其他提示词覆盖的标签。**
 
@@ -14,7 +14,7 @@
 
 ## 2. 当前 28 个画风
 
-“底模-当前”=跟随性能档所选 Anima 底模（质量档默认 `Anima-2.9B-preview-v1`，快速/低显存档 `anima-base-v1.0`）；“固定”=画风自身指定底模。非专属 LoRA 的新画风不再继承设置里的旧 25D LoRA，也不会继承 `follow-prompt` 的外部手动 LoRA。旧版画风的底模、LoRA 栈和默认词继续保留；其中真实模拟三档在 v0.6.1 定向修复了提示词、触发词和保护逻辑，详见第 6 节。
+“底模-当前”=跟随性能档所选 Anima 底模（质量档默认 `Anima-2.9B-preview-v1`，快速/低显存档 `anima-base-v1.0`）；“固定”=画风自身指定底模。非专属 LoRA 的新画风不再继承设置里的旧 25D LoRA，也不会继承 `follow-prompt` 的外部手动 LoRA。旧版画风的底模、LoRA 栈和默认词继续保留；其中真实模拟三档在 v0.6.1 定向修复了提示词、触发词和保护逻辑，UltraReal 在 v0.6.2 继续做了材质、比例与构图定向优化，详见第 6、7 节。
 
 ### 2.1 新调参的 17 个画风
 
@@ -40,7 +40,7 @@
 
 新画风统一使用 `sampler=er_sde`、`scheduler=simple`。提示词净化按“媒介组”（旧赛璐珞默认、2.5D厚油、照片、手绘、水墨、黑白、Q版、版画、90年代、粉彩、电影、赛博）移除其他组的技术词，再追加本画风收尾；内容标签（主体、动作、服装、场景）保留。重复角色锚点不会在这里被折叠。
 
-### 2.2 保留旧模型路径的 11 个画风（真实三档在 v0.6.1 定向修复）
+### 2.2 保留旧模型路径的 11 个画风（真实三档在 v0.6.1 定向修复；UltraReal 在 v0.6.2 继续优化）
 
 | ID / 显示名 | 底模 | 画风 LoRA（强度） | 步数 / CFG | 推荐参考重绘 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -50,13 +50,13 @@
 | `fine-texture` 精细质感 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 4.5 | 45% | 保留旧流程 |
 | `real-simulation` 现实模拟 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 6.0 | 85% | 模型路径不变；v0.6.1 保留身份/服装短 tag、特写单脚与构图修复 |
 | `semi-real-simulation` 半现实模拟 | `Anima-2.9B-preview-v1` | 三层质感 LoRA（`_40` 文件）0.75 / 0.70 / 0.75 | 30 / 6.0 | 50% | 模型路径不变；v0.6.1 保留身份/服装短 tag、特写单脚与构图修复 |
-| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；v0.6.1 起明确禁止继承任何全局/手动 25D LoRA，强度滑杆禁用并显示 0 | 30 / 6.0 | 50% | `@2025 score_8` 固定在正向最末；提示词去除泛化人脸，仅保留摄影触发词 |
+| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；v0.6.1 起明确禁止继承任何全局/手动 25D LoRA，强度滑杆禁用并显示 0 | 30 / 6.0 | 50% | `@2025 score_8` 固定在正向最末；v0.6.2 加入 UltraReal 专用跨画风净化、材质/比例引导与构图保护（独立文件，不并入共享调参管线） |
 | `gal-3d` Galgame 3D | `MeinaMix-V10` Checkpoint | `make25d_type2_v100`（0.55，Checkpoint `LoraLoader`） | 30 / 5.0 | 50% | 保留旧流程 |
 | `bilibili-25d` B站精选2.5D | 当前 | `bilibili_2_5d_semi_anima_v1`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `25d-lora` 2.5D LoRA | `anima-base-v1.0` | `25d_anima_v4`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `target-25d` 目标2.5D | `anima-base-v1.0` | `25d_anima_v5`（0.45） | 30 / 4.5 | 55% | 保留旧流程 |
 
-这 11 个画风仍走旧的 `legacy` 模型/默认词分支。2.5D 厚涂/柔光、精细质感、Galgame、B站2.5D 等保留原参数；真实模拟三档在 v0.6.1 只修正了会互相冲突/吞内容的提示词与保护逻辑，没有把底层模型替换成其他画风，也没有并入 17 个新调参表。精细质感保留旧生成路径，只修正了 LoRA 元数据记录。
+这 11 个画风仍走旧的 `legacy` 模型/默认词分支。2.5D 厚涂/柔光、精细质感、Galgame、B站2.5D 等保留原参数；真实模拟三档在 v0.6.1 只修正了会互相冲突/吞内容的提示词与保护逻辑，没有把底层模型替换成其他画风，也没有并入 17 个新调参表。v0.6.2 的 UltraReal 修复同样只在它自己的独立路径和专用模块内生效；精细质感/现实/半现实及其他画风没有迁入共享管线，也没有更改底模、LoRA 或步数/CFG 默认值。
 
 ## 3. 名称与效果验收
 
@@ -112,3 +112,43 @@
 - 复现素材是用户 2026-12-29 提供的 Tingyun 提示词与 seed `1651099246`，低像素 896×896 逐画风对照；另用 1:1 质量档（1280 + Hires 1.15 = 1472×1472、30+10 步）复测真实三档。结果/命令见任务报告 `REPORT-v0.6.1.md`。
 - 现实模型仍有自己的审美/结构波动：UltraReal 是社区微调，不能保证每个 seed 的脚趾/服装完美；同 seed 下，v0.6.1 消除了 25D LoRA、触发词负向、内容短 tag 丢失、全身/特写冲突和凭空鞋锚点，残余的服装/脚趾/比例问题属于模型能力边界，需多抽/换 seed 或改用参考图。不能把单 seed 的改善夸大为 100% 治愈。
 - 普通 2.5D/插画/精细质感的提示词与保护路径未改为新逻辑（仅内联负向拆分与元数据记录为通用修复）；黑白/B站等新调参画风不受真实系保护变更影响。
+
+## 7. v0.6.2：UltraReal 材质、比例与构图定向优化
+
+### 7.1 这次不改什么
+
+- **不把 UltraReal 迁入共享管线**：它仍是 legacy 独立路径，底模仍是 `Anima_UltraReal_finetune_v3.safetensors`，仍固定无 LoRA、30 步、CFG 6.0、`er_sde/simple`；没有改动精细质感、现实模拟、半现实模拟或其他 24 个画风的提示词拼装、模型、LoRA 或默认参数。
+- **不回退 v0.6.1**：触发词仍固定在最终正向最末、只出现一次；无全局/手动 25D LoRA；原有真实系单脚特写、手部与脚部保护继续生效。
+- **不重写用户创作**：仍保留角色、服装、姿势、场景和用户负向；只处理与 UltraReal 直接冲突的精细质感触发词/反照片负向，以及“明确要穿衣服却又写 naked body”的服装—裸露矛盾。明确要求的特殊皮肤材质（如 jelly-like skin）不会被自然皮肤标签覆盖。
+
+### 7.2 根因与修复
+
+1. **精细质感触发词残留在 UltraReal**
+   - 复现：用户第三组 UltraReal 最终 prompt 中仍有 `@anifr, @Semi2realisti, fine-texture`，因为旧 `cleanUltrarealPrompt` 的去噪集合只覆盖部分媒介词，没有清掉精细质感的艺术家/LoRA 触发词。
+   - 修复：新增独立模块 `app/renderer/ultrareal-tuning.js`；渲染器和主进程第二道防线都只会为 UltraReal 剔除 `@anifr`、`@Semi2realisti`、`@skintextureV1`、`@skintextureV1_40`、`fine-texture`，保留 UltraReal 自己的 `@dslr_photo / @professional_photo / @sfw / @candid_photo / @available_light` 与 `@2025 score_8`。
+
+2. **Copy 来的精细质感负向与 UltraReal 目标相反**
+   - 复现：第三组输出负向实际带有 `real person, western face, realistic lips, realistic nose, nostrils, sharp nose, mature face, heavy makeup, sharp jaw, normal human skin, full clothing` 等 Fine Texture 约束。它们一边要求“不真人、不真实嘴唇/鼻子、不正常人类皮肤”，一边要求“不要完整衣服”，与 UltraReal 的真实人脸/材质目标和用户 `long sleeves` 直接冲突。这也是旧版出现蓝皮、裸体、怪异脸的重要逻辑原因。
+   - 修复：UltraReal 专用负向净化只按**完整标签**剔除上述直接反照片/反真实人脸的继承词与跨画风触发词，并在“正向有明确服装”时删除 `full clothing` 负向；保留 `worst quality`、`wrong hair color`、`bad anatomy`、`extra fingers`、`plastic` 等有效约束。同步清理完全重复的负向标签，减少长负向稀释。
+   - UltraReal 自带负向增加塑料皮肤、蜡/瓷/玩偶皮肤、过度光滑合成皮、塑料发/假发感、头盔发、硬亮胶质发、变形脸、不对称眼、不自然身材比例、过大头、缩短腿、不协调肢体，以及分屏/双联/三联/多格/拼贴/重复人物等约束。没有提高 CFG；本项目实测 CFG 4.5/5.0 会更柔但脸与发丝更偏动漫/玩偶，6.0 保持旧版写实 3D/摄影质感更接近，因此保持 6.0。
+
+3. **缺少 UltraReal 自己的脸部/发丝/皮肤/布料/比例描述**
+   - 修复：在不指定种族、不写“naturally beautiful”的前提下，增加自然对称五官、清晰眼神、健康真实皮肤细纹/毛孔、单根柔软发丝/细碎飞发/自然发丝光泽、服装原色/织纹/褶皱、自然成人身材与修长腿部的专用约束；全身以紧凑标签追加，避免挤压构图。
+   - **为什么全身不用长段比例句**：A/B 中发现 `head-to-body ratio / torso-to-leg proportions / balanced head-to-body ratio` 等艺术参考表术语会被 Anima UltraReal 理解成多视图比例图，同 seed 生成左右双联的同一人物。最终全身改为紧凑材质标签 + 单画面锚点，彻底去掉比例表术语；中近景/特写才使用模型卡推荐的自然语言核心描述。这是本次一个明确的反例记录，后续不要再把“比例表术语”加回全身提示词。
+   - 如果正向明确要 `jelly-like skin / metal skin / latex skin` 等特殊材质，不追加“健康自然皮肤毛孔”；如果正向明确无人物（empty beach / no people）或多人，不追加单人脸部/全身约束。
+
+4. **全身边框被旧版巨型脚趾锚点抢走构图**
+   - 复现：旧 `buildWorkflow` 对含 `feet` 的 UltraReal prompt 追加数百 token 的 `two feet, ten toes / five distinct toes on each foot / (detailed toes:1.3) / defined heels and arches ...` 与权重脚趾负面。第一组同 seed 低像素旧版因此把双脚放到镜头最前（用户高像素版表现为身短、脚大/比例不正常），即使正向写了 `full body, from front`。
+   - 修复：当 UltraReal 正向明确 `full body / entire body / head to toe` 且没有 foot/toe focus、脚部特写、脚底朝镜头、脚趾入口等等证据时，只保留一条短的 `natural bare feet, five toes per foot, clean foot anatomy`（袜类仍按袜类处理），并跳过第二层巨型脚趾正/负向块；手部结构保护保留。明确的脚部特写/脸部+脚部特写/脚底/脚趾入口等原有完整保护不变。
+   - 另加 v0.6.2 全身单画面锚点（连续完整全身、从头到脚、单人全身、居中站姿），防止 UltraReal 在全身/腿长引导下把人物切成双联。注意此锚点只在“单人 UltraReal 全身、非脚部特写”时追加，其他画风与普通双脚/特写路径不变。
+
+5. **服装—裸露直接矛盾**
+   - 若正向同时有长袖/衬衫/裙子/泳衣等明确服装标签，又有 `naked body / nude / topless / clothingless` 等裸露标签，UltraReal 只保留服装并删除裸露标签，避免“long sleeves + naked body”随机抽到其中一边。这是针对直接冲突的确定性优先规则，不是把历史“正常服装”当画风冲突清掉。
+
+### 7.3 实测与验收
+
+- 用户三组提示词，保持同 seed：Mari `1906613988`、Alsace `908897760`、Satono `1687735314`；同一套 ComfyUI、同画风、同 CFG 6、30 步。第三组含 `naked body / semi-transparent jelly-like skin texture`，**复测使用安全变体**：改为白长袖衬衫、正常肤色，保留马耳/棕发/蓝眼/卧室夜光/诡异气氛，未生成裸露图像。
+- 低像素（768×1024 Mari、768×1152 Alsace、1024×768 Satono）逐张对照：v0.6.1 Mari 同 seed 为巨脚近景，v0.6.2 为完整单人全身；Alsace 两版都能给出白泳衣/蓝开衫，v0.6.2 发丝与皮肤更自然、无塑料高光感且服装结构更完整；Satono v0.6.1 安全变体是蓝皮、怪异脸，v0.6.2 是自然肤色、正常五官、白衬衫、马耳与棕发。
+- 质量档（1328×1768，1152×1536 + Hires 1.15；其他画幅随 Hires 放大）复测三组，UltraReal 仍保持写实/摄影微调风格，不变成精细质感或赛璐珞；UltraReal 元数据仍 `lora="" / loraStrength=0`；最终正向上仍只有一次 `@2025 score_8`，无 `fine-texture/@anifr/@Semi2realisti` 残留（第三组安全变体）。
+- **不夸大的边界**：UltraReal 是社区微调，仍有随机性，不保证任意 seed 的脸/手指/腿长都完美。v0.6.2 解决的是可复现的流程冲突、污染、过度脚趾锚点、材质引导缺失和服装/裸露逻辑矛盾，不是换底模或承诺每张完美。本次未生成任何裸体图像；第三组只复测白衬衫安全变体。后续使用者若要避免裸露，请直接不要输入 naked body，并在正向写清服装。
+- 复现素材、前后图与对照总图保存在任务目录 `results/ultra-opt/`；详细结论见任务报告 `REPORT-v0.6.2.md`。
