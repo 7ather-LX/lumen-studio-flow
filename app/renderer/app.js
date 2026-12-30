@@ -197,8 +197,8 @@
       label: "插件现实模拟",
       artists: [],
       tags: "@dslr_photo @professional_photo @sfw @candid_photo @available_light",
-      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；不继承全局 25D LoRA，不限定种族；已内置材质/比例净化，全身避免使用比例表术语",
-      negative: "anime, anime style, anime face, anime eyes, 2d, illustration, drawing, painting, cartoony, cgi, low quality, blurry, bad anatomy, extra fingers, watermark, text, plastic skin, waxy skin, porcelain skin, overly smooth skin, synthetic skin, doll-like face, plastic hair, wig-like hair, helmet hair, solid hair mass, clumped hair, toy hair, resin hair, hard glossy hair, asymmetrical eyes, distorted facial features, unnatural body proportions, oversized head, shortened legs, disproportionate limbs, (split screen:1.5), (diptych:1.5), (triptych:1.5), (two panels:1.5), (multiple panels:1.5), (collage:1.5), (duplicate figure:1.5), (same face twice:1.5)",
+      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；不继承全局 LoRA；用 loli/petite/baby/tall 等词明确年龄体型，已内置材质/发丝引导",
+      negative: "anime, anime style, anime face, anime eyes, 2d, illustration, drawing, painting, cartoony, cgi, low quality, blurry, bad anatomy, extra fingers, watermark, text, plastic skin, waxy skin, porcelain skin, overly smooth skin, synthetic skin, doll-like face, (anime hair:1.4), (cel-shaded hair:1.4), (smooth ribbon-like hair:1.3), (flat hair sheets:1.3), (solid hair chunks:1.3), (helmet hair:1.35), (solid hair mass:1.4), (hard plastic shine:1.25), (overly glossy hair:1.3), (overexposed:1.35), (blown-out highlights:1.35), (clipped white highlights:1.3), (washed-out skin:1.25), (inconsistent shadows:1.3), (floating shadow:1.25), (flat lighting:1.25), (ugly face:1.25), (deformed face:1.3), (grotesque facial distortion:1.25), (cross-eyed:1.25), (uncanny valley face:1.2), (bad teeth:1.2), asymmetrical eyes, distorted facial features",
       loraStack: [],
       loraStrength: 0,
     },
@@ -729,14 +729,18 @@
     return next + ", hosiery covering both feet and toes, legs and feet fully enclosed in legwear fabric, stocking-covered feet";
   }
 
-  function guardRealSimulationPrompt(text) {
-    return String(text || "")
+  function guardRealSimulationPrompt(text, ageAware = false) {
+    const source = String(text || "");
+    const tuning = globalThis.LumenUltrarealTuning;
+    const neutralSubject = ageAware && Boolean(tuning?.usesNeutralSubject?.(source));
+    const subjectWord = neutralSubject ? "one female character" : "one woman";
+    return source
       .replace(/<lora:[^>]+>/gi, "")
       .replace(/\bmatikane\s*fukukitaru\b/gi, "the cosplayer")
       .replace(/\bmatikanefukukitaru\b/gi, "the cosplayer")
       .replace(/\bumamusume\b/gi, "")
       .replace(/\bhorse girl\b/gi, "a real young woman with real horse ears")
-      .replace(/\b1girl\b/gi, "one woman")
+      .replace(/\b1girl\b/gi, subjectWord)
       .replace(/\bsolo\b/gi, "")
       .replace(/\bPROMPT\s*[:：]\s*/gi, "")
       .replace(/\b(?:masterpiece|best quality|high quality|highres|absurdres|ultra detailed|very aesthetic|score_\d+|safe)\b/gi, "")
@@ -763,7 +767,7 @@
 
   function cleanUltrarealPrompt(text) {
     let out = String(text || "").split(",").map((piece) => piece.trim().toLowerCase() === "solo" ? "alone" : piece).join(", ");
-    out = guardRealSimulationPrompt(out);
+    out = guardRealSimulationPrompt(out, true);
     const tuning = globalThis.LumenUltrarealTuning;
     if (tuning?.cleanPrompt) out = tuning.cleanPrompt(out);
     const noisy = new Set([

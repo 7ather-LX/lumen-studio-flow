@@ -8,6 +8,8 @@ const path = require("node:path");
 const L = path.resolve(__dirname, "..");
 const main = fs.readFileSync(path.join(L, "app", "main.cjs"), "utf8").replace(/\r\n/g, "\n");
 const app = fs.readFileSync(path.join(L, "app", "renderer", "app.js"), "utf8").replace(/\r\n/g, "\n");
+const UltrarealTuning = require(path.join(L, "app", "renderer", "ultrareal-tuning.js"));
+globalThis.LumenUltrarealTuning = UltrarealTuning;
 
 function sliceBetween(source, from, to) {
   const i = source.indexOf(from);
@@ -18,9 +20,9 @@ function sliceBetween(source, from, to) {
 }
 
 const mainHelpers = sliceBetween(main, "const FOOT_COVERING_LEGWEAR_RE", "function buildWorkflow(");
-const { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman, applyFootCloseupGuard } = new Function(`${mainHelpers}\nreturn { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman, applyFootCloseupGuard };`)();
+const { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman, applyFootCloseupGuard } = new Function("UltrarealTuning", `${mainHelpers}\nreturn { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman, applyFootCloseupGuard };`)(UltrarealTuning);
 
-const appHelpers = sliceBetween(app, "  function guardRealSimulationPrompt(text) {", "  function cleanUltrarealPrompt(text) {");
+const appHelpers = sliceBetween(app, "  function guardRealSimulationPrompt(text, ageAware = false) {", "  function cleanUltrarealPrompt(text) {");
 const cleanHelpers = sliceBetween(app, "  function cleanUltrarealPrompt(text) {", "  function composeFreePrompt(style) {");
 const { guardRealSimulationPrompt, simplifyRealSimulationUserPrompt, cleanUltrarealPrompt } = new Function(`${appHelpers}\n${cleanHelpers}\nreturn { guardRealSimulationPrompt, simplifyRealSimulationUserPrompt, cleanUltrarealPrompt };`)();
 

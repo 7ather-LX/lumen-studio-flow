@@ -2,6 +2,20 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.6.3 主要更新 · UltraReal 年龄/体型语义与去限制化修正
+
+- **删除 v0.6.2 的越界限制**：移除 UltraReal 的“服装优先/删除 naked body”规则、`full clothing` 负向特判，以及额外堆叠的分屏/双联/多格/重复人物负向。用户的正向服装/裸露内容与负向偏好不再被软件按安全倾向改写；只保留 v0.6.1 原有单主体负向和必要单画面正向锚点。
+- **删除全局成人化措辞**：v0.6.2 为纠正“五短”加入的 `adult figure / long graceful legs / one adult subject` 等词全部移除，不再把所有角色拉成高个成女。全身材质提示与负向也压缩：去掉 `shortened legs / oversized head / disproportionate limbs` 等会反向压制娇小角色的词。
+- **年龄/体型语义分开**：当用户明确写 `loli / petite / small frame / short stature / baby / infant / toddler / adult woman / mature woman / tall / long legs` 等年龄或体型词时，UltraReal 不再把 `1girl` 擅自改成 `one woman`，而用中性的 `one female character` 作为人数主体词，保留用户自己的年龄/体型标签；主进程单人锚点同步中性。明确写萝莉时保留 loli 与娇小/青春体型词，不生成婴儿词；明确写婴儿/幼儿时不会附加 loli/petite，且追加多婴儿/多幼儿的结构性反群像负向；明确写成女/高挑/成熟时不会附加娇小/青春词。
+- **官方角色体型提示**：对用户报告的蔚蓝档案娇小角色星野（`hoshino / takanashi hoshino (blue archive)`）与玛丽（`mari (blue archive)`）追加 `petite / small frame / short stature / youthful facial features`，并在单主体措辞中使用中性 `one female character`；用户显式写 `tall / mature / adult woman / large breasts` 等相反体型时不以角色提示覆盖用户请求。普通角色不会被全局缩小。
+- **保留有用的 v0.6.2 修复**：跨画风触发词清理（@anifr/@Semi2realisti/fine-texture）、全身脚趾锚点缩短、手部保护、材质/五官引导、全身单画面锚点及真实系单脚/特写保护都保留；CFG 6、30 步、无 LoRA 的独立 UltraReal 路径不变。
+- **负向清理只剔除直接反照片词**：只删 `real person / realistic human / realistic face / realistic lips / realistic nose / normal human skin / real skin texture / human skin` 等与 UltraReal 目标直接矛盾的完整标签；`western face / mature face / sharp jaw / heavy makeup / lipstick / nostrils` 等用户年龄/五官偏好不再被删除。仍保留有效的 anti-plastic 负向并做精确去重。
+- **头发材质精细优化（目标：真人 cosplay 假发）**：按用户参考，头发目标改为戴在头上的真实 cosplay 假发——细合成纤维、哑光纤维、柔和光泽、可见单根纤维、边缘飞丝、跨越主发束散落纤维、略毛躁发梢、分层修剪发尾、纤维粗细微差、自然假发发际线/分缝。在 UltraReal 最终正向最末追加该专用发丝块；删除会压制自然分缕的 `clumped hair`，并删除与参考目标相反的反假发负向 `wig-like hair / synthetic wig`；只保留 `anime hair / cel-shaded hair / smooth ribbon-like hair / flat hair sheets / solid hair chunks / helmet hair / solid hair mass / hard plastic shine / overly glossy hair` 等针对整片动漫发束与硬亮塑料感的权重负向。结果发侧和发尾出现更多细纤维、飞丝与分层，原本整片平滑的“动漫丝带”感减弱；但 UltraReal 底模的长发轮廓仍比真人摄影更风格化，仅靠提示词不能完全消除，若继续深入需要另加发丝专用 LoRA/模型，本轮没有为此破坏独立无 LoRA 流程。
+- **采样对照**：发丝实验对比 CFG 5 / 5.5 / 6、beta 调度器、dpmpp_2m、euler_a 和本地 `Anima_Detail_Tweaker` 0.5。CFG 对发丝几乎不变；beta/euler_a 把头发变成更平的整片；dpmpp 无发丝增益；Detail LoRA 有少量细节但未带来明显发质跨越且不属于 UltraReal 独立无 LoRA 依赖。因此最终仍保持 `er_sde + simple`、30 步、CFG 6、无 LoRA，只保留提示词侧的假发细纤维/飞丝优化。
+- **物理可信光影**：在 UltraReal 最终正向尾部追加与场景匹配的光照描述——白天使用一个一致太阳方向、接地接触影与投影方向对齐、天空/地面反弹补光、曝光高光不过溢且暗部可读、自然色；夜景/室内/昏暗场景使用“一个一致光源方向 + 接地阴影/环境反弹光”低光版本，绝不把日光强加给夜景。保持用户指定时间、地点和色调；负向仅追加与物理曝光/投影直接相关的轻量权重 `(overexposed:1.35) / (blown-out highlights:1.35) / (clipped white highlights:1.3) / (washed-out skin:1.25) / (inconsistent shadows:1.3) / (floating shadow:1.25) / (flat lighting:1.25)`，不改变场景内容。
+- **大众审美与防畸形（不按种族/肤色排序）**：UltraReal 正向增加 `naturally pretty face / balanced harmonious facial features / clear expressive eyes`，负向增加 `(ugly face:1.25) / (deformed face:1.3) / (grotesque facial distortion:1.25) / (cross-eyed:1.25) / (uncanny valley face:1.2) / (bad teeth:1.2)`，用于减少丑陋、五官畸变、歪眼、怪笑和烂牙等失败图；所有肤色/族裔按同一套美观与健康肤质规则处理，不写肤色等级、不写种族贬称、不把肤色当美丑标准。用户可在正向用正常、尊重的肤色/族裔外观词指定角色。
+- **验证**：Hoshino 原用户 seed `907105307`、批量 3 张，v0.6.1 旧安装版生成的三张为成人化/脚部抢镜/肢体缠绕；v0.6.3 同 seed 批量 3 张均为完整单人站立、四肢正常、娇小身材、无巨脚/无分屏。Mari 同 seed 也由高个成人变为娇小体型。显式 loli/baby/adult 的字符串语义回归通过。证据见任务报告 `REPORT-v0.6.3.md`。
+
 ## 0.6.2 主要更新 · 插件现实模拟（UltraReal）材质、比例与构图定向优化
 
 - **继续独立流程**：插件现实模拟仍是 `Anima_UltraReal_finetune_v3` 专用微调底模、无 LoRA 的 legacy 路径；不并入 `style-tuning.js` 的共享非 legacy 管线，精细质感、现实模拟、半现实模拟及全部其他画风流程不变。新增的 UltraReal 专用净化/材质规则独立放在 `app/renderer/ultrareal-tuning.js`。

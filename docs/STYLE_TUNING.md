@@ -1,4 +1,4 @@
-# Lumen Studio Flow 画风调参与验收表（v0.6.2）
+# Lumen Studio Flow 画风调参与验收表（v0.6.3）
 
 本文对应 `app/renderer/style-tuning.js` 的共享调参表。它是应用唯一的新画风提示词净化/收尾规则来源，主进程、普通创作页、故事画室和本地提示词编译都会读取它。**画风名代表画面介质，不只是一个可被其他提示词覆盖的标签。**
 
@@ -14,7 +14,7 @@
 
 ## 2. 当前 28 个画风
 
-“底模-当前”=跟随性能档所选 Anima 底模（质量档默认 `Anima-2.9B-preview-v1`，快速/低显存档 `anima-base-v1.0`）；“固定”=画风自身指定底模。非专属 LoRA 的新画风不再继承设置里的旧 25D LoRA，也不会继承 `follow-prompt` 的外部手动 LoRA。旧版画风的底模、LoRA 栈和默认词继续保留；其中真实模拟三档在 v0.6.1 定向修复了提示词、触发词和保护逻辑，UltraReal 在 v0.6.2 继续做了材质、比例与构图定向优化，详见第 6、7 节。
+“底模-当前”=跟随性能档所选 Anima 底模（质量档默认 `Anima-2.9B-preview-v1`，快速/低显存档 `anima-base-v1.0`）；“固定”=画风自身指定底模。非专属 LoRA 的新画风不再继承设置里的旧 25D LoRA，也不会继承 `follow-prompt` 的外部手动 LoRA。旧版画风的底模、LoRA 栈和默认词继续保留；其中真实模拟三档在 v0.6.1 定向修复了提示词、触发词和保护逻辑，UltraReal 在 v0.6.2 做了材质/构图优化、v0.6.3 修正年龄/体型语义并去掉越界限制，详见第 6、7、8 节。
 
 ### 2.1 新调参的 17 个画风
 
@@ -40,7 +40,7 @@
 
 新画风统一使用 `sampler=er_sde`、`scheduler=simple`。提示词净化按“媒介组”（旧赛璐珞默认、2.5D厚油、照片、手绘、水墨、黑白、Q版、版画、90年代、粉彩、电影、赛博）移除其他组的技术词，再追加本画风收尾；内容标签（主体、动作、服装、场景）保留。重复角色锚点不会在这里被折叠。
 
-### 2.2 保留旧模型路径的 11 个画风（真实三档在 v0.6.1 定向修复；UltraReal 在 v0.6.2 继续优化）
+### 2.2 保留旧模型路径的 11 个画风（真实三档在 v0.6.1 定向修复；UltraReal 在 v0.6.2/v0.6.3 继续优化）
 
 | ID / 显示名 | 底模 | 画风 LoRA（强度） | 步数 / CFG | 推荐参考重绘 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -50,13 +50,13 @@
 | `fine-texture` 精细质感 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 4.5 | 45% | 保留旧流程 |
 | `real-simulation` 现实模拟 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 6.0 | 85% | 模型路径不变；v0.6.1 保留身份/服装短 tag、特写单脚与构图修复 |
 | `semi-real-simulation` 半现实模拟 | `Anima-2.9B-preview-v1` | 三层质感 LoRA（`_40` 文件）0.75 / 0.70 / 0.75 | 30 / 6.0 | 50% | 模型路径不变；v0.6.1 保留身份/服装短 tag、特写单脚与构图修复 |
-| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；v0.6.1 起明确禁止继承任何全局/手动 25D LoRA，强度滑杆禁用并显示 0 | 30 / 6.0 | 50% | `@2025 score_8` 固定在正向最末；v0.6.2 加入 UltraReal 专用跨画风净化、材质/比例引导与构图保护（独立文件，不并入共享调参管线） |
+| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；v0.6.1 起明确禁止继承任何全局/手动 25D LoRA，强度滑杆禁用并显示 0 | 30 / 6.0 | 50% | `@2025 score_8` 固定在正向最末；v0.6.2 加入 UltraReal 专用跨画风净化、材质引导与构图保护；v0.6.3 修正年龄/体型语义、删除服装优先等越界限制（独立文件，不并入共享调参管线） |
 | `gal-3d` Galgame 3D | `MeinaMix-V10` Checkpoint | `make25d_type2_v100`（0.55，Checkpoint `LoraLoader`） | 30 / 5.0 | 50% | 保留旧流程 |
 | `bilibili-25d` B站精选2.5D | 当前 | `bilibili_2_5d_semi_anima_v1`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `25d-lora` 2.5D LoRA | `anima-base-v1.0` | `25d_anima_v4`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `target-25d` 目标2.5D | `anima-base-v1.0` | `25d_anima_v5`（0.45） | 30 / 4.5 | 55% | 保留旧流程 |
 
-这 11 个画风仍走旧的 `legacy` 模型/默认词分支。2.5D 厚涂/柔光、精细质感、Galgame、B站2.5D 等保留原参数；真实模拟三档在 v0.6.1 只修正了会互相冲突/吞内容的提示词与保护逻辑，没有把底层模型替换成其他画风，也没有并入 17 个新调参表。v0.6.2 的 UltraReal 修复同样只在它自己的独立路径和专用模块内生效；精细质感/现实/半现实及其他画风没有迁入共享管线，也没有更改底模、LoRA 或步数/CFG 默认值。
+这 11 个画风仍走旧的 `legacy` 模型/默认词分支。2.5D 厚涂/柔光、精细质感、Galgame、B站2.5D 等保留原参数；真实模拟三档在 v0.6.1 只修正了会互相冲突/吞内容的提示词与保护逻辑，没有把底层模型替换成其他画风，也没有并入 17 个新调参表。v0.6.2/v0.6.3 的 UltraReal 修复同样只在它自己的独立路径和专用模块内生效；精细质感/现实/半现实及其他画风没有迁入共享管线，也没有更改底模、LoRA 或步数/CFG 默认值。
 
 ## 3. 名称与效果验收
 
@@ -115,6 +115,8 @@
 
 ## 7. v0.6.2：UltraReal 材质、比例与构图定向优化
 
+> **历史说明（v0.6.3 修正）**：本节记录 v0.6.2 的实现与证据。v0.6.2 曾追加全局 `adult figure / long graceful legs`、服装优先/删除 naked 冲突、`full clothing` 负向特判、额外分屏负向等，这些在 v0.6.3 已被移除或收窄；当前行为以第 8 节为准。保留本节是为了保留“全身比例表术语会触发双联参考图”“旧脚趾巨块抢镜”等实测根因。
+
 ### 7.1 这次不改什么
 
 - **不把 UltraReal 迁入共享管线**：它仍是 legacy 独立路径，底模仍是 `Anima_UltraReal_finetune_v3.safetensors`，仍固定无 LoRA、30 步、CFG 6.0、`er_sde/simple`；没有改动精细质感、现实模拟、半现实模拟或其他 24 个画风的提示词拼装、模型、LoRA 或默认参数。
@@ -152,3 +154,49 @@
 - 质量档（1328×1768，1152×1536 + Hires 1.15；其他画幅随 Hires 放大）复测三组，UltraReal 仍保持写实/摄影微调风格，不变成精细质感或赛璐珞；UltraReal 元数据仍 `lora="" / loraStrength=0`；最终正向上仍只有一次 `@2025 score_8`，无 `fine-texture/@anifr/@Semi2realisti` 残留（第三组安全变体）。
 - **不夸大的边界**：UltraReal 是社区微调，仍有随机性，不保证任意 seed 的脸/手指/腿长都完美。v0.6.2 解决的是可复现的流程冲突、污染、过度脚趾锚点、材质引导缺失和服装/裸露逻辑矛盾，不是换底模或承诺每张完美。本次未生成任何裸体图像；第三组只复测白衬衫安全变体。后续使用者若要避免裸露，请直接不要输入 naked body，并在正向写清服装。
 - 复现素材、前后图与对照总图保存在任务目录 `results/ultra-opt/`；详细结论见任务报告 `REPORT-v0.6.2.md`。
+
+## 8. v0.6.3：无限制但按语义输出（年龄/体型/去限制化）
+
+### 8.1 原则
+
+这是本地无限制图片生成软件。“无限制”不等于随意替用户改变内容：用户指定萝莉就保持萝莉，指定婴儿/幼儿就保持婴儿/幼儿，指定成女/高挑就保持成女/高挑；软件不额外塞入强制的成人化、幼态化、穿衣偏好或安全倾向。v0.6.3 只做两类事：
+
+1. 保留/恢复用户要求的年龄、体型、服装、场景、动作和负向；
+2. 清掉画风级冲突（其他画风的触发词、与 UltraReal 直接矛盾的“不要真人”负向），补充有利于材质/构图且不改变用户语义的正向描述。
+
+### 8.2 删除 v0.6.2 的越界限制
+
+- 删除 `resolveClothingConflict`：不再在“明确服装 + naked body/nude”并存时优先保留服装，不再删除用户裸露标签。正向与内联/UI 负向按用户输入传递。
+- 删除 `full clothing` 特殊处理：即使正向有衬衫/长袖，也不会再为了让模型穿衣而删除用户负向里的 `full clothing`。
+- 删除 v0.6.2 额外堆叠的 `(split screen:1.5) / diptych / triptych / two panels / multiple panels / collage / duplicate figure / same face twice` 负向。保留的是 v0.6.1 原有 `REALISM_SINGLE_SUBJECT_NEG` 与全身单画面正向锚点，不再为了防分屏牺牲用户内容。
+- 删除 v0.6.2 全局 `naturally balanced adult figure / long graceful legs` 正向、`one adult woman` UltraReal 专项单人句、`shortened legs / oversized head / disproportionate limbs` 等体型负向。UltraReal 单主体默认词改为 `one woman, only one woman in frame, single person, solo female`；年龄/体型明确时改为 `one female character, only one person in frame, single person, solo female`。
+- 压缩全身材质标签：只保留面部和谐/眼神、健康真实皮肤/细纹/毛孔、单根柔软发丝/自然发丝光泽、真实织物/自然褶皱，以及按需的娇小/青春体型词；删除 `requested clothing colors preserved`、`fine flyaway hairs`、`gentle` 等冗余词。
+- 压缩 UltraReal 自带材质负向：保留塑料皮肤/蜡瓷玩偶皮/过度光滑合成皮/塑料发/假发感/头盔发/硬亮胶质发/变形脸/不对称眼；不再附加额外分屏/多格限制。
+- UltraReal 反向清理范围收窄为直接反照片标签：`real person / realistic human / realistic face / realistic lips / realistic nose / normal human skin / real skin texture / human skin` 以及跨画风触发词；`western face / nostrils / sharp nose / mature face / heavy makeup / sharp jaw / lipstick` 等年龄/五官偏好完整保留，完全相同的重复标签仅去重一次。特殊皮肤（jelly/metal/latex）仍不会被自然肤质词覆盖。
+- 头发负向不再包含 `clumped hair`（会压制自然的发束分缕），也删除反 cosplay 假发词 `wig-like hair / synthetic wig`；在 UltraReal 负向中只保留整片动漫发束/硬亮塑料类权重：`(anime hair:1.4) / (cel-shaded hair:1.4) / (smooth ribbon-like hair:1.3) / (flat hair sheets:1.3) / (solid hair chunks:1.3) / (helmet hair:1.35) / (solid hair mass:1.4) / (hard plastic shine:1.25) / (overly glossy hair:1.3)`；不再为了防分屏增加额外图像布局负向。
+
+### 8.3 年龄与体型语义分开
+
+- 渲染器在 UltraReal 清理时检测年龄/体型词或角色体型提示；命中时 `1girl` 不再改成 `one woman`，而改成 `one female character`。主进程 `applyRealismFootGuidance` 同步使用 `ULTRAREAL_NEUTRAL_SUBJECT_POS`，避免尾部再塞入 `one woman/one adult woman`。未指定年龄/体型的普通请求仍用 `one woman`，不全局改变默认风格。
+- **萝莉/娇小/childlike**：保留用户 `loli` 等原词；追加 `petite / small frame / short stature / youthful facial features`，并要求中性的 `one female character`。不得追加 baby/infant/toddler 词。`childlike`/`loli` 不会变成成女。
+- **婴儿/幼儿（baby/infant/toddler）**：保留用户原词；不追加 `loli / petite / small frame / short stature / youthful`；主进程单人负向额外加入 `(two babies:1.45), (two infants:1.45), (two toddlers:1.45), (multiple babies:1.45), (extra baby:1.4), (extra infant:1.4), (extra toddler:1.4)` 做结构性反群像，不改变婴儿本身。
+- **成女/成熟/高挑**：保留用户 `adult woman / mature woman / tall / long legs / curvy / large breasts` 等词；不会追加 petite/青春词。即使角色在官方娇小名单中，只要正向明确写 `tall / adult woman / mature / large breasts` 等，就不应用角色娇小提示。
+- **普通角色**：没有显式年龄/体型词时，不追加 petite/youthful，也不追加 adult/long legs；只保留材质/五官/服装词。
+- **官方角色娇小提示**：对用户报告的蔚蓝档案玛丽 `mari (blue archive)` 和星野 `hoshino / takanashi hoshino (blue archive)`，只追加体型提示 `petite / small frame / short stature / youthful facial features`，不追加 loli/baby 词。该表只用于纠正 UltraReal 默认成人化，不是全局体型数据库；其他角色请在提示词中使用 `petite/small frame/loli/baby/tall/mature` 等显式语义。
+- **负向**：用户明确写的 `mature face / sharp jaw / lipstick / heavy makeup` 等不再被 UltraReal 自动删除；这允许萝莉请求用负向压制成熟脸，也避免反向强制成人脸。
+- **大众审美与防畸形（不按种族/肤色排序）**：正向加入 `naturally pretty face / balanced harmonious facial features / clear expressive eyes`，与健康真实皮肤材质配套；负向加入 `(ugly face:1.25) / (deformed face:1.3) / (grotesque facial distortion:1.25) / (cross-eyed:1.25) / (uncanny valley face:1.2) / (bad teeth:1.2)`，减少丑陋、畸变、歪眼、怪笑、烂牙。该规则与肤色、族裔无关：不按肤色排列美丑、不写种族贬称、不把任何族群设为默认丑陋；用户可以在正向用正常、尊重的描述指定肤色/族裔外观。它只对应“人物要漂亮、不要丑陋/畸形”的通用审美与失败图过滤，不改变服装/裸露等内容限制。
+- **头发材质（v0.6.3 追加，目标为用户补充的 cosplay 假发参考）**：在 `UltraReal 最终正向最末`（所有默认词、手/脚锚点之后、`@2025 score_8` 之前）追加专用假发纤维块：`(realistic cosplay wig worn on the head:1.25), (fine synthetic wig fibers:1.3), (visible individual matte fibers:1.25), (soft sheen on synthetic fibers:1.15), (wispy flyaway fibers:1.25), (loose stray fibers crossing the main locks:1.2), (slightly frizzy wig ends:1.15), (layered cut wig ends:1.15), (subtle variation in fiber thickness:1.1), (realistic wig hairline and part:1.1)`。光头、明确无人或已含 `fine synthetic wig fibers` 的提示词不重复追加；主进程尾部调用 `UltrarealTuning.addHairGuidance`。重点不是“真人头皮长出的天然发”，而是戴着真实 cosplay 假发的细合成纤维、哑光、柔和反光与飞丝；不改变用户发型/颜色/长度。
+- **物理可信光影**：主进程在假发纤维块后再追加与场景匹配的自然语言光照——白天：`Natural physically plausible daylight with one consistent sun direction, grounded contact shadows and cast shadows aligned to that direction, soft sky and ground bounce light in shaded areas, balanced exposure with unclipped highlights and readable shadow detail, natural color.`；夜景/室内/月光/昏暗：`Natural physically plausible lighting with one consistent light direction, grounded contact shadows and cast shadows aligned to that source, soft ambient bounce light in shaded skin and hair, balanced exposure with unclipped highlights and readable shadow detail, natural color.`。按原 prompt 的时间/场景自动选版本，不把日光强加给夜景；不改用户指定色调。`addLightingGuidance` 幂等。负向仅增加与过曝和物理投影直接相关的轻量权重：`(overexposed:1.35), (blown-out highlights:1.35), (clipped white highlights:1.3), (washed-out skin:1.25), (inconsistent shadows:1.3), (floating shadow:1.25), (flat lighting:1.25)`；不添加其他内容/风格限制。
+
+### 8.4 实测
+
+- 用户三张 UltraReal 原图（seed `907105307`，批量 3，1325×1766）经源 JSON 确认是 **v0.6.1 安装版**：最终 prompt 仍含 `detailed toes / five distinct toes on each foot / one adult woman` 与大量脚趾负向，没有 v0.6.2 标记；本机安装版 asar 当时仍是 v0.6.1。用户报告的“比之前更差”是 v0.6.1 安装版的旧脚趾锚点问题，不等于 v0.6.2 新流程。
+- **v0.6.3 Hoshino 同 seed 批量 3**（低像素 768×1024；v0.6.3 代码）：三张均为单人、站立、完整全身、四肢正常、无巨脚/无肢体交缠/无分屏；体型为娇小纤细，追加 `petite/small frame/short stature/youthful facial features`，没有出现婴儿化或成女化。旧 v0.6.1 三张则是坐姿/脚部特写/身材成人化/肢体问题。
+- **Mari 同 seed**（1906613988，低像素）：v0.6.3 为完整单人站立、娇小体型，较 v0.6.2 的成女高个明显缩小；没有巨脚或分屏。
+- 显式 `loli`、`baby`、`adult woman` 的字符串/提示词回归：`loli` 保留 loli + 娇小/青春词、不出现 baby；`baby` 保留 baby、不出现 loli/petite/青春；`adult woman` 不出现 loli/petite/青春；`1girl, solo` 普通请求仍是 one woman。该验证仅做提示词语义与 QA，不生成任何婴儿/幼童/裸体图像。
+- 美观回归：Hoshino 同 seed 低像素加入 naturally pretty face/协调五官/清晰眼神/防畸形负向后，脸部观感更柔和讨喜，未出现族群/肤色硬编码；同一 seed 仍可能因光影/提示词变化出现局部低像素天空折线伪影（light/beauty 试验中见过），质量档最终 light2 图像未出现该天空伪影。模型仍非保证每张无伪影。
+- **头发 A/B**：先按“真人自然发丝”词（飞发、发际线碎发、自然分簇、发梢分叉、根梢色差）做了低像素/质量档对比，有少量飞发但整体发片仍偏整片；用户补充四张 cosplay 假发参考后确认目标应是“戴在头上的真实假发”，并且之前把 `wig-like hair / synthetic wig` 当负向会直接压制参考里的细纤维，是主要方向错误。改为假发纤维块后，同 Hoshino seed `907105307` 低像素及质量档下，发侧/发尾的细合成纤维、飞丝、散落细束和分层发尾更明显，平滑“动漫丝带”和硬亮塑料感减弱，更接近参考假发的纤维质感。仍保留 UltraReal 底模特有长发轮廓，不声称等同真人实拍天然发。
+- **头发采样对照**：CFG 5.0/5.5 与 6.0 对头发轮廓几乎无差别；beta 调度器把长发变成更平的整片、euler_a 也变平、dpmpp_2m 无发丝增益；本地 `Anima_Detail_Tweaker` 0.5 只带来少量细节但不足以改变整体发质，且不属于当前 UltraReal 无 LoRA 依赖，故均未采用。最终保持 er_sde + simple、30 步、CFG 6、无 LoRA。
+- **光影 A/B**：Hoshino 同 seed 低像素试验中，只加正向日光描述（light1）时高光仍过曝且出现天空色阶异常；追加曝光/投影负向权重后（light2），泳衣/皮肤高光收敛、云层与人物脚下接触影/沙地投影更一致，低像素天空伪影消失。质量档最终以 light2 结果为准；夜景 Satono 的卧室/月光提示走低光版本，不引入太阳方向。模型仍非物理渲染器，特定 seed 可能出现局部生成噪点，不能保证每张无伪影。
+- 质量档 Hoshino 批量 3 与打包版最终复核另见 `REPORT-v0.6.3.md`。
+- 边界：UltraReal 仍是写实微调，二次元原始画风与写实脸之间的差距不可能完全消失；1girl→中性主体词与角色体型提示是消除“强行成女/幼态”冲突，不保证每 seed 的骨骼/手指/发丝完美。模型随机性仍在，建议需要精准体型时在正向写清 `loli/petite/baby/tall/mature` 等语义并固定 seed。

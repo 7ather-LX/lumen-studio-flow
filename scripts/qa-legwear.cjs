@@ -88,7 +88,7 @@ add("现实模拟特殊镜头安全保护不再强插 bare feet，改包脚袜�
 });
 
 add("真实/半现实保留角色、服装与袜子短tag，只清除画风包装", () => {
-  const gs = renderer.indexOf("  function guardRealSimulationPrompt(text) {");
+  const gs = renderer.indexOf("  function guardRealSimulationPrompt(text, ageAware = false) {");
   const fe = renderer.indexOf("  function composeFreePrompt(style) {", gs);
   assert(gs >= 0 && fe > gs, "真实系短tag清理函数缺失");
   const realFns = new Function(`${renderer.slice(gs, fe)}\nreturn { guardRealSimulationPrompt, simplifyRealSimulationUserPrompt, cleanUltrarealPrompt, withUltrarealTrigger };`)();

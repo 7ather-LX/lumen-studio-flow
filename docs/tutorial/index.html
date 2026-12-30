@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Lumen Studio Flow 图文手册 · v0.6.2</title>
+<title>Lumen Studio Flow 图文手册 · v0.6.3</title>
 <style>
   :root { color-scheme: dark; --bg:#0c100d; --panel:#111711; --panel2:#151c15; --line:#2a3329; --text:#e7ece3; --muted:#aebbaa; --dim:#7d8c7e; --lime:#d6ff79; --lime-dim:#b0d667; --gold:#e2c27a; --blue:#8bddff; --danger:#ff9c9c; }
   * { box-sizing: border-box; }
@@ -137,7 +137,7 @@
 <header class="hero">
   <div class="eyebrow">Lumen Studio Flow · Local-first AI Image Studio</div>
   <h1>本地 AI 绘画图文手册</h1>
-  <p class="lead">从下载安装、第一张图，到每个按钮、每组参数和故障排查。对应 <b>v0.6.2</b>：继续保留真实模拟系列与 UltraReal 的独立生成路径，只针对插件现实模拟做材质、比例与构图定向优化——清除精细质感触发词/反照片负向残留，增加脸部/发丝/皮肤/布料/身材引导，减掉全身旧版巨型脚趾锚点，清理“服装 + naked body”直接冲突；同时保留 v0.6.1 的真实系保护、v0.6.0 的画风保真、黑白强制灰度、水墨淡彩与画集时间混排。</p>
+  <p class="lead">从下载安装、第一张图，到每个按钮、每组参数和故障排查。对应 <b>v0.6.3</b>：UltraReal 继续独立流程；本轮修正年龄/体型语义并去掉 v0.6.2 的越界限制——删除全局成人/长腿引导、服装优先/删除裸体标签、full clothing 特判和额外分屏负向；loli/娇小/婴儿/成女/高挑等由用户语义决定，1girl 在年龄/体型明确时用中性主体词。保留材质/五官/布料引导、全身短脚部锚点、单画面锚点与 v0.6.1 真实系保护。</p>
   <div class="badges"><span class="badge hot">v0.4.6</span><span class="badge">收藏为独立插画</span><span class="badge">故事画面多选批删</span><span class="badge">旧新稿并列+旧版标记</span><span class="badge">归档卡片批量删除</span></div>
 </header>
 
@@ -683,12 +683,22 @@
   <p><b>v0.6.1 现在的做法：</b>UltraReal 不再继承任何全局/手动 25D LoRA（强度滑杆禁用并显示0），@2025 score_8 在最终正向最末且只出现一次，负向不再含触发词；渲染器先拆 PROMPT/NEGATIVE 再组合风格词，内联负向合并到负向字段。现实/半现实只去质量词和 2.5D/赛璐珞/油光等画风包装，角色、服装、表情、动作、机位、场景短tag全部保留。真实系脸部+脚部近景遇到明确构图时不再改成全身、不再强加精确两臂两腿；脚部保护只在需要时补版面，有鞋证据且手中未持物才加持鞋锚点。真实三档的脸+单脚近景改用 one visible foot / second foot out of frame 与第二只脚负面，普通双脚场景仍用双脚保护。主进程还统一记录实际加载的 LoRA 与逐项强度，不再把未加载的配置 LoRA 写进元数据。</p>
   <p><b>验证与边界：</b>用同一提示词、seed 1651099246、同一工作流分别跑了 896×896 低像素对照和 1472×1472（质量档 1280 + Hires 1.15、30+10 步）真实三档复测；修复后 real-simulation 恢复蓝领/红结/心形瞳/紫甲与手持工具，UltraReal 元数据 lora 为空、触发词位于正向末尾且无全身/特写冲突。模型自身仍有随机性：UltraReal 的复杂脚趾/服饰细节并非每 seed 完美，残余比例/脚趾问题需多抽择优或使用参考图；参数与证据见 docs/STYLE_TUNING.md 第6节及任务报告 REPORT-v0.6.1.md。</p>
   <p>本手册随 Lumen Studio Flow v0.6.1 更新；继续包含 v0.6.0 画风保真重构、v0.5.0高清原图拖出/手机互联/Android伴侣、v0.4.6收藏独立插画/批量删除/旧新版本标记、v0.4.5服装未知翻译/连续性/JSON容错、v0.4.4逐张查看、v0.4.3已选本地无审查9B/缺图补画、v0.4.2长故事/严格本地等。模型仍有随机性，以实际测试和源文件为准。</p>
-  <h3>20.14 v0.6.2：插件现实模拟（UltraReal）材质、比例与构图优化</h3>
+  <h3>20.14 v0.6.2（历史）：插件现实模拟（UltraReal）材质、比例与构图优化</h3>
+  <p><b>v0.6.3 修正说明：</b>本节记录 v0.6.2 的实现；其中的全局成人/长腿、服装优先/删除裸体冲突、full clothing 负向特判和额外分屏负向已在 v0.6.3 删除。当前年龄/体型与无限制原则见 20.15。</p>
   <p><b>为什么不统一管线：</b>v0.6.2 仍不让 UltraReal/精细质感/现实/半现实迁入共享 style-tuning 管线。UltraReal 仍是 Anima_UltraReal_finetune_v3 独立微调底模、无 LoRA、30步/CFG6/er_sde+simple 的 legacy 路径；本轮只改它自己的提示词净化与约束，其他画风不动。</p>
   <p><b>具体修复：</b>①清掉精细质感遗留的 @anifr/@Semi2realisti/@skintextureV1/fine-texture 等触发词，UltraReal 自己的摄影触发词保留；②如果复制来的负向带 Fine Texture 的 real person / western face / realistic lips / realistic nose / normal human skin / full clothing 等反照片/反穿衣约束，仅对 UltraReal 按完整标签剔除并去重，保留用户其他有效负向；③增加自然对称五官、真实肤质/细纹、柔软独立发丝与自然发丝光泽、布料织纹/褶皱/服装原色、自然成人身材与修长腿部；④负向增加塑料皮肤/蜡瓷玩偶皮/塑料发/假发/头盔发/硬亮胶质发/变形脸/不自然比例/双联分屏等；⑤全身边框只保留短的自然脚部结构提示，跳过旧版数百 token 的脚趾权重块，手部保护保留；⑥正向若同时写明确服装和 naked body/nude 等，优先保留服装并剔除裸露冲突词。</p>
   <p><b>A/B 中发现的坑：</b>全身不要写 head-to-body ratio / torso-to-leg proportions / balanced head-to-body ratio 等“比例表”术语：实测 UltraReal 会把它读成多视图比例图，同 seed 生成左右两个同一人物。因此全身用较短材质标签 + 连续全身单画面锚点，中近景/特写才使用自然语言核心描述；显式 jelly-like / metal / latex 等特殊皮肤不会被“健康自然皮肤”覆盖。该坑已写进 docs/STYLE_TUNING.md 第7节，后续不要回退。</p>
   <p><b>实测与边界：</b>用户三组提示词同 seed 对照：Mari（seed 1906613988）旧版低像素巨脚近景→新版完整单人全身；Alsace（seed 908897760）白泳衣/蓝开衫/蓝长发稳定，发丝与皮肤塑料感减轻；Satono（seed 1687735314）含 naked body 的第三组改用白衬衫/正常肤色的安全变体，旧版蓝皮怪异脸→新版自然肤色、白衬衫、马耳、棕发与正常五官，未生成裸露图片。质量档下 UltraReal 仍是写实/摄影微调，不变成赛璐珞/插画。CFG 对比 4.5/5.0/6.0：4.5–5.0 更柔但更偏动漫/玩偶，6.0 更接近旧版写实质感，故保持 6.0。模型仍有随机性，不保证每 seed 的手指/比例完美；证据见任务报告 REPORT-v0.6.2.md。</p>
   <p>本手册随 Lumen Studio Flow v0.6.2 更新；继续保留 v0.6.1 真实模拟修复、v0.6.0 画风保真重构、v0.5.0高清原图拖出/手机互联/Android伴侣、v0.4.6收藏独立插画/批量删除/旧新版本标记、v0.4.5服装未知翻译/连续性/JSON容错、v0.4.4逐张查看、v0.4.3已选本地无审查9B/缺图补画、v0.4.2长故事/严格本地等。模型仍有随机性，以实际测试和源文件为准。</p>
+  <h3>20.15 v0.6.3：无限制但按语义输出——年龄/体型修正</h3>
+  <p><b>原则：</b>本地无限制软件不额外限制内容，也不替用户改内容。用户写萝莉就保持萝莉、写婴儿/幼儿就保持婴儿/幼儿、写成女或高挑就保持成女/高挑；不添加强制成人、幼态、穿衣或无衣倾向。v0.6.3 只保留用户年龄/体型/服装/动作/负向语义，清理跨画风触发词，并补充不改变语义的材质/构图引导。</p>
+  <p><b>删除的越界限制：</b>①不再在“明确服装 + naked body/nude”并存时优先保留衣服/删除裸露标签；②不再为让模型穿衣而删除用户负向里的 full clothing；③不再追加额外的 split screen/diptych/triptych/two panels/multiple panels/collage/duplicate figure/same face twice 负向；④删除 v0.6.2 的 naturally balanced adult figure / long graceful legs / one adult woman 等全局成人化词；⑤删除 shortened legs / oversized head / disproportionate limbs 等会压制娇小体型的负向；⑥UltraReal 负向只剔除 real person / realistic lips / realistic nose / normal human skin 等直接反照片完整标签，保留 mature face / sharp jaw / lipstick / western face / nostrils 等年龄与五官偏好。</p>
+  <p><b>年龄/体型语义：</b>普通 1girl/solo 仍转 one woman；一旦正向含 loli、petite、small frame、short stature、baby、infant、toddler、adult woman、mature woman、tall、long legs 等年龄或体型词，则改成 one female character，主进程单人锚点也使用中性词，用户原标签原样保留。loli/娇小：保留 loli 并追加 petite / small frame / short stature / youthful facial features，不出现 baby/infant/toddler；baby/infant/toddler：保留原词，不加 loli/petite/青春词，只加多婴儿/多幼儿的结构性反群像负向；adult/mature/tall：不加娇小/青春词。玛丽和星野（mari/hoshino/takanashi hoshino 的 blue archive 标签）有官方角色娇小提示，但用户明确写 tall/mature/adult woman/large breasts 时以用户请求优先；普通角色不全局缩小。</p>
+  <p><b>实测：</b>源 JSON 确认用户新报的三张 Hoshino（seed 907105307、批量 3、1325×1766）是 v0.6.1 安装版旧流程（仍含 detailed toes / five distinct toes on each foot / one adult woman，未含 v0.6.2 标记）；本机安装版当时仍是 v0.6.1。v0.6.3 同 seed 批量 3 低像素与质量档均为单人站立、完整全身、娇小纤细、四肢/脚部正常、无巨脚/无分屏；v0.6.1 旧版三张是脚部特写/坐姿/成人化/肢体问题。Mari 同 seed 也从 v0.6.2 的成女高个变为娇小体型。显式 loli/baby/adult 字符串回归确认 loli 不出 baby、不变成女，baby 不出现 loli/petite/青春，adult 不被幼态化；不生成婴儿/幼童/裸体测试图。模型随机性仍在，需要精准体型时请在正向写明 loli/petite/baby/toddler/tall/mature 等词。详见 docs/STYLE_TUNING.md 第8节与任务报告 REPORT-v0.6.3.md。</p>
+  <p><b>头发材质追加（目标：真人 cosplay 假发）：</b>用户补充四张参考后确认，目标应是戴在头上的真实 cosplay 假发质感——细合成纤维、哑光、柔和反光、边缘飞丝和分层发尾，不是真人头皮天然发。此前把 wig-like hair / synthetic wig 当负向，直接压制了假发纤维，这是方向错误。现正向末尾追加 realistic cosplay wig worn on the head、fine synthetic wig fibers、visible individual matte fibers、soft sheen on synthetic fibers、wispy flyaway fibers、loose stray fibers crossing the main locks、slightly frizzy wig ends、layered cut wig ends、subtle variation in fiber thickness、realistic wig hairline and part；删除 clumped hair 与反假发负向，只保留 anime hair、cel-shaded hair、smooth ribbon-like hair、flat hair sheets、solid hair chunks、helmet hair、solid hair mass、hard plastic shine、overly glossy hair 等整片动漫发束/硬塑料高光负向。实测同 seed 发侧和发尾出现更多细纤维、飞丝、散落细束与分层，平滑动漫丝带感与硬亮高光减弱，向参考假发靠近；底模长发轮廓仍偏风格化。CFG 5/5.5、beta、euler_a、dpmpp_2m 和本地 Detail LoRA 对照均未优于当前 er_sde+simple/CFG6/无LoRA，参数保持不变。</p>
+  <p><b>物理光影追加：</b>UltraReal 尾端在假发纤维后追加与场景匹配的自然语言光照：白天一个一致太阳方向、接地接触影与投影对齐、天空/地面反弹补光、高光不过溢且暗部可读、自然色；夜景/卧室/月光/昏暗自动用“一个一致光源方向 + 接地影/环境反弹光”的低光版本，不把太阳方向强加给夜景。负向仅增加过曝、高光溢出、过白皮肤、投影方向不一致、悬空阴影、平光等轻量权重。Hoshino 同 seed 低像素试验中只加正向时仍过曝并有天空色阶异常，追加负向后高光收敛、人物与脚下接触影及地面投影更一致；保留用户时间/场景/色调。</p>
+  <p><b>大众审美与防畸形（前提）：</b>UltraReal 正向加入 naturally pretty face、balanced harmonious facial features、clear expressive eyes 与健康真实肤质；负向加入 ugly face、deformed face、grotesque facial distortion、cross-eyed、uncanny valley face、bad teeth 等低权重，专门压掉丑陋/畸形/歪眼/怪笑/烂牙等失败图。此规则对所有肤色和族裔相同，不按种族排美丑、不写种族贬称、不硬编码任何族群；用户可用正常尊重的肤色/族裔外观词指定角色。Hoshino 同 seed 低像素实测面部更柔和讨喜，但特定低像素试验仍出现过天空折线伪影；最终质量档 light2 复核无该天空伪影。</p>
+  <p>本手册随 Lumen Studio Flow v0.6.3 更新；继续保留 v0.6.2 UltraReal 材质/构图引导与 v0.6.1 真实模拟修复、v0.6.0 画风保真重构、v0.5.0高清原图拖出/手机互联/Android伴侣、v0.4.6收藏独立插画/批量删除/旧新版本标记、v0.4.5服装未知翻译/连续性/JSON容错、v0.4.4逐张查看、v0.4.3已选本地无审查9B/缺图补画、v0.4.2长故事/严格本地等。模型仍有随机性，以实际测试和源文件为准。</p>
   <h3>20.4 故事画室：本地无字连环画</h3>
   <p><b>定位：</b>左侧第 11 项“故事画室”是独立的结构化编辑器，不用普通聊天框修改大纲。一页是一张完整无字插画，不做漫画分格、气泡、对白或图中文字；图片之间靠同一角色的稳定外观、项目级锁定画风、逐页服装/临时状态和相邻页衔接建立联系。</p>
   <p><b>① 故事与分页大纲：</b>新建时填写故事想法（主人公、地点、事件顺序、如何收尾越具体越好）、期望页数、全册锁定画风、画幅、生成档位。本地 AI 通过独立的任务 JSON 格式返回标题、实体与 pages。角色库已有角色自动带入权威 canonical 与稳定外观；模型凭空添加的人形/道具会被确定性过滤，用户故事里确实出现的非人新实体（如 Blue Slime）保留并标“待核对”。大纲页卡可直接编辑剧情、服装、状态、场景、动作、镜头等；节拍可拖动到别页或用按钮移动，页面可增删/上下移动/锁定。修改上游只把相关页及后续页的旧关键词与旧图标待更新，不删除图片或满意稿。支持撤销/重做（本次编辑会话）与本机自动保存、项目历史备份。注意：自动大纲仍可能有拟人措辞、状态含糊或漏绑定，生成前应检查“待核对”角色与每页 cast/服装/状态。</p>

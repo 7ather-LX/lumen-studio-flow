@@ -1001,13 +1001,16 @@ const REALISM_FOOT_ANATOMY_NEG = "(fused toes:1.5), (missing toes:1.5), (extra t
 const SEMI_FOOT_WEIGHTS_POS = "(five distinct toes on each foot:1.45), (five visible toes on both feet:1.4), (individually separated toes:1.4), (realistic toes:1.3), (visible toe gaps:1.35), (correct number of toes:1.35), (natural toe proportions:1.3), (each toe clearly defined:1.3)";
 const SEMI_FOOT_WEIGHTS_NEG = "(fused toes:1.6), (fused toe:1.55), (extra toes:1.55), (missing toes:1.55), (toe fusion:1.5), (toes merged together:1.55), (mitten feet:1.45), (webbed toes:1.4), (featureless sole:1.4), (toe buds:1.35), (fewer toes:1.45)";
 const REALISM_SINGLE_SUBJECT_POS = "one adult woman, only one woman in frame, single person, solo female";
+const ULTRAREAL_SINGLE_SUBJECT_POS = "one woman, only one woman in frame, single person, solo female";
+const ULTRAREAL_NEUTRAL_SUBJECT_POS = "one female character, only one person in frame, single person, solo female";
+const ULTRAREAL_INFANT_NEG = "(two babies:1.45), (two infants:1.45), (two toddlers:1.45), (multiple babies:1.45), (extra baby:1.4), (extra infant:1.4), (extra toddler:1.4)";
 const REALISM_SINGLE_SUBJECT_NEG = "(two women:1.45), (two girls:1.45), (multiple women:1.45), (multiple girls:1.45), (duplicate woman:1.4), (cloned woman:1.35), (second woman:1.45), (extra person:1.4), (extra woman:1.4), (same woman shown twice:1.3), (twin women:1.35), (split screen:1.25), (mirrored people:1.25)";
-const ULTRAREAL_FULL_BODY_POS = "(single continuous full-body frame:1.4), (one complete figure from head to toe:1.4), (full-length portrait:1.35), (whole body visible:1.3), (centered standing pose:1.2), one unbroken scene, one complete person";
+const ULTRAREAL_FULL_BODY_POS = "(single continuous full-body frame:1.4), (one complete figure from head to toe:1.4), (full-length portrait:1.35), (whole body visible:1.3), (centered full-body framing:1.2), one unbroken scene, one complete person";
 
 function promptRequestsSingleHuman(prompt) {
   const text = String(prompt || "");
   return /(^|,|\s)(solo|1girl|1boy)(,|\s|$)/i.test(text)
-    || /\b(?:one|1|single)\s+(?:adult\s+)?(?:woman|girl|man|boy|person)\b/i.test(text);
+    || /\b(?:one|1|single)\s+(?:adult\s+)?(?:woman|girl|man|boy|person|female character)\b/i.test(text);
 }
 
 function applyRealismFootGuidance(prompt, negative, style, singleSubject = false) {
@@ -1017,11 +1020,14 @@ function applyRealismFootGuidance(prompt, negative, style, singleSubject = false
   if (!REALISTIC_STYLE_IDS.has(id)) return { prompt: p, negative: n };
   const hosiery = footCoveringLegwearPieces(p);
   const explicitFeet = /\b(?:feet|foot|toes?|soles?|barefoot|footwear)\b|脚趾|脚掌|脚底|足部|裸足/i.test(p);
-  // Renderer replaced 1girl/solo with one woman/alone. A tail-position natural
-  // sentence plus immediately-prefixed weighted negative was the combination
-  // that held single-subject on the hard seed for all three real models.
-  if (singleSubject && !p.includes("only one woman in frame")) {
-    p += ", " + REALISM_SINGLE_SUBJECT_POS;
+  // The renderer replaces 1girl/solo with a subject/alone phrase. For UltraReal
+  // the subject may be neutral ("one female character") when age/build tags are
+  // present, so a loli/child/baby request is not turned into "one woman".
+  // A tail-position natural sentence plus immediately-prefixed weighted negative
+  // was the combination that held single-subject on the hard seed.
+  if (singleSubject && !p.includes("only one woman in frame") && !p.includes("only one person in frame")) {
+    const ultraAnchor = UltrarealTuning.usesNeutralSubject(p) ? ULTRAREAL_NEUTRAL_SUBJECT_POS : ULTRAREAL_SINGLE_SUBJECT_POS;
+    p += ", " + (id === "ultrareal" ? ultraAnchor : REALISM_SINGLE_SUBJECT_POS);
   }
   const negativePrefixes = [];
   if (hosiery.length && explicitFeet) {
@@ -1033,7 +1039,11 @@ function applyRealismFootGuidance(prompt, negative, style, singleSubject = false
       negativePrefixes.push(REALISM_FOOT_ANATOMY_NEG);
     }
   }
-  if (singleSubject && !n.includes("(two women:1.45)")) negativePrefixes.push(REALISM_SINGLE_SUBJECT_NEG);
+  if (singleSubject && !n.includes("(two women:1.45)")) {
+    negativePrefixes.push(id === "ultrareal" && UltrarealTuning.usesInfantSubject(p)
+      ? `${ULTRAREAL_INFANT_NEG}, ${REALISM_SINGLE_SUBJECT_NEG}`
+      : REALISM_SINGLE_SUBJECT_NEG);
+  }
   if (negativePrefixes.length) n = negativePrefixes.join(", ") + ", " + n;
   return { prompt: p, negative: n };
 }
@@ -1464,6 +1474,8 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     if (ultrarealIncidentalFeet && promptRequestsSingleHuman(prompt) && !prompt.includes("single continuous full-body frame")) {
       prompt += ", " + ULTRAREAL_FULL_BODY_POS;
     }
+    prompt = UltrarealTuning.addHairGuidance(prompt);
+    prompt = UltrarealTuning.addLightingGuidance(prompt);
     // Keep the finetune trigger at the very end of POSITIVE. Repair old/custom
     // callers that appended it after an inline NEGATIVE block (it ended up in
     // the negative and silently stopped triggering the finetune).

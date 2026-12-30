@@ -39,8 +39,8 @@ const state = { style: "ultrareal", visionContext: null };
 const rendererBlocks = [
   sliceBetween(app, "  function splitPastedPromptSections(text) {", "  function characterCandidates(idea) {", "prompt split/generation negative"),
   sliceBetween(app, "  function styleSuffix(style) {", "  const FOOT_COVERING_LEGWEAR_RE", "styleSuffix"),
-  sliceBetween(app, "  const FOOT_COVERING_LEGWEAR_RE", "  function guardRealSimulationPrompt(text) {", "legwear + footwear"),
-  sliceBetween(app, "  function guardRealSimulationPrompt(text) {", "  function composeFreePrompt(style) {", "real prompt guards"),
+  sliceBetween(app, "  const FOOT_COVERING_LEGWEAR_RE", "  function guardRealSimulationPrompt(text, ageAware = false) {", "legwear + footwear"),
+  sliceBetween(app, "  function guardRealSimulationPrompt(text, ageAware = false) {", "  function composeFreePrompt(style) {", "real prompt guards"),
   sliceBetween(app, "  function composeFreePrompt(style) {", "  // 从创作区原始提示词读取", "composeFreePrompt"),
   sliceBetween(app, "  function visionFootCloseupAnchors(context, prompt) {", "  // First-person images need explicit role→object binding", "visionFootCloseupAnchors"),
   sliceBetween(app, "  function visionPovAnchors(context, prompt) {", "  const VISION_GENERIC_STYLE_TAGS", "visionPovAnchors"),
@@ -103,42 +103,46 @@ test("现实模拟/半现实模拟：同一输入保留身份/服装/动作短ta
   }
 });
 
-test("UltraReal 专用净化：清除精细质感触发词，服装优先化解裸露冲突", () => {
+test("UltraReal 专用净化：只清跨画风触发词，不改写用户的服装/裸露内容", () => {
   state.style = "ultrareal";
   dom["#prompt"].value = "masterpiece, @anifr, @Semi2realisti, fine-texture, 1girl, solo, satono diamond (umamusume), horse ears, long sleeves, white shirt, very long brown hair, naked body, semi-transparent jelly-like skin texture, bedroom, night, medium shot";
   dom["#negative"].value = "bad anatomy";
   const prompt = renderer.composeFreePrompt(STYLES.ultrareal);
   for (const junk of ["@anifr", "@Semi2realisti", "fine-texture"]) assert.ok(!prompt.toLowerCase().includes(junk.toLowerCase()), `残留外部画风触发词：${junk}`);
   assert.ok(prompt.includes("long sleeves") && prompt.includes("white shirt"), "请求的服装丢失");
-  assert.ok(!/\bnaked body\b/i.test(prompt), "服装与裸露冲突时仍保留裸露");
+  assert.ok(prompt.includes("naked body"), "本地无限制模式不应擅自删除用户正向内容");
   assert.ok(prompt.includes("semi-transparent jelly-like skin texture"), "非裸露的明确材质创意被误删");
   assert.ok(prompt.endsWith("@2025 score_8") && (prompt.match(/@2025 score_8/gi) || []).length === 1, "触发词位置/次数错误");
 });
 
-test("UltraReal 专用负向：剔除精细质感反照片词、去重，保留反塑料与用户负向", () => {
+test("UltraReal 专用负向：剔除跨画风反照片词、去重，不按服装偏好改写用户负向", () => {
   state.style = "ultrareal";
   dom["#prompt"].value = "one woman, long sleeves, white shirt, portrait";
-  dom["#negative"].value = "worst quality, blurry, worst quality, @anifr, fine-texture, real person, western face, realistic lips, realistic nose, nostrils, normal human skin, full clothing, plastic, extra fingers";
+  dom["#negative"].value = "worst quality, blurry, worst quality, @anifr, fine-texture, real person, western face, realistic lips, realistic nose, nostrils, sharp nose, mature face, heavy makeup, sharp jaw, lipstick, normal human skin, full clothing, plastic, extra fingers";
   const negative = renderer.generationNegative(STYLES.ultrareal, dom["#prompt"].value);
-  for (const bad of ["real person", "western face", "realistic lips", "realistic nose", "nostrils", "normal human skin", "full clothing", "@anifr", "fine-texture"]) assert.ok(!negative.toLowerCase().includes(bad), `仍含 UltraReal 冲突负向：${bad}`);
+  for (const bad of ["real person", "realistic lips", "realistic nose", "normal human skin", "@anifr", "fine-texture"]) assert.ok(!negative.toLowerCase().includes(bad), `仍含 UltraReal 直接反照片负向：${bad}`);
+  for (const keep of ["western face", "nostrils", "sharp nose", "mature face", "heavy makeup", "sharp jaw", "lipstick"]) assert.ok(negative.includes(keep), `不应擅自删除用户的年龄/五官偏好负向：${keep}`);
+  assert.ok(negative.includes("full clothing"), "不应为了强制穿衣删除用户负向");
   assert.equal((negative.match(/\bworst quality\b/gi) || []).length, 1, "重复负向未去重");
-  assert.ok(negative.includes("plastic") && negative.includes("extra fingers") && negative.includes("plastic hair"), "有效材质/结构负向丢失");
+  assert.ok(negative.includes("plastic") && negative.includes("extra fingers") && negative.includes("plastic skin"), "有效材质/结构负向丢失");
+  assert.ok(negative.includes("anime hair") && negative.includes("cel-shaded hair") && negative.includes("helmet hair"), "头发材质负向缺失");
+  assert.ok(!negative.includes("clumped hair"), "不应禁止自然头发分缕");
+  assert.ok(!negative.includes("wig-like hair") && !negative.includes("synthetic wig"), "真实 cosplay 假发目标不应被反假发负向压制");
   const noGarment = UltrarealTuning.sanitizeNegative("portrait, bad anatomy", "one woman, close-up");
   assert.ok(noGarment.includes("portrait"), "多词负向标签被误删");
 });
 
 test("UltraReal 引导：全身用短材质标签、中近景用自然语言，按机位与明确材质内容条件启用", () => {
   const full = UltrarealTuning.addRealismGuidance("one woman, long hair, white shirt, full body, beach");
-  assert.ok(full.includes("natural balanced facial harmony") && full.includes("clear expressive eyes"), "全身缺面部引导");
+  assert.ok(full.includes("naturally pretty face") && full.includes("balanced harmonious facial features") && full.includes("clear expressive eyes"), "全身缺美观/协调面部引导");
   assert.ok(full.includes("healthy realistic skin") && full.includes("fine natural skin texture") && full.includes("subtle natural pores"), "全身缺皮肤真实材质");
-  assert.ok(full.includes("individual soft hair strands") && full.includes("gentle natural hair sheen"), "全身缺发丝材质");
-  assert.ok(full.includes("requested clothing colors preserved") && full.includes("realistic woven fabric texture") && full.includes("white shirt"), "全身缺服装布料描述");
-  assert.ok(full.includes("naturally balanced adult figure") && full.includes("long graceful legs"), "全身缺比例引导");
+  assert.ok(full.includes("realistic fabric texture") && full.includes("natural fabric folds") && full.includes("white shirt"), "全身缺服装布料描述");
+  assert.ok(!/adult figure|long graceful legs|long legs/i.test(full), "不应全局强制成人化/长腿体型");
   assert.ok(!/head-to-body ratio|torso-to-leg proportions/i.test(full), "全身使用易触发双联参考图的比例表术语");
   assert.equal(UltrarealTuning.addRealismGuidance(full), full, "全身引导不幂等");
   assert.ok(full.length < 420, "全身引导过长，易稀释主体约束");
   const medium = UltrarealTuning.addRealismGuidance("one woman, white shirt, medium shot, bedroom");
-  assert.ok(medium.includes("natural candid photograph of the requested adult subject") && medium.includes("healthy realistic skin"), "中近景缺自然语言材质描述");
+  assert.ok(medium.includes("natural candid photograph of the requested subject") && medium.includes("healthy realistic skin"), "中近景缺自然语言材质描述");
   assert.ok(!medium.includes("naturally long legs") && !medium.includes("long graceful legs"), "中景被强塞腿长");
   assert.equal(UltrarealTuning.addRealismGuidance(medium), medium, "中近景引导不幂等");
   const jelly = UltrarealTuning.addRealismGuidance("one woman, white shirt, full body, semi-transparent jelly-like skin texture");
@@ -148,10 +152,61 @@ test("UltraReal 引导：全身用短材质标签、中近景用自然语言，�
   assert.ok(!UltrarealTuning.addRealismGuidance("2girls, white shirts, full body").includes("naturally long legs"), "多人场景被写成单数人物");
 });
 
+test("娇小角色保留：玛丽/星野用娇小体型词，其他角色不全局缩小", () => {
+  for (const name of ["mari (blue archive)", "takanashi hoshino (blue archive)", "hoshino (blue archive)"]) {
+    const out = UltrarealTuning.addRealismGuidance(`one woman, ${name}, white shirt, full body`);
+    assert.ok(out.includes("petite") && out.includes("small frame") && out.includes("short stature"), `${name} 缺娇小体型保持`);
+    assert.ok(!/one adult woman|adult figure|long graceful legs/i.test(out), `${name} 仍被成人化/拉长腿`);
+  }
+  assert.ok(!/petite|short stature/i.test(UltrarealTuning.addRealismGuidance("one woman, original character, white shirt, full body")), "普通角色被全局缩小");
+  assert.ok(!/petite|short stature/i.test(UltrarealTuning.addRealismGuidance("one woman, takanashi hoshino (blue archive), tall woman, white shirt, full body")), "用户明确高挑时仍强加娇小");
+});
+
+test("UltraReal 发丝真实化：尾端自然语言发丝细节、幂等，跳过光头/无人", () => {
+  const base = "one female character, takanashi hoshino (blue archive), pink hair, very long hair, white shirt, full body";
+  const hair = UltrarealTuning.addHairGuidance(base);
+  for (const key of ["(realistic cosplay wig worn on the head:1.25)", "(fine synthetic wig fibers:1.3)", "wispy flyaway fibers", "loose stray fibers crossing the main locks", "slightly frizzy wig ends", "layered cut wig ends", "realistic wig hairline and part"]) assert.ok(hair.includes(key), `头发细节缺失：${key}`);
+  assert.equal(UltrarealTuning.addHairGuidance(hair), hair, "头发引导不幂等");
+  assert.equal(UltrarealTuning.addHairGuidance("one woman, bald, short beard, white shirt"), "one woman, bald, short beard, white shirt", "光头被强加头丝");
+  assert.equal(UltrarealTuning.addHairGuidance("empty beach, blue sky, no people"), "empty beach, blue sky, no people", "无人场景被强加头发");
+  assert.ok(main.includes("prompt = UltrarealTuning.addHairGuidance(prompt);"), "主进程未在尾端追加头发引导");
+});
+
+test("UltraReal 物理光影：日光/夜景按场景分开，投影/接触影/过曝控制，幂等", () => {
+  const day = UltrarealTuning.addLightingGuidance("one woman, white bikini, beach, bright sunlight, sand");
+  for (const key of ["physically plausible daylight", "one consistent sun direction", "grounded contact shadows", "unclipped highlights", "natural color"]) assert.ok(day.includes(key), `日光引导缺失：${key}`);
+  assert.equal(UltrarealTuning.addLightingGuidance(day), day, "日光引导不幂等");
+  const night = UltrarealTuning.addLightingGuidance("one woman, white shirt, bedroom, night, moonlight, dim lighting");
+  assert.ok(night.includes("physically plausible lighting") && night.includes("one consistent light direction") && !night.includes("sun direction"), "夜景被强加日光/太阳方向");
+  assert.equal(UltrarealTuning.addLightingGuidance(night), night, "夜景引导不幂等");
+  assert.ok(main.includes("prompt = UltrarealTuning.addLightingGuidance(prompt);"), "主进程未追加光影引导");
+});
+
+test("年龄/体型语义分开：loli 不擅自变成女或婴儿，婴儿不被加 loli/娇小词", () => {
+  state.style = "ultrareal";
+  dom["#negative"].value = "";
+  dom["#prompt"].value = "1girl, solo, loli, pink hair, white shirt, pleated skirt, full body";
+  const loli = renderer.composeFreePrompt(STYLES.ultrareal);
+  assert.ok(loli.includes("one female character") && !/one (?:adult )?woman/i.test(loli), "loli 被 1girl 规则改写成成女");
+  assert.ok(loli.includes("loli") && loli.includes("petite") && loli.includes("small frame") && loli.includes("short stature"), "loli 体型语义丢失");
+  assert.ok(!/\b(?:baby|infant|toddler)\b/i.test(loli), "loli 被擅自改成婴儿");
+  dom["#prompt"].value = "1girl, solo, baby, pink hair, white shirt, full body";
+  const baby = renderer.composeFreePrompt(STYLES.ultrareal);
+  assert.ok(baby.includes("one female character") && baby.includes("baby") && !/one (?:adult )?woman/i.test(baby), "baby 被成人化");
+  assert.ok(!/\b(?:loli|petite|small frame|short stature|youthful)\b/i.test(baby), "baby 被加上 loli/娇小/青春词");
+  dom["#prompt"].value = "1girl, solo, adult woman, white shirt, full body";
+  const adult = renderer.composeFreePrompt(STYLES.ultrareal);
+  assert.ok(adult.includes("one female character") && adult.includes("adult woman") && !/\b(?:loli|petite|short stature|youthful)\b/i.test(adult), "成女被幼态化");
+  dom["#prompt"].value = "1girl, solo, white shirt, full body";
+  const ordinary = renderer.composeFreePrompt(STYLES.ultrareal);
+  assert.ok(ordinary.includes("one woman") && !/petite|short stature|youthful/i.test(ordinary), "普通请求被擅自改变年龄/体型");
+});
+
 test("UltraReal 全身不再叠加巨型脚趾锚点；主进程仍走独立 legacy 路径", () => {
   assert.ok(main.includes("const ultrarealIncidentalFeet = String(payload.style || \"\") === \"ultrareal\""));
   assert.ok(main.includes("skipFeet: ultrarealIncidentalFeet"));
   assert.ok(main.includes("ULTRAREAL_FULL_BODY_POS") && main.includes("(single continuous full-body frame:1.4)"));
+  assert.ok(main.includes('const ULTRAREAL_SINGLE_SUBJECT_POS = "one woman, only one woman in frame, single person, solo female"'));
   assert.ok(main.includes("prompt = UltrarealTuning.addRealismGuidance(UltrarealTuning.cleanPrompt(prompt));"));
   assert.ok(main.includes("negative = UltrarealTuning.sanitizeNegative(negative, prompt);"));
   assert.ok(main.includes('if (styleId === "ultrareal")'));
@@ -261,5 +316,5 @@ test("渲染器生成入口已用合并负向，真实系不再按词数丢弃�
   assert.ok(main.includes("...(Array.isArray(built.loraStack) && built.loraStack.length ? { loraStack: built.loraStack } : {}),"));
 });
 
-console.log(`\n${pass}/15 passed`);
-process.exit(pass === 15 ? 0 : 1);
+console.log(`\n${pass}/19 passed`);
+process.exit(pass === 19 ? 0 : 1);
