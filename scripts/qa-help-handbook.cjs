@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.7.1；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.7.1", "package version");
-  assert(tut.includes("v0.7.1") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.7.2；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.7.2", "package version");
+  assert(tut.includes("v0.7.2") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.7.1") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.7.2") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -94,10 +94,12 @@ add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHu
   for (const s of ["年龄/体型语义与去限制化（v0.6.3）", "one female character", "petite", "small frame", "short stature", "youthful facial features", "服装优先", "full clothing", "real person/realistic lips/nose/normal human skin", "mature face/sharp jaw/lipstick/western face/nostrils", "Hoshino"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.6.3 advice: ${s}`);
   for (const s of ["故事顺序编辑、外部画面插入与作品栏自由排序（v0.7.0）", "04 顺序编辑", "albumOrder", "不把页面标记为过期", "插入外部画面", "extras", "移出只取消引用", "外部画面不参与关键词、候选池和生图", "自由排序", "恢复按时间", "gallery-order.json", "拖到末尾区域", "只删输出目录底稿", "运行时 version 接口"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.0 advice: ${s}`);
   for (const s of ["故事画册排序逐张包含候选图（v0.7.1）", "当前采用、其他候选、已标记旧版本", "独立画册帧", "与别页候选、空页位置和外部画面自由交错", "不替换采用稿", "不改变满意稿保护", "albumOrder", "按实际可见帧编号", "names / outdatedNames / dragPaths", "拖出全册原图", "新生成/重抽的候选帧默认接在该页候选末尾", "删除某页最后一张候选会恢复空页占位", "旧项目的页面级 albumOrder 打开时自动展开", "跨页交错候选", "qa-story-order.cjs 已扩展到 9 项"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.1 advice: ${s}`);
+  for (const s of ["已删除/缺失候选不再显示（v0.7.2）", "坏图卡片", "不占可见排序位置", "已隐藏 N 张已删除/缺失图", "相对定位跳过隐藏帧", "缺失 token 仍保留在项目 albumOrder 中", "按原槽位重新出现", "画册第 N 位按可见帧连续编号", "作品栏故事卡封面、names、outdatedNames、dragPaths 和“拖出全册原图”都排除缺失文件", "需要彻底清理可在逐张查看器批量删除候选", "不改变采用稿、满意稿保护、旧版本标记、页面 stale 或关键词", "qa-story-order.cjs 已扩展到 10 项", "顺序编辑由 7 张可见卡片变为 6 张并提示隐藏 1 张", "查看器由 6 帧变为 5 帧", "作品栏封面/名称/拖出路径均不再含缺失文件"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.2 advice: ${s}`);
   for (const s of ["20.14 v0.6.2", "Anima_UltraReal_finetune_v3", "@anifr/@Semi2realisti", "real person / western face / realistic lips / realistic nose / normal human skin / full clothing", "生成左右两个同一人物", "白衬衫/正常肤色的安全变体", "未生成裸露图片", "REPORT-v0.6.2.md"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.6.2 advice: ${s}`);
   for (const s of ["20.15 v0.6.3", "无限制但按语义输出", "one female character", "loli", "baby/infant/toddler", "petite / small frame / short stature / youthful facial features", "服装优先", "full clothing", "REPORT-v0.6.3.md"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.6.3 advice: ${s}`);
   for (const s of ["20.16 v0.7.0", "故事顺序编辑", "04 顺序编辑", "albumOrder", "插入外部画面", "extras", "不会把页面标记为 stale", "移出只取消引用", "外部画面不参与关键词、候选池和生图", "作品栏自由排序", "gallery-order.json", "恢复按时间", "拖到末尾区域", "74 张混排卡片"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.0 advice: ${s}`);
   for (const s of ["20.17 v0.7.1", "故事画册排序逐张包含候选图", "当前采用、候选备选、已标记旧版本", "独立的画册帧", "与别页候选、空页位置和外部画面交错", "排序只改 albumOrder", "不替换采用稿", "按实际可见帧顺序编号", "names / outdatedNames / dragPaths", "拖出全册原图", "该页现有候选帧末尾", "删除某页最后一张候选后", "恢复为空页占位", "保存的页面级 albumOrder 在打开时自动展开", "跨页交错候选", "qa-story-order.cjs 共 9 项"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.1 advice: ${s}`);
+  for (const s of ["20.18 v0.7.2", "已删除/缺失候选不再显示", "坏图卡片", "不占可见排序位置", "已隐藏 N 张已删除/缺失图", "names、outdatedNames、dragPaths", "按可见卡片取相邻目标", "使用相对定位", "albumOrder token 仍保留", "按原槽位重新出现", "qa-story-order.cjs 扩展到 10 项", "顺序编辑从 7 张可见卡片变为 6 张", "查看器从 6 帧变为 5 帧", "作品栏 imageCount=4、extraCount=1"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.2 advice: ${s}`);
   for (const s of ["20.5 v0.4.1", "蓝手套", "1439", "1747", "每seed稳定正确"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.4.1 advice: ${s}`);
   for (const s of ["4.5 同一角色出现两次", "lan deng (lantern in the deep)", "lan deng (genshin impact)", "seed 424242", "2.5D 柔光"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing duplicate-character guidance: ${s}`);
   for (const s of ["5.6 v0.3.70", "基础画风扩展 LoRA 包", "约1.20GB", "约15.2GB", "30–35GB", "画风扩展管理"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing optional-pack guidance: ${s}`);

@@ -4394,11 +4394,11 @@ function storyGalleryIndex() {
       const page = entry.page;
       const c = entry.candidate, filePath = String(c.path || ""), name = path.basename(filePath), outdated = StoryCore.candidateIsOutdated(project, page, c);
       if (!name || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
-      owners.set(name, group.projectId);
-      if (!group.names.includes(name)) group.names.push(name);
-      if (outdated && !group.outdatedNames.includes(name)) group.outdatedNames.push(name);
       let exists = false; try { exists = Boolean(filePath) && fs.statSync(filePath).isFile(); } catch {}
       if (exists) {
+        owners.set(name, group.projectId);
+        if (!group.names.includes(name)) group.names.push(name);
+        if (outdated && !group.outdatedNames.includes(name)) group.outdatedNames.push(name);
         illustratedPages.add(page.id);
         if (page.approved && c.id === page.adoptedCandidateId && !outdated) approvedPages.add(page.id);
         if (outdated) group.outdatedCount += 1;

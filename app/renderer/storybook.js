@@ -159,7 +159,9 @@
   }
 
   function renderOrder() {
-    const p = S.project, entries = Core.albumEntries(p);
+    const p = S.project, allEntries = Core.albumEntries(p);
+    const entries = allEntries.filter((entry) => entry.kind !== "candidate" || !S.missingPaths[entry.candidate.path]);
+    const hiddenMissing = allEntries.filter((entry) => entry.kind === "candidate" && S.missingPaths[entry.candidate.path]).length;
     const extraCount = entries.filter((entry) => entry.kind === "extra").length;
     const candidateCount = entries.filter((entry) => entry.kind === "candidate").length;
     const placeholderCount = entries.filter((entry) => entry.kind === "page").length;
@@ -200,8 +202,8 @@
     }).join("");
     return `<div class="sx-section-head"><div><span class="eyebrow">ALBUM / ORDER &amp; INSERTS</span><h3>顺序编辑</h3><p>故事页的每一张候选图（当前采用、其他候选、已标记旧版本）和外部画面都能单独排序。顺序只影响画册浏览、逐张查看和作品栏；不改剧情、关键词、候选状态与旧图，也不会把页面标记为待更新。</p></div><button type="button" class="sx-btn primary" data-action="order-add-extras" ${S.busy || (p.extras || []).length >= Core.MAX_EXTRAS ? "disabled" : ""}>＋ 插入外部画面</button></div>
       <div class="sx-order-note"><b>排序范围：</b>同一故事页的全部候选图会逐张列出；拖动卡片左侧 ⠿ 把手，或使用 ↑ / ↓ 按钮，可以把候选图放到任意位置，包括与别的故事页、外部画面交错。只改展示顺序，不删除、不替换、不重抽候选，也不改变“当前采用”和“满意稿”状态；旧版本仍带旧版标记保留。<br><b>插入说明：</b>外部图片会复制到项目目录，原文件不改动；移出只取消引用，不删除原文件或项目内复制件，项目删除时才清除复制件。</div>
-      <div class="sx-order-summary"><span class="sx-pill">画册顺序 ${entries.length} 项</span><span class="sx-pill lime">${p.pages.length} 页故事 · ${candidateCount} 张候选图</span>${placeholderCount ? `<span class="sx-pill warn">${placeholderCount} 个空页位置</span>` : ""}<span class="sx-pill mint">${extraCount} 张外部画面</span><span class="sx-note-small">拖动卡片左侧 ⠿ 把手，或使用 ↑ / ↓ 按钮；排序后自动保存。</span></div>
-      ${entries.length ? `<div class="sx-order-grid" data-order-list>${cards}</div>` : `<div class="sx-empty big"><b>画册里还没有画面</b><span>可以先插入外部画面，或回到“故事与分页大纲”创建页面并出图。</span></div>`}`;
+      <div class="sx-order-summary"><span class="sx-pill">画册顺序 ${entries.length} 项</span><span class="sx-pill lime">${p.pages.length} 页故事 · ${candidateCount} 张候选图</span>${placeholderCount ? `<span class="sx-pill warn">${placeholderCount} 个空页位置</span>` : ""}<span class="sx-pill mint">${extraCount} 张外部画面</span>${hiddenMissing ? `<span class="sx-pill warn">已隐藏 ${hiddenMissing} 张已删除/缺失图</span>` : ""}<span class="sx-note-small">拖动卡片左侧 ⠿ 把手，或使用 ↑ / ↓ 按钮；排序后自动保存。</span></div>
+      ${entries.length ? `<div class="sx-order-grid" data-order-list>${cards}</div>` : hiddenMissing ? `<div class="sx-empty big"><b>当前没有可显示的候选图或外部画面</b><span>已删除或找不到文件的图片记录会自动隐藏，不占排序位置，也不会出现在逐张查看器里。可以回到“画册审稿”重画缺图页，或插入外部画面。</span></div>` : `<div class="sx-empty big"><b>画册里还没有画面</b><span>可以先插入外部画面，或回到“故事与分页大纲”创建页面并出图。</span></div>`}`;
   }
 
   async function hydrateImages() {
@@ -488,9 +490,12 @@
       return;
     }
     if (action === "order-up" || action === "order-down") {
-      const entries = Core.albumEntries(p), from = entries.findIndex((entry) => entry.id === el.dataset.albumId);
+      const entries = Core.albumEntries(p).filter((entry) => entry.kind !== "candidate" || !S.missingPaths[entry.candidate.path]);
+      const from = entries.findIndex((entry) => entry.id === el.dataset.albumId);
       if (from < 0) return;
-      const next = Core.reorderAlbum(p, el.dataset.albumId, from + (action === "order-up" ? -1 : 1));
+      const target = entries[from + (action === "order-up" ? -1 : 1)];
+      if (!target) return;
+      const next = Core.moveAlbumRelative(p, el.dataset.albumId, target.id, action === "order-down");
       if (next === p) return;
       notice("已调整画册顺序。只改变展示排序，不改剧情、关键词和旧图，也不会标记页面过期。");
       apply(next); return;
@@ -622,16 +627,21 @@
       ev.preventDefault(); document.querySelectorAll(".sx-order-card.dragover,.sx-order-card.dragging").forEach((x) => x.classList.remove("dragover", "dragging"));
       try {
         const id = ev.dataTransfer.getData("application/x-lumen-album"); if (!id) return;
-        const entries = Core.albumEntries(S.project), from = entries.findIndex((entry) => entry.id === id); if (from < 0) return;
+        const entries = Core.albumEntries(S.project).filter((entry) => entry.kind !== "candidate" || !S.missingPaths[entry.candidate.path]);
+        if (!entries.some((entry) => entry.id === id)) return;
         const card = ev.target.closest?.(".sx-order-card");
-        let targetIndex = entries.length - 1;
+        let next = S.project;
         if (card) {
-          const to = entries.findIndex((entry) => entry.id === card.dataset.albumId); if (to < 0) return;
+          const targetId = card.dataset.albumId;
+          if (targetId === id || !entries.some((entry) => entry.id === targetId)) return;
           const rect = card.getBoundingClientRect(); const after = ev.clientY > rect.top + rect.height / 2;
-          targetIndex = to + (after ? 1 : 0); if (from < targetIndex) targetIndex -= 1;
+          next = Core.moveAlbumRelative(S.project, id, targetId, after);
+        } else {
+          const last = entries[entries.length - 1];
+          if (!last || last.id === id) return;
+          next = Core.moveAlbumRelative(S.project, id, last.id, true);
         }
-        targetIndex = Math.max(0, Math.min(entries.length - 1, targetIndex));
-        const next = Core.reorderAlbum(S.project, id, targetIndex); if (next === S.project) return;
+        if (next === S.project) return;
         notice("已拖动调整画册顺序。只改变展示排序，不改剧情、关键词和旧图，也不会标记页面过期。"); apply(next);
       } catch (e) { notice(e.message, true); render(); }
       return;

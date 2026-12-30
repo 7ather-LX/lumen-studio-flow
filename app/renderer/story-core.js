@@ -547,6 +547,20 @@
     p.albumOrder = order;
     return commit(p, "reorder-album");
   }
+
+  /** Place one album frame immediately before/after another visible frame.
+   * Used by the order editor when deleted/missing frames are hidden from the UI:
+   * hidden tokens keep their stored positions, but do not affect up/down neighbors. */
+  function moveAlbumRelative(project, itemId, targetId, after = false) {
+    const p = clone(project), id = txt(itemId, 300), target = txt(targetId, 300), order = orderedAlbumIds(p);
+    if (!id || !target || id === target) return p;
+    if (!order.includes(id) || !order.includes(target)) return p;
+    order.splice(order.indexOf(id), 1);
+    const at = order.indexOf(target); if (at < 0) return p;
+    order.splice(at + (after ? 1 : 0), 0, id);
+    p.albumOrder = order;
+    return commit(p, "reorder-album");
+  }
   function setCharacter(project, characterId, patch) {
     const p = clone(project), c = p.characters.find((x) => x.id === characterId); if (!c) return p;
     for (const key of ["name", "canonical", "work", "kind"]) if (typeof patch[key] === "string") c[key] = txt(patch[key], 160);
@@ -925,5 +939,5 @@
     return base;
   }
 
-  return { SCHEMA_VERSION, MAX_PAGES, MAX_EXTRAS, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeExtra, normalizeOutline, ensureProject, validateProject, candidateFrameToken, orderedAlbumIds, albumEntries, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, addExtras, removeExtra, setExtraTitle, reorderAlbum, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, candidateIsOutdated, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, resolveCostumeGuide, matchCostumeLibrary, wardrobeMentions, repairJsonCandidate, rawOutputDiagnosis, salvageKeywordDraft, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPlainRescueMessages, buildKeywordPolishMessages, BASE_NEGATIVE };
+  return { SCHEMA_VERSION, MAX_PAGES, MAX_EXTRAS, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeExtra, normalizeOutline, ensureProject, validateProject, candidateFrameToken, orderedAlbumIds, albumEntries, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, addExtras, removeExtra, setExtraTitle, reorderAlbum, moveAlbumRelative, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, candidateIsOutdated, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, resolveCostumeGuide, matchCostumeLibrary, wardrobeMentions, repairJsonCandidate, rawOutputDiagnosis, salvageKeywordDraft, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPlainRescueMessages, buildKeywordPolishMessages, BASE_NEGATIVE };
 });

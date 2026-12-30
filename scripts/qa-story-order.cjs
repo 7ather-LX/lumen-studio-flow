@@ -115,6 +115,20 @@ test("候选图逐张排序：每张候选成为独立画册帧；旧项目页�
   assert.equal(legacy.albumOrder.includes(pageId), false);
 });
 
+test("已删除/缺失候选：排序器隐藏且不占可见位置；相对移动跳过缺失帧并保留缺失 token", () => {
+  let p = C.addExtras(make(), [extra("outside")]);
+  p = C.addCandidate(p, p.pages[0].id, [{ name: "a1.png", path: "/tmp/a1.png", seed: 1 }, { name: "a2.png", path: "/tmp/a2.png", seed: 2 }], {});
+  const page = p.pages[0], a1 = page.candidates[0], a2 = page.candidates[1];
+  const a1Token = C.candidateFrameToken(page.id, a1.id), a2Token = C.candidateFrameToken(page.id, a2.id);
+  const moved = C.moveAlbumRelative(p, "outside", a2Token, false);
+  assert.deepEqual(moved.albumOrder.slice(0, 3), [a1Token, "outside", a2Token], "moving before the previous visible frame leaves the hidden frame token untouched");
+  assert.equal(moved.pages.every((x) => x.stale === false), true);
+  assert.deepEqual(C.moveAlbumRelative(moved, "missing", a2Token), moved);
+  // The UI filters missing candidates out of the visible list; the project still
+  // keeps their candidate record and token until actually deleted/regenerated.
+  assert.equal(C.albumEntries(moved).filter((entry) => entry.kind === "candidate").length, 2);
+});
+
 test("外部图片复制：只接受 PNG/JPG/WEBP，复制进项目 extras，原文件不变，去重且拒绝路径穿越", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lumen-extra-"));
   try {
@@ -173,10 +187,13 @@ test("故事栏与查看器：候选图/外部画面逐帧顺序编辑、动态�
     'S.appVersion', 'await bridge.version()', 'LOCAL STORY WORKSPACE${S.appVersion',
     'data-stage="order"', 'function renderOrder()', 'Core.albumEntries(p)',
     'data-action="order-add-extras"', 'storyPickExtras(p.id)', 'storyRemoveExtra({ projectId: p.id, extraId })',
-    'data-album-handle', 'Core.reorderAlbum(p, el.dataset.albumId', 'Core.setExtraTitle',
+    'data-album-handle', 'Core.setExtraTitle',
     'application/x-lumen-album', 'data-src-path="${esc(extra.path)}"',
     'entry.kind === "candidate"', 'data-album-kind="candidate"', 'Core.candidateIsOutdated(p, pg, candidate)',
     '候选图', '故事页 ${pageNumber} · ${esc(label)}',
+    'const entries = allEntries.filter((entry) => entry.kind !== "candidate" || !S.missingPaths[entry.candidate.path])',
+    '已隐藏 ${hiddenMissing} 张已删除/缺失图', 'Core.moveAlbumRelative(p, el.dataset.albumId, target.id',
+    'Core.moveAlbumRelative(S.project, id, targetId, after)',
   ]) assert(storyUi.includes(s), s);
   for (const s of [
     'const entries = globalThis.LumenStoryCore?.albumEntries?.(project)', 'kind: "extra", extra: true',
@@ -185,6 +202,8 @@ test("故事栏与查看器：候选图/外部画面逐帧顺序编辑、动态�
     '外部画面不可收藏', 'storyRemoveExtra({ projectId, extraId: item.extraId || item.id })',
     'storyRemoveExtra', '画册第 ${current.albumPosition} 位', 'data-story-frame="${i}"',
   ]) assert(app.includes(s), s);
+  assert(app.includes("exists = await bridge.storyImageExists(c.path)"));
+  assert(main.includes('if (exists) {\n        owners.set(name, group.projectId);'));
   assert(storyCss.includes(".sx-order-grid") && storyCss.includes(".sx-order-handle.dragging") === false);
 });
 
@@ -201,5 +220,5 @@ test("作品栏自由排序：主按钮/恢复按钮/把手、手动排序与 mt
   assert(main.includes('coverName: "", coverPath: "", names: [], outdatedNames: [], dragPaths: []') || main.includes('names: [], outdatedNames: [], dragPaths: []'));
 });
 
-console.log(`\n${pass}/9 passed`);
-process.exit(pass === 9 ? 0 : 1);
+console.log(`\n${pass}/10 passed`);
+process.exit(pass === 10 ? 0 : 1);
