@@ -161,16 +161,31 @@
   function renderOrder() {
     const p = S.project, entries = Core.albumEntries(p);
     const extraCount = entries.filter((entry) => entry.kind === "extra").length;
+    const candidateCount = entries.filter((entry) => entry.kind === "candidate").length;
+    const placeholderCount = entries.filter((entry) => entry.kind === "page").length;
     const cards = entries.map((entry, index) => {
-      if (entry.kind === "page") {
-        const pg = entry.page, cs = usableCandidates(pg);
-        const viewed = cs.find((c) => c.id === pg.adoptedCandidateId) || cs[cs.length - 1] || null;
-        const pageNumber = p.pages.indexOf(pg) + 1;
-        return `<article class="sx-order-card" data-album-id="${esc(entry.id)}" data-album-kind="page">
+      if (entry.kind === "candidate") {
+        const pg = entry.page, candidate = entry.candidate, pageNumber = p.pages.indexOf(pg) + 1;
+        const raw = Array.isArray(pg.candidates) ? pg.candidates : [], candidateNumber = Math.max(1, raw.findIndex((x) => x.id === candidate.id) + 1);
+        const old = Core.candidateIsOutdated(p, pg, candidate), adopted = candidate.id === pg.adoptedCandidateId;
+        const label = old ? "旧版本" : adopted ? (pg.approved ? "当前采用 · 满意稿" : "当前采用") : `候选 ${candidateNumber}`;
+        const seed = candidate.seed ?? "—";
+        return `<article class="sx-order-card candidate${old ? " outdated" : ""}" data-album-id="${esc(entry.id)}" data-album-kind="candidate">
           <span class="sx-order-handle" draggable="true" data-album-handle="${esc(entry.id)}" title="按住把手拖动排序">⠿</span>
           <div class="sx-order-no">${String(index + 1).padStart(2, "0")}</div>
-          <div class="sx-order-thumb">${viewed ? `<img data-src-path="${esc(viewed.path)}" alt="${esc(pg.title)}" />` : `<span>${pg.keywords.prompt ? "待生成" : "无图"}</span>`}</div>
-          <div class="sx-order-body"><span class="sx-pill lime">故事页 ${pageNumber}</span><b>${esc(pg.title)}</b><small>${pg.candidates.length ? (pg.approved ? "★ 满意稿" : "已有候选") : "尚无画面"} · 剧情页序保持不变</small></div>
+          <div class="sx-order-thumb candidate"><img data-src-path="${esc(candidate.path)}" alt="${esc(pg.title)} · ${esc(label)}" /></div>
+          <div class="sx-order-body"><span class="sx-pill ${old ? "warn" : adopted ? "mint" : ""}">故事页 ${pageNumber} · ${esc(label)}</span><b>${esc(pg.title)}</b><small>${old ? `已标记旧版本，仍保留在本机 · seed ${esc(seed)}` : `候选 ${candidateNumber}/${raw.length} · seed ${esc(seed)}${adopted ? " · 当前采用稿" : ""}`}</small></div>
+          <div class="sx-order-actions"><button type="button" class="sx-icon" data-action="order-up" data-album-id="${esc(entry.id)}" title="前移" ${index === 0 ? "disabled" : ""}>↑</button><button type="button" class="sx-icon" data-action="order-down" data-album-id="${esc(entry.id)}" title="后移" ${index === entries.length - 1 ? "disabled" : ""}>↓</button><button type="button" class="sx-btn tiny" data-action="order-open-page" data-page="${esc(pg.id)}" data-candidate="${esc(candidate.id)}">审稿 ↗</button></div>
+        </article>`;
+      }
+      if (entry.kind === "page") {
+        const pg = entry.page;
+        const pageNumber = p.pages.indexOf(pg) + 1;
+        return `<article class="sx-order-card placeholder" data-album-id="${esc(entry.id)}" data-album-kind="page">
+          <span class="sx-order-handle" draggable="true" data-album-handle="${esc(entry.id)}" title="按住把手拖动排序">⠿</span>
+          <div class="sx-order-no">${String(index + 1).padStart(2, "0")}</div>
+          <div class="sx-order-thumb"><span>${pg.keywords.prompt ? "待生成" : "无图"}</span></div>
+          <div class="sx-order-body"><span class="sx-pill lime">故事页 ${pageNumber} · 尚无候选图</span><b>${esc(pg.title)}</b><small>这个页面当前没有候选图，先保留为空白位置；生成后会替换为逐张候选卡片。</small></div>
           <div class="sx-order-actions"><button type="button" class="sx-icon" data-action="order-up" data-album-id="${esc(entry.id)}" title="前移" ${index === 0 ? "disabled" : ""}>↑</button><button type="button" class="sx-icon" data-action="order-down" data-album-id="${esc(entry.id)}" title="后移" ${index === entries.length - 1 ? "disabled" : ""}>↓</button><button type="button" class="sx-btn tiny" data-action="order-open-page" data-page="${esc(pg.id)}">审稿 ↗</button></div>
         </article>`;
       }
@@ -183,9 +198,9 @@
         <div class="sx-order-actions"><button type="button" class="sx-icon" data-action="order-up" data-album-id="${esc(entry.id)}" title="前移" ${index === 0 ? "disabled" : ""}>↑</button><button type="button" class="sx-icon" data-action="order-down" data-album-id="${esc(entry.id)}" title="后移" ${index === entries.length - 1 ? "disabled" : ""}>↓</button><button type="button" class="sx-btn tiny danger" data-action="order-remove-extra" data-album-id="${esc(entry.id)}" title="从画册移出这张外部画面">移出</button></div>
       </article>`;
     }).join("");
-    return `<div class="sx-section-head"><div><span class="eyebrow">ALBUM / ORDER &amp; INSERTS</span><h3>顺序编辑</h3><p>自由编辑画册里的展示顺序，也可以把作品目录外的图片插入故事。顺序只影响画册浏览、逐张查看和作品栏；不改剧情、关键词、候选与旧图，也不会把页面标记为待更新。</p></div><button type="button" class="sx-btn primary" data-action="order-add-extras" ${S.busy || (p.extras || []).length >= Core.MAX_EXTRAS ? "disabled" : ""}>＋ 插入外部画面</button></div>
-      <div class="sx-order-note"><b>插入说明：</b>从本机选择 PNG / JPG / WEBP 图片后，会复制一份到当前故事项目目录；以后原文件移动、改名或删除都不会让画册缺图。外部画面没有关键词和生成状态，可随时移出画册；移出只取消引用，不删除原文件，项目删除时项目内的复制件随项目一起清除。</div>
-      <div class="sx-order-summary"><span class="sx-pill">画册共 ${entries.length} 张</span><span class="sx-pill lime">${p.pages.length} 张故事页</span><span class="sx-pill mint">${extraCount} 张外部画面</span><span class="sx-note-small">拖动卡片左侧 ⠿ 把手，或使用 ↑ / ↓ 按钮；排序后自动保存。</span></div>
+    return `<div class="sx-section-head"><div><span class="eyebrow">ALBUM / ORDER &amp; INSERTS</span><h3>顺序编辑</h3><p>故事页的每一张候选图（当前采用、其他候选、已标记旧版本）和外部画面都能单独排序。顺序只影响画册浏览、逐张查看和作品栏；不改剧情、关键词、候选状态与旧图，也不会把页面标记为待更新。</p></div><button type="button" class="sx-btn primary" data-action="order-add-extras" ${S.busy || (p.extras || []).length >= Core.MAX_EXTRAS ? "disabled" : ""}>＋ 插入外部画面</button></div>
+      <div class="sx-order-note"><b>排序范围：</b>同一故事页的全部候选图会逐张列出；拖动卡片左侧 ⠿ 把手，或使用 ↑ / ↓ 按钮，可以把候选图放到任意位置，包括与别的故事页、外部画面交错。只改展示顺序，不删除、不替换、不重抽候选，也不改变“当前采用”和“满意稿”状态；旧版本仍带旧版标记保留。<br><b>插入说明：</b>外部图片会复制到项目目录，原文件不改动；移出只取消引用，不删除原文件或项目内复制件，项目删除时才清除复制件。</div>
+      <div class="sx-order-summary"><span class="sx-pill">画册顺序 ${entries.length} 项</span><span class="sx-pill lime">${p.pages.length} 页故事 · ${candidateCount} 张候选图</span>${placeholderCount ? `<span class="sx-pill warn">${placeholderCount} 个空页位置</span>` : ""}<span class="sx-pill mint">${extraCount} 张外部画面</span><span class="sx-note-small">拖动卡片左侧 ⠿ 把手，或使用 ↑ / ↓ 按钮；排序后自动保存。</span></div>
       ${entries.length ? `<div class="sx-order-grid" data-order-list>${cards}</div>` : `<div class="sx-empty big"><b>画册里还没有画面</b><span>可以先插入外部画面，或回到“故事与分页大纲”创建页面并出图。</span></div>`}`;
   }
 
@@ -492,7 +507,10 @@
       } catch (e) { notice(`移出外部画面失败：${e.message || e}`, true); render(); }
       return;
     }
-    if (action === "order-open-page") { S.selectedPageId = pageId || S.selectedPageId; S.pendingPolish = null; S.stage = "album"; render(); return; }
+    if (action === "order-open-page") {
+      if (el.dataset.candidate && pageId) S.viewCandidate = { ...(S.viewCandidate || {}), [pageId]: el.dataset.candidate };
+      S.selectedPageId = pageId || S.selectedPageId; S.pendingPolish = null; S.stage = "album"; render(); return;
+    }
     if (action === "beat-add") { apply(Core.addBeat(p, pageId, "新的情节节拍")); return; }
     if (action === "beat-delete") { apply(Core.removeBeat(p, el.dataset.beatPage, el.dataset.beatId)); return; }
     if (action === "beat-left" || action === "beat-right") {

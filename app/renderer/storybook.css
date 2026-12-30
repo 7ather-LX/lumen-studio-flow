@@ -259,6 +259,10 @@
 .sx-order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; align-items: start; }
 .sx-order-card { position: relative; display: grid; grid-template-columns: 34px 86px minmax(0, 1fr); gap: 10px; align-items: center; padding: 11px 11px 11px 9px; border: 1px solid #2a4737; border-radius: 13px; background: linear-gradient(135deg, #12251b, #0d1a15); box-shadow: 0 5px 18px rgba(0, 0, 0, 0.18); }
 .sx-order-card.extra { border-color: #3e5a45; background: linear-gradient(135deg, #17291f, #111c19); }
+.sx-order-card.placeholder { border-style: dashed; border-color: #3a5543; background: #0f1d16; }
+.sx-order-card.candidate.outdated { border-color: rgba(241, 171, 173, 0.48); }
+.sx-order-card.candidate.outdated .sx-order-thumb img { opacity: 0.72; filter: saturate(0.76); }
+.sx-order-card.candidate.outdated .sx-order-body b { color: #e8cccc; }
 .sx-order-card.dragging { opacity: 0.45; }
 .sx-order-card.dragover { border-color: #d6ff79; box-shadow: 0 0 0 2px rgba(214, 255, 121, 0.28), 0 8px 24px rgba(0, 0, 0, 0.26); }
 .sx-order-handle { align-self: stretch; display: grid; place-items: center; min-height: 72px; border: 1px dashed #3e604a; border-radius: 8px; background: #0d1c14; color: #b9d79e; font-size: 19px; cursor: grab; user-select: none; }

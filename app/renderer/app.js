@@ -2108,7 +2108,7 @@ function setupUpscaleImport() {
         try { exists = await bridge.storyImageExists(extra.path); } catch {}
         if (exists) items.push({
           kind: "extra", extra: true, path: extra.path, name: extra.name, id: extra.id, extraId: extra.id,
-          pageId: null, pageNumber: null, albumPosition: entry.index + 1, pageCount: project.pages.length,
+          pageId: null, pageNumber: null, albumPosition: items.length + 1, pageCount: project.pages.length,
           pageTitle: extra.title || extra.name || "外部画面", approved: false, adopted: false, outdated: false,
           candidateNumber: null, candidateCount: 0, width: extra.width, height: extra.height, seed: null,
         });
@@ -2116,11 +2116,15 @@ function setupUpscaleImport() {
       }
       const page = entry.page, pi = project.pages.indexOf(page), raw = Array.isArray(page.candidates) ? page.candidates : [];
       const outdatedOf = (c) => Boolean(globalThis.LumenStoryCore?.candidateIsOutdated(project, page, c));
+      // Candidate frames appear exactly where albumOrder places them. A page entry
+      // only remains for a page with zero candidates (or an older project object).
       const mapped = raw.map((c, i) => ({ c, number: i + 1, outdated: outdatedOf(c) }));
-      const ordered = [...mapped.filter((x) => !x.outdated && x.c.id === page.adoptedCandidateId), ...mapped.filter((x) => !x.outdated && x.c.id !== page.adoptedCandidateId), ...mapped.filter((x) => x.outdated)];
+      const ordered = entry.kind === "candidate"
+        ? mapped.filter((x) => x.c.id === entry.candidate.id)
+        : [...mapped.filter((x) => !x.outdated && x.c.id === page.adoptedCandidateId), ...mapped.filter((x) => !x.outdated && x.c.id !== page.adoptedCandidateId), ...mapped.filter((x) => x.outdated)];
       for (const { c, number, outdated } of ordered) {
         let exists = false; try { exists = await bridge.storyImageExists(c.path); } catch {}
-        if (exists) items.push({ kind: "candidate", path: c.path, name: c.name, seed: c.seed, id: c.id, pageId: page.id, pageNumber: pi + 1, albumPosition: entry.index + 1, pageCount: project.pages.length, pageTitle: page.title || `第 ${pi + 1} 页`, approved: Boolean(page.approved) && !outdated, adopted: c.id === page.adoptedCandidateId && !outdated, outdated, candidateNumber: number, candidateCount: raw.length });
+        if (exists) items.push({ kind: "candidate", path: c.path, name: c.name, seed: c.seed, id: c.id, pageId: page.id, pageNumber: pi + 1, albumPosition: items.length + 1, pageCount: project.pages.length, pageTitle: page.title || `第 ${pi + 1} 页`, approved: Boolean(page.approved) && !outdated, adopted: c.id === page.adoptedCandidateId && !outdated, outdated, candidateNumber: number, candidateCount: raw.length });
       }
     }
     state.storyViewerCache.clear(); state.storyViewerToken += 1;

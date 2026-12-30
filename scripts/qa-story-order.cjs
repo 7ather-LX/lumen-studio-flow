@@ -38,7 +38,8 @@ test("数据模型：项目创建含 albumOrder/extras，旧项目迁移补齐�
 
 test("画册排序：只改 albumOrder 不改 pages/关键词/旧图，不标记过期；上移下移可往返", () => {
   let p = make();
-  p = C.setPageLock(p, p.pages[1].id, true); p.pages[0].candidates = [{ id: "c1" }];
+  p = C.setPageLock(p, p.pages[1].id, true);
+  p = C.addCandidate(p, p.pages[0].id, { name: "c1.png", path: "/tmp/c1.png", seed: 1 }, {});
   p.pages[0].keywords.status = "ready"; p.pages[0].keywords.prompt = "ready";
   const before = C.clone(p), id = p.pages[2].id;
   const moved = C.reorderAlbum(p, id, 0);
@@ -72,6 +73,46 @@ test("外部画面：插入末尾、标题可改、可重排、可移出；新�
   assert.equal(C.validateProject(m).length, 0);
   const removed = C.removeExtra(m, "keep");
   assert.equal(removed.extras.length, 0); assert.equal(removed.albumOrder.includes("keep"), false);
+});
+
+test("候选图逐张排序：每张候选成为独立画册帧；旧项目页级顺序自动展开；新增/删除候选维护画册位置", () => {
+  let p = C.addExtras(make(), [extra("outside")]);
+  const pageId = p.pages[0].id;
+  p = C.addCandidate(p, pageId, [{ name: "a1.png", path: "/tmp/a1.png", seed: 11 }, { name: "a2.png", path: "/tmp/a2.png", seed: 12 }], {});
+  const page = p.pages.find((x) => x.id === pageId);
+  const a1 = page.candidates.find((x) => x.name === "a1.png"), a2 = page.candidates.find((x) => x.name === "a2.png");
+  let entries = C.albumEntries(p);
+  assert.equal(entries.filter((entry) => entry.kind === "candidate" && entry.pageId === pageId).length, 2);
+  assert.equal(p.albumOrder.includes(pageId), false, "page token expands into candidate frames");
+  assert.equal(p.albumOrder.includes(C.candidateFrameToken(pageId, a1.id)), true);
+  assert.equal(entries.filter((entry) => entry.kind === "candidate").length, 2);
+  const beforeOrder = p.albumOrder.slice(), a2Token = C.candidateFrameToken(pageId, a2.id);
+  let moved = C.reorderAlbum(p, a2Token, entries.length - 1);
+  entries = C.albumEntries(moved);
+  assert.equal(entries.at(-1).candidate.id, a2.id, "candidate can move after an external frame");
+  assert.equal(moved.pages.map((x) => x.id).join(","), p.pages.map((x) => x.id).join(","));
+  assert.equal(moved.pages.every((x) => x.stale === false), true);
+  assert.equal(moved.pages.find((x) => x.id === pageId).adoptedCandidateId, page.adoptedCandidateId);
+  const interleaved = C.movePage(moved, moved.pages[2].id, 0);
+  assert.equal(interleaved.albumOrder.join(","), moved.albumOrder.join(","), "narrative page move must not overwrite an interleaved candidate layout");
+  const added = C.addCandidate(moved, pageId, { name: "a3.png", path: "/tmp/a3.png", seed: 13 }, {});
+  const pageAfter = added.pages.find((x) => x.id === pageId), a3 = pageAfter.candidates.find((x) => x.name === "a3.png");
+  const movedEntries = C.albumEntries(added), a2Index = movedEntries.findIndex((entry) => entry.id === a2Token), a3Index = movedEntries.findIndex((entry) => entry.id === C.candidateFrameToken(pageId, a3.id));
+  assert.equal(a3Index, a2Index + 1, "new candidates join immediately after their page's last frame");
+  assert.equal(beforeOrder.includes(C.candidateFrameToken(pageId, a1.id)) && beforeOrder.includes(a2Token), true);
+  let emptied = added;
+  for (const candidate of [...pageAfter.candidates]) emptied = C.removeCandidate(emptied, pageId, candidate.id);
+  const emptiedEntry = C.albumEntries(emptied).find((entry) => entry.id === pageId);
+  assert(emptiedEntry && emptiedEntry.kind === "page", "removing the last candidate restores the page placeholder slot");
+  assert.equal(emptied.pages.find((x) => x.id === pageId).adoptedCandidateId, null);
+  // v0.7.0 and older projects stored page IDs; opening them must expand page tokens
+  // into candidate frames without changing their visual page order.
+  const legacy = C.ensureProject({ ...C.clone(p), albumOrder: p.pages.map((pg) => pg.id) });
+  const legacyEntries = C.albumEntries(legacy);
+  assert.equal(legacyEntries.filter((entry) => entry.kind === "candidate").length, 2);
+  assert.equal(legacyEntries[0].kind, "candidate");
+  assert.equal(legacyEntries[0].pageId, pageId);
+  assert.equal(legacy.albumOrder.includes(pageId), false);
 });
 
 test("外部图片复制：只接受 PNG/JPG/WEBP，复制进项目 extras，原文件不变，去重且拒绝路径穿越", () => {
@@ -117,6 +158,7 @@ test("主进程/桥接：外部画面复制与单独移出 IPC、故事图像允
     'StoryCore.removeExtra(project, String(payload?.extraId || ""))', 'createGalleryOrderStore(root)',
     'galleryOrderStore().reconcile(validKeys, recency.map((item) => item.key))',
     'manualOrder: Boolean(orderState.manual)',
+    'const entries = StoryCore.albumEntries(project);', 'if (entry.kind !== "candidate") continue', 'owners.set(name, group.projectId)',
   ]) assert(main.includes(s), s);
   for (const s of [
     'storyPickExtras: (projectId) => ipcRenderer.invoke("flow:story:pick-extras", { projectId })',
@@ -126,17 +168,20 @@ test("主进程/桥接：外部画面复制与单独移出 IPC、故事图像允
   ]) assert(preload.includes(s), s);
 });
 
-test("故事栏与查看器：动态版本、顺序编辑阶段/拖拽/按钮、外部画面缩略图与收藏禁用、查看器按 albumOrder/extras 展开", () => {
+test("故事栏与查看器：候选图/外部画面逐帧顺序编辑、动态版本、缩略图与收藏禁用、查看器按 albumOrder 展开", () => {
   for (const s of [
     'S.appVersion', 'await bridge.version()', 'LOCAL STORY WORKSPACE${S.appVersion',
     'data-stage="order"', 'function renderOrder()', 'Core.albumEntries(p)',
     'data-action="order-add-extras"', 'storyPickExtras(p.id)', 'storyRemoveExtra({ projectId: p.id, extraId })',
     'data-album-handle', 'Core.reorderAlbum(p, el.dataset.albumId', 'Core.setExtraTitle',
     'application/x-lumen-album', 'data-src-path="${esc(extra.path)}"',
+    'entry.kind === "candidate"', 'data-album-kind="candidate"', 'Core.candidateIsOutdated(p, pg, candidate)',
+    '候选图', '故事页 ${pageNumber} · ${esc(label)}',
   ]) assert(storyUi.includes(s), s);
   for (const s of [
     'const entries = globalThis.LumenStoryCore?.albumEntries?.(project)', 'kind: "extra", extra: true',
-    'albumPosition: entry.index + 1', 'current.kind === "extra" ? "进入顺序编辑 ↗"',
+    'albumPosition: items.length + 1', 'entry.kind === "candidate"', 'mapped.filter((x) => x.c.id === entry.candidate.id)',
+    'current.kind === "extra" ? "进入顺序编辑 ↗"',
     '外部画面不可收藏', 'storyRemoveExtra({ projectId, extraId: item.extraId || item.id })',
     'storyRemoveExtra', '画册第 ${current.albumPosition} 位', 'data-story-frame="${i}"',
   ]) assert(app.includes(s), s);
@@ -156,5 +201,5 @@ test("作品栏自由排序：主按钮/恢复按钮/把手、手动排序与 mt
   assert(main.includes('coverName: "", coverPath: "", names: [], outdatedNames: [], dragPaths: []') || main.includes('names: [], outdatedNames: [], dragPaths: []'));
 });
 
-console.log(`\n${pass}/8 passed`);
-process.exit(pass === 8 ? 0 : 1);
+console.log(`\n${pass}/9 passed`);
+process.exit(pass === 9 ? 0 : 1);

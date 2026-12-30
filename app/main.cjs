@@ -4371,6 +4371,7 @@ function storyGalleryIndex() {
     if (!/^[a-zA-Z0-9_-]{4,100}$/.test(project.id)) continue;
     const group = { projectId: project.id, title: project.title, pageCount: project.pages.length, imageCount: 0, extraCount: 0, albumCount: 0, outdatedCount: 0, approved: 0, illustrated: 0, updatedAt: project.updatedAt, mtime: 0, coverName: "", coverPath: "", names: [], outdatedNames: [], dragPaths: [], available: true };
     const entries = StoryCore.albumEntries(project);
+    const illustratedPages = new Set(), approvedPages = new Set();
     for (const entry of entries) {
       if (entry.kind === "extra") {
         const extra = entry.extra, filePath = String(extra?.path || ""), name = path.basename(filePath);
@@ -4387,27 +4388,29 @@ function storyGalleryIndex() {
         if (!group.coverName) { group.coverName = name; group.coverPath = filePath; }
         continue;
       }
+      // Every candidate is its own frame. albumOrder decides the exact sequence,
+      // including interleaving current candidates, old versions and external frames.
+      if (entry.kind !== "candidate") continue;
       const page = entry.page;
-      const candidates = Array.isArray(page.candidates) ? page.candidates : [];
-      const current = candidates.filter((c) => !StoryCore.candidateIsOutdated(project, page, c)), old = candidates.filter((c) => StoryCore.candidateIsOutdated(project, page, c));
-      const ordered = [...current.filter((c) => c.id === page.adoptedCandidateId), ...current.filter((c) => c.id !== page.adoptedCandidateId), ...old];
-      const existingOnPage = ordered.filter((c) => { try { return Boolean(c.path) && fs.statSync(String(c.path)).isFile(); } catch { return false; } });
-      if (existingOnPage.length) group.illustrated += 1;
-      if (page.approved && existingOnPage.some((c) => c.id === page.adoptedCandidateId)) group.approved += 1;
-      group.outdatedCount += existingOnPage.filter((c) => StoryCore.candidateIsOutdated(project, page, c)).length;
-      for (const c of ordered) {
-        const filePath = String(c.path || ""), name = path.basename(filePath);
-        if (!name || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
-        owners.set(name, group.projectId);
-        if (!group.names.includes(name)) group.names.push(name);
-        if (StoryCore.candidateIsOutdated(project, page, c) && !group.outdatedNames.includes(name)) group.outdatedNames.push(name);
-        if (fs.existsSync(filePath) && !group.dragPaths.includes(filePath)) {
+      const c = entry.candidate, filePath = String(c.path || ""), name = path.basename(filePath), outdated = StoryCore.candidateIsOutdated(project, page, c);
+      if (!name || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
+      owners.set(name, group.projectId);
+      if (!group.names.includes(name)) group.names.push(name);
+      if (outdated && !group.outdatedNames.includes(name)) group.outdatedNames.push(name);
+      let exists = false; try { exists = Boolean(filePath) && fs.statSync(filePath).isFile(); } catch {}
+      if (exists) {
+        illustratedPages.add(page.id);
+        if (page.approved && c.id === page.adoptedCandidateId && !outdated) approvedPages.add(page.id);
+        if (outdated) group.outdatedCount += 1;
+        if (!group.dragPaths.includes(filePath)) {
           group.dragPaths.push(filePath);
           try { group.mtime = Math.max(group.mtime, fs.statSync(filePath).mtimeMs); } catch {}
         }
-        if (!group.coverName && fs.existsSync(filePath)) { group.coverName = name; group.coverPath = filePath; }
+        if (!group.coverName) { group.coverName = name; group.coverPath = filePath; }
       }
     }
+    group.illustrated = illustratedPages.size;
+    group.approved = approvedPages.size;
     group.albumCount = group.extraCount;
     groups.set(group.projectId, group);
   }

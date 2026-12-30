@@ -185,42 +185,109 @@
     };
   }
 
-  /** The visual album order is independent of the narrative page order. Invalid/missing
-   * IDs are ignored; unknown pages and extras are appended deterministically. */
+  /** Candidate images are individually orderable album frames. A page with candidates
+   * has one token per candidate; an empty page keeps a placeholder page token. */
+  function candidateFrameToken(pageId, candidateId) { return `candidate:${pageId}:${candidateId}`; }
+
+  function candidateFrameMap(project) {
+    const frames = new Map(), byPage = new Map();
+    for (const page of (project?.pages || [])) {
+      const candidates = (Array.isArray(page?.candidates) ? page.candidates : []).filter((c) => c && c.id);
+      const current = candidates.filter((c) => !candidateIsOutdated(project, page, c));
+      const old = candidates.filter((c) => candidateIsOutdated(project, page, c));
+      const ordered = [...current.filter((c) => c.id === page.adoptedCandidateId), ...current.filter((c) => c.id !== page.adoptedCandidateId), ...old];
+      const tokens = ordered.map((candidate) => candidateFrameToken(page.id, candidate.id));
+      byPage.set(page.id, tokens);
+      tokens.forEach((token, index) => frames.set(token, { page, candidate: ordered[index] }));
+    }
+    return { frames, byPage };
+  }
+
+  /** The visual album order is independent of the narrative page order. It expands
+   * old page-level albumOrder entries into individual candidate frames, preserves
+   * free frame ordering, ignores invalid tokens, and appends missing frames deterministically. */
   function orderedAlbumIds(project) {
-    const pageIds = new Set((project?.pages || []).map((pg) => pg.id));
-    const extraIds = new Set((project?.extras || []).map((x) => x.id));
+    const pages = new Map((project?.pages || []).map((pg) => [pg.id, pg]));
+    const extras = new Map((project?.extras || []).map((x) => [x.id, x]));
+    const { frames, byPage } = candidateFrameMap(project);
+    const raw = (Array.isArray(project?.albumOrder) ? project.albumOrder : []).map((id) => txt(id, 300));
+    const rawFrames = new Set(raw.filter((id) => frames.has(id)));
+    const pagesWithRawFrames = new Set([...rawFrames].map((id) => frames.get(id).page.id));
     const out = [], seen = new Set();
-    const push = (id) => {
-      if (!id || seen.has(id) || (!pageIds.has(id) && !extraIds.has(id))) return;
-      seen.add(id); out.push(id);
+    const push = (id) => { if (!id || seen.has(id)) return; seen.add(id); out.push(id); };
+    for (const id of raw) {
+      if (frames.has(id)) { push(id); continue; }
+      if (extras.has(id)) { push(id); continue; }
+      if (!pages.has(id)) continue;
+      const tokens = byPage.get(id) || [];
+      if (!tokens.length) { push(id); continue; }
+      // A legacy page token expands to all candidate frames at that exact slot.
+      // If explicit candidate tokens for this page already exist, the legacy page
+      // token is redundant and must not duplicate those frames.
+      if (!pagesWithRawFrames.has(id)) tokens.forEach(push);
+    }
+    const pageOwned = (id) => frames.has(id) || pages.has(id);
+    const insertAfterLastPageOwned = (values) => {
+      let at = -1;
+      for (let i = 0; i < out.length; i += 1) if (pageOwned(out[i])) at = i;
+      if (at < 0) out.push(...values); else out.splice(at + 1, 0, ...values);
     };
-    for (const id of Array.isArray(project?.albumOrder) ? project.albumOrder : []) push(txt(id, 80));
-    for (const id of pageIds) push(id);
-    for (const id of extraIds) push(id);
+    for (const page of (project?.pages || [])) {
+      const tokens = byPage.get(page.id) || [];
+      if (!tokens.length) {
+        if (!seen.has(page.id)) { insertAfterLastPageOwned([page.id]); seen.add(page.id); }
+        continue;
+      }
+      const missing = tokens.filter((token) => !seen.has(token));
+      if (!missing.length) continue;
+      let after = -1;
+      for (let i = 0; i < out.length; i += 1) if (tokens.includes(out[i])) after = i;
+      if (after < 0) insertAfterLastPageOwned(missing);
+      else out.splice(after + 1, 0, ...missing);
+      missing.forEach((token) => seen.add(token));
+    }
+    for (const id of extras.keys()) if (!seen.has(id)) push(id);
     return out;
   }
 
   function albumEntries(project) {
     const pages = new Map((project?.pages || []).map((pg) => [pg.id, pg]));
     const extras = new Map((project?.extras || []).map((x) => [x.id, x]));
+    const { frames } = candidateFrameMap(project);
     return orderedAlbumIds(project).map((id, index) => {
+      if (frames.has(id)) {
+        const frame = frames.get(id);
+        return { kind: "candidate", id, index, page: frame.page, pageId: frame.page.id, candidate: frame.candidate, candidateId: frame.candidate.id };
+      }
       if (pages.has(id)) return { kind: "page", id, index, page: pages.get(id) };
       if (extras.has(id)) return { kind: "extra", id, index, extra: extras.get(id) };
       return null;
     }).filter(Boolean);
   }
 
-  /** Re-assign the existing page slots in albumOrder to the (possibly reordered)
-   * narrative pages. Extras keep their visual slots. Used by movePage only. */
+  /** Re-assign contiguous page-frame blocks to the (possibly reordered) narrative pages.
+   * Extras keep their visual slots. If the user has interleaved candidate frames across
+   * pages, the custom candidate order wins and narrative page moves leave it untouched. */
   function syncAlbumPageSlots(p) {
     const extras = new Set((p.extras || []).map((x) => x.id));
-    const pageIds = new Set((p.pages || []).map((pg) => pg.id));
-    const order = orderedAlbumIds(p).map((id) => (pageIds.has(id) ? "__page__" : extras.has(id) ? id : null)).filter(Boolean);
-    const pages = (p.pages || []).map((pg) => pg.id);
-    let pi = 0;
-    const next = order.map((slot) => (slot === "__page__" ? (pi < pages.length ? pages[pi++] : null) : slot)).filter(Boolean);
-    while (pi < pages.length) next.push(pages[pi++]);
+    const { frames } = candidateFrameMap(p);
+    const pageOfToken = (id) => frames.get(id)?.page.id || (p.pages.some((pg) => pg.id === id) ? id : "");
+    const blocks = [];
+    for (const id of orderedAlbumIds(p)) {
+      if (extras.has(id)) { blocks.push({ type: "extra", token: id }); continue; }
+      const pageId = pageOfToken(id); if (!pageId) continue;
+      const last = blocks[blocks.length - 1];
+      if (last && last.type === "page" && last.pageId === pageId) last.tokens.push(id);
+      else blocks.push({ type: "page", pageId, tokens: [id] });
+    }
+    const pageBlocks = blocks.filter((block) => block.type === "page");
+    const pageIds = (p.pages || []).map((pg) => pg.id);
+    if (pageBlocks.length !== pageIds.length || new Set(pageBlocks.map((block) => block.pageId)).size !== pageIds.length) return p;
+    const byId = new Map(pageBlocks.map((block) => [block.pageId, block])); let pi = 0; const next = [];
+    for (const block of blocks) {
+      if (block.type === "extra") next.push(block.token);
+      else next.push(...(byId.get(pageIds[pi++])?.tokens || []));
+    }
     p.albumOrder = orderedAlbumIds({ ...p, albumOrder: next });
     return p;
   }
@@ -412,21 +479,24 @@
     const at = p.pages.findIndex((x) => x.id === afterPageId); const pg = createPage((at >= 0 ? at + 2 : p.pages.length + 1));
     if (at >= 0) p.pages.splice(at + 1, 0, pg); else p.pages.push(pg);
     const order = orderedAlbumIds(p).filter((id) => id !== pg.id);
+    const { frames } = candidateFrameMap(p);
+    const pageOf = (id) => frames.get(id)?.page.id || (p.pages.some((x) => x.id === id) ? id : "");
+    const lastSlotOfPage = (pageId) => { for (let i = order.length - 1; i >= 0; i -= 1) if (pageOf(order[i]) === pageId) return i; return -1; };
     if (at >= 0) {
-      const anchor = order.indexOf(afterPageId);
+      const anchor = lastSlotOfPage(afterPageId);
       if (anchor >= 0) order.splice(anchor + 1, 0, pg.id);
       else order.push(pg.id);
     } else {
       const lastPage = p.pages[p.pages.length - 2]?.id || "";
-      const slot = lastPage ? order.indexOf(lastPage) : -1;
+      const slot = lastPage ? lastSlotOfPage(lastPage) : -1;
       if (slot >= 0) order.splice(slot + 1, 0, pg.id); else order.push(pg.id);
     }
-    p.albumOrder = order;
+    p.albumOrder = orderedAlbumIds({ ...p, albumOrder: order });
     return commit(p, "add-page");
   }
   function deletePage(project, pageId) {
     const p = clone(project); if (p.pages.length <= 1) return p; p.pages = p.pages.filter((x) => x.id !== pageId);
-    p.albumOrder = orderedAlbumIds(p).filter((id) => id !== pageId);
+    p.albumOrder = orderedAlbumIds(p);
     return commit(p, "delete-page");
   }
 
@@ -469,7 +539,7 @@
   /** Free album sorting. This is presentation-only: it does not touch page content,
    * keywords, candidate files, stale flags, or the narrative pages array. */
   function reorderAlbum(project, itemId, toIndex) {
-    const p = clone(project); const id = txt(itemId, 80), order = orderedAlbumIds(p);
+    const p = clone(project); const id = txt(itemId, 300), order = orderedAlbumIds(p);
     const from = order.indexOf(id); if (from < 0) return p;
     const target = clampInt(toIndex, 0, order.length - 1, from);
     if (from === target) return p;
@@ -657,6 +727,9 @@
     // A regenerated prompt/story version becomes the current candidate; older files stay visibly archived as outdated.
     if (newVersion || !pg.adoptedCandidateId || !pg.candidates.some((c) => c.id === pg.adoptedCandidateId)) { pg.adoptedCandidateId = added[0].id; if (newVersion) pg.approved = false; }
     pg.generation = { status: "done", error: "", updatedAt: now() }; pg.stale = false;
+    // New frames join the album next to their page's existing frames. If this was the
+    // page's first candidate, the empty-page placeholder is replaced at the same slot.
+    p.albumOrder = orderedAlbumIds(p);
     p.status = p.pages.every((x) => x.candidates.length) ? "illustrated" : p.status;
     return commit(p, "generated");
   }
@@ -672,10 +745,19 @@
   }
   function removeCandidate(project, pageId, candidateId) {
     const p = clone(project), pg = p.pages.find((x) => x.id === pageId); if (!pg) return p;
+    const orderBefore = orderedAlbumIds(p);
+    const removedToken = candidateFrameToken(pageId, candidateId);
+    const removedAt = orderBefore.indexOf(removedToken);
     pg.candidates = pg.candidates.filter((x) => x.id !== candidateId);
     if (pg.adoptedCandidateId === candidateId) { const current = [...pg.candidates].reverse().find((c) => !candidateIsOutdated(p, pg, c)); pg.adoptedCandidateId = current?.id || pg.candidates[pg.candidates.length - 1]?.id || null; pg.approved = false; }
     if (pg.candidates.length && pg.candidates.every((c) => candidateIsOutdated(p, pg, c))) { pg.adoptedCandidateId = pg.adoptedCandidateId || pg.candidates[pg.candidates.length - 1].id; pg.stale = true; }
     if (!pg.candidates.length) { pg.adoptedCandidateId = null; pg.approved = false; pg.stale = false; pg.generation = { status: "idle", error: "", updatedAt: now() }; }
+    const remainingOrder = orderBefore.filter((id) => id !== removedToken);
+    if (!pg.candidates.length && removedAt >= 0 && !remainingOrder.includes(pg.id)) {
+      // Keep an empty page at the exact slot of the frame that was removed.
+      remainingOrder.splice(Math.min(removedAt, remainingOrder.length), 0, pg.id);
+    }
+    p.albumOrder = orderedAlbumIds({ ...p, albumOrder: remainingOrder });
     return commit(p, "remove-candidate");
   }
 
@@ -843,5 +925,5 @@
     return base;
   }
 
-  return { SCHEMA_VERSION, MAX_PAGES, MAX_EXTRAS, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeExtra, normalizeOutline, ensureProject, validateProject, orderedAlbumIds, albumEntries, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, addExtras, removeExtra, setExtraTitle, reorderAlbum, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, candidateIsOutdated, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, resolveCostumeGuide, matchCostumeLibrary, wardrobeMentions, repairJsonCandidate, rawOutputDiagnosis, salvageKeywordDraft, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPlainRescueMessages, buildKeywordPolishMessages, BASE_NEGATIVE };
+  return { SCHEMA_VERSION, MAX_PAGES, MAX_EXTRAS, MAX_BEATS, ADULT_MINOR_RE, uid, txt, clone, now, listTags, uniqueTags, tagKey, createProject, normalizeCharacter, createPage, normalizeExtra, normalizeOutline, ensureProject, validateProject, candidateFrameToken, orderedAlbumIds, albumEntries, commit, markStale, updatePageField, addBeat, updateBeat, removeBeat, moveBeat, movePage, addPage, deletePage, addExtras, removeExtra, setExtraTitle, reorderAlbum, setCharacter, setCast, setPageLock, setPageReference, addCharacter, removeCharacter, setAdultMode, toggleAdultTag, castBlocks, compileKeywords, saveAiKeywords, saveManualKeywords, keywordsStale, candidateIsOutdated, addCandidate, setGenerationStatus, adoptCandidate, setApproved, removeCandidate, resolveCostumeGuide, matchCostumeLibrary, wardrobeMentions, repairJsonCandidate, rawOutputDiagnosis, salvageKeywordDraft, extractJson, characterPrompt, buildOutlineMessages, buildOutlineChunkMessages, buildKeywordMessages, buildKeywordRepairRequest, buildKeywordPlainRescueMessages, buildKeywordPolishMessages, BASE_NEGATIVE };
 });
