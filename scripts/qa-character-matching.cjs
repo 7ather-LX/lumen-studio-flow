@@ -168,7 +168,7 @@ add("接线：characterCandidates 的 alias/pinyin 强匹配 + 原创门", () =>
   assert(block.includes("if (isOriginalCharacterRequest(idea)) return [];") && block.includes("findStrongNameMention(value, alias)") && block.includes("findStrongNameMention(value, raw)") && !block.includes("compactValue.includes"), "候选匹配接线不完整");
 });
 add("接线：translateChinesePrompt 强匹配 + 原创门", () => {
-  const block = sliceBetween(app, "  function translateChinesePrompt(text) {", "  function characterCandidates(idea) {", "translateChinesePrompt");
+  const block = sliceBetween(app, "  function translateChinesePrompt(text, options = {}) {", "  function characterCandidates(idea) {", "translateChinesePrompt");
   assert(block.includes("const originalOnly = isOriginalCharacterRequest(value);") && block.includes("!findStrongNameMention(value, matched)"), "translateChinesePrompt 接线不完整");
 });
 add("接线：sendAiChat 原创门覆盖 facts、继承、lastFacts、回填与 VISION", () => {

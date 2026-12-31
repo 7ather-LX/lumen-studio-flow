@@ -2,6 +2,23 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.7.6 主要更新 · 多角色同框优化（2–6 人，按 Anima 社区指南重做提示词链路）
+
+- **修复四个人为根因**：① 直填提示词的全局逗号去重会删掉后面角色的 `long hair`、`blue eyes`、`dragon wings` 和 Q 版特征；② 主进程 `buildWorkflow` 只取第一个命中的库内角色做外观/forbidden 注入，多人时把第一人的发色衣服套给全图；③ 旧合影提示用“She has… She wears…”代词且有大量无主 tag，社区指南明确指出多人时不要用代词；④ `multiple girls` 不携带精确人数。v0.7.6 分别修复为“多角色去重保护 + 跳过单角色外观注入 + 一人一句显式姓名锚定 + 精确 `2girls`…`6girls` 且不写 `multiple girls`”。
+- **直填多角色确定性计划**：在自由提示词里点名库内角色（如 `画DeepSeek、ChatGPT、Qwen、Grok四个人站成一排`），应用自动识别 2–6 个角色，按用户顺序生成 `位置 + 显式角色名 + 关键外观 + 服装` 的自然语言锚定句。多人锚定句不使用 she/he/her/his/they/their 指代；每个角色保留自己的外观与默认服饰；A 角色与 B 角色之间不做全局特征并集。库内多角色匹配上限由 3 提升到 6。
+- **尊重默认服饰 C 方案**：无换装意图时把角色的默认服饰写进该角色那一句；用户说“换成黑色礼服/西装/裸足”等时不注入默认品牌服饰，保留稳定外观和用户服装要求。文心等带轮椅设定的角色会使用“lined up”而非强制全员站立。
+- **超限与不匹配不假装成功**：超过 6 人仍可生成，但界面提示不做逐人精准绑定；写了 6 人但只识别到 4 个库内角色、或请求人数与匹配名单不一致时，不启用逐人计划并按原提示词生成。库外/原创角色不在本功能范围。
+- **AI 写词同步升级**：`AI_SYSTEM_PROMPT` 新增 2–6 个不同角色同框规则（精确人数、不用 multiple girls、一人一句、显式重复名字、不用代词、特征归属、>6 人不编造逐人绑定）；AI 后处理和校验对多角色重复外观/服装标签保留预算，不再按单人重复 tag 规则整段裁掉。
+- **真实生成验证（2026-12-31，Anima-2.9B-preview-v1，anime-cel，高像素+质量档，CFG 4.5，无 LoRA）**：
+  - 2 人 `DeepSeek + Grok`（21:9，seed 20270401，2064×880）：**恰好 2 人**；DeepSeek 的蓝发/鳍耳/鲸尾/鲸纹围裙和 Grok 的金双马尾/蝠翼/皇冠/黑红裙较准；X 巨斧未稳定出现。
+  - 4 人 `DeepSeek + ChatGPT + Qwen + Grok`（21:9，seed 20270402，2064×880）：**恰好 4 人**、无粘连；但 ChatGPT 与 Qwen 仍出现圆帽/珠链/长袍与角/紫瞳的混合串位，不能把两人一一定位。
+  - 6 人 `DeepSeek + ChatGPT + Gemini + Qwen + GLM + Grok`（16:9，seed 20270403，1840×1032）：**恰好 6 人**，无多余人物/粘连/面板；主要特征可辨识，但 Qwen 发色、ChatGPT 龙翼/服装、Grok 武器形状仍有偏差。
+  - 对照：v0.7.5 的 21 人 21:9 图最好只有 14 个可清点人物且角色大量错配。本次 2/4/6 人三个测试分别得到恰好 2/4/6 人且单排干净，但相似蓝白角色在 4 人时仍串服装。证据：任务目录 `results/multi-character-v076/20261231/direct-2-4-6/`。
+- **按资料做了取舍**：采用 Anima 社区多人提示规范（ShiroEirin/comfyui-good-anima、MistVVK/XeStrata、astrabrew-labs/tags-select、Anima 3.8B 模型卡、circlestone-labs/Anima 讨论、NGA 实测）。没有把自建 `ConditioningSetArea` 区域稿+精修或第三方 RS MultiCharacter Sampler/AutoCast 当成正式方案：前者依赖 Anima 不可靠的原生区域条件且会串道具，后者需额外节点；Anima 3.8B 需要新权重和 Qwen3.5 4B 编码器。详见 `docs/MULTI_CHARACTER.md`。
+- **建议用法**：2–4 人更稳；5–6 人建议 16:9 并优先选主色/服装差异大的角色，多抽 2–3 个 seed。需要商业级稳定逐人还原时，下一步应评估 RS MultiCharacter Sampler 或 Anima 3.8B，而不是继续在 2.9B 上堆提示词。
+- **验证**：新增 `scripts/qa-multi-character.cjs` 18 项；`qa-ai-mascots.cjs` 6/6、`qa-character-matching.cjs` 51/51、`qa-character-overlay.cjs` 9/9、`qa-duplicate-character.cjs` 6/6 继续通过。全量 30 套 QA 中 28 套退出码 0；仅 `qa-appearance.cjs`（4/5）与 `qa-flow.cjs`（21/24）为 v0.7.4 起就存在的两项旧失败，没有新增失败。构建、发布与本机安装见 `REPORT-v0.7.6.md`。
+- **版本策略**：继续按 v0.7.x 小版本递增，不升 0.8/1.0。
+
 ## 0.7.5 主要更新 · AI 拟人角色库（同澜灯出处）与可替换默认服饰
 
 - **新增 21 条 AI 拟人角色**，全部 `work: lumen studio flow`、`work_zh: Lumen Studio Flow`，与澜灯同出一源：DeepSeek、ChatGPT、Gemini、Claude、Qwen、MiniMax、MiniMax 海螺版、Kimi、GLM、Grok、Llama、豆包、Seedance、混元、文心一言、Mistral、MiMo，以及 DeepSeek Q版、ChatGPT Q版、Gemini Q版、Claude Q版四条热门Q版。

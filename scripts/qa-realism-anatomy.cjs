@@ -23,7 +23,7 @@ const mainHelpers = sliceBetween(main, "const FOOT_COVERING_LEGWEAR_RE", "functi
 const { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman, applyFootCloseupGuard } = new Function("UltrarealTuning", `${mainHelpers}\nreturn { applyRealSimulationSafetyGuard, applyRealismFootGuidance, promptRequestsSingleHuman, applyFootCloseupGuard };`)(UltrarealTuning);
 
 const appHelpers = sliceBetween(app, "  function guardRealSimulationPrompt(text, ageAware = false) {", "  function cleanUltrarealPrompt(text) {");
-const cleanHelpers = sliceBetween(app, "  function cleanUltrarealPrompt(text) {", "  function composeFreePrompt(style) {");
+const cleanHelpers = sliceBetween(app, "  function cleanUltrarealPrompt(text) {", "  function composeFreePrompt(style, options = {}) {");
 const { guardRealSimulationPrompt, simplifyRealSimulationUserPrompt, cleanUltrarealPrompt } = new Function(`${appHelpers}\n${cleanHelpers}\nreturn { guardRealSimulationPrompt, simplifyRealSimulationUserPrompt, cleanUltrarealPrompt };`)();
 
 const checks = [];

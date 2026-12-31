@@ -69,6 +69,8 @@
     repairTarget: null,
     repairRect: null,
     characterCatalog: null,
+    multiCharacterPlan: null,
+    aiFilledPrompt: "",
     currentImage: null,
     detailImages: [],
     storyViewer: null,
@@ -488,7 +490,7 @@
     { pattern: /9[:：]16|9x16|vertical composition/i, tags: ["vertical composition"] },
   ];
 
-  function translateChinesePrompt(text) {
+  function translateChinesePrompt(text, options = {}) {
     const value = String(text || "");
     const tags = [];
     const originalOnly = isOriginalCharacterRequest(value);
@@ -500,6 +502,7 @@
       if (entry.pattern.test(value)) tags.push(...entry.tags);
     }
     for (const alias of ZH_CHARACTER_ALIASES) {
+      if (options && options.skipCharacterAliases) continue;
       if (!alias.pattern.test(value)) continue;
       const matched = value.match(alias.pattern)?.[0] || "";
       if (originalOnly || !findStrongNameMention(value, matched)) continue;
@@ -816,9 +819,11 @@
     return withUltrarealTrigger(out);
   }
 
-  function composeFreePrompt(style) {
+  function composeFreePrompt(style, options = {}) {
+    const multi = options?.multiCharacter?.optimized ? options.multiCharacter : null;
     const rawUserText = promptSectionsFromInput().positive.trim();
-    const userText = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(rawUserText) : rawUserText;
+    const inputText = multi ? String(multi.promptText || "").trim() : rawUserText;
+    const userText = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(inputText) : inputText;
     const base = [styleSuffix(style), userText].filter(Boolean).join(", ");
     let composed = state.style === "ultrareal"
       ? prepareUltrarealPrompt(base)
@@ -850,16 +855,19 @@
     return { tag: canonical, count, identity };
   }
 
-  function composeAnimaPrompt(style = null) {
+  function composeAnimaPrompt(style = null, options = {}) {
+    const multi = options?.multiCharacter?.optimized ? options.multiCharacter : null;
+    const multiApi = globalThis.LumenMultiCharacter;
     const quality = clean($("#animaQuality")?.value);
     const subject = clean($("#animaSubject")?.value);
     const work = clean($("#animaWork")?.value);
     const artistRaw = clean($("#animaArtist")?.value);
     const tagsRaw = clean($("#animaTags")?.value);
     const natural = String($("#animaNatural")?.value || "").trim();
-    const freePromptRaw = promptSectionsFromInput().positive;
+    const rawFreePrompt = promptSectionsFromInput().positive;
+    const freePromptRaw = multi ? String(multi.promptText || "").trim() : rawFreePrompt;
     const freePrompt = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(freePromptRaw) : freePromptRaw;
-    const translatedPromptTags = translateChinesePrompt(freePrompt);
+    const translatedPromptTags = translateChinesePrompt(rawFreePrompt, { skipCharacterAliases: Boolean(multi) });
     const textureNote = clean($("#textureNote")?.value);
     const artist = artistRaw ? (artistRaw.startsWith("@") ? artistRaw : `@${artistRaw}`) : "";
     const styleTags = style?.tags || "";
@@ -879,6 +887,11 @@
     const merged = [quality, styleTags, freePrompt, translatedPromptTags.join(", "), subject, work, artistPart, tagsRaw, textureNote, natural]
       .filter(Boolean)
       .join(", ");
+    // 2–6 人的分角色提示词需要保留每个角色各自的发色、瞳色、服装与道具。
+    // Anima 社区指南要求逐人锚定；这时全局“同名 tag 只留第一个”的清理会
+    // 删掉后面角色的外观。仅对明确的多角色提示放开重复（每项最多 6 次），
+    // 单人提示和 >6 人的普通提示保持原去重策略。
+    const preserveMultiTags = Boolean(multi) || Boolean(multiApi && multiApi.isMultiCharacterPrompt(freePromptRaw));
     const seen = new Set();
     const seenCounts = new Map();
     const normalizedPrompt = merged
@@ -889,10 +902,11 @@
         const key = part.toLowerCase();
         if (seen.has(key)) {
           // 同一 canonical（如 lan deng (lantern in the deep)）在“同角色多实例”提示里
-          // 会按人物逐次重复，不能在这里当普通重复 tag 删掉。普通标签仍严格去重。
+          // 会按人物逐次重复；多角色同框时其他外观/服装 tag 也会合法重复。
           const repeatableCharacter = /^[^()]{2,80}\([^()]{2,80}\)$/.test(part);
           const count = seenCounts.get(key) || 1;
-          if (!repeatableCharacter || count >= 6) return false;
+          const maxRepeats = (preserveMultiTags || repeatableCharacter) ? 6 : 1;
+          if (count >= maxRepeats) return false;
           seenCounts.set(key, count + 1);
           return true;
         }
@@ -2569,6 +2583,48 @@ function setupUpscaleImport() {
     return true;
   }
 
+  const MULTI_CHARACTER_HINT_BASE = "多角色同框优化：识别到 2–6 个角色库角色时自动按“位置 + 角色名 + 关键特征”逐人绑定；超过 6 人仅尽力生成，不做硬性保证。";
+
+  function renderMultiCharacterHint(plan) {
+    const box = $("#multiCharacterHint");
+    if (!box) return;
+    if (!plan) { box.textContent = MULTI_CHARACTER_HINT_BASE; return; }
+    if (plan.optimized) {
+      box.textContent = `多角色同框优化已启用：识别到 ${plan.count} 个库内角色（${(plan.names || []).map(String).join("、")}），按从左到右逐人锚定并保留各自外观。`;
+      return;
+    }
+    if (plan.reason === "over-limit") {
+      const n = Math.max(Number(plan.count) || 0, Number(plan.namedCount) || 0);
+      box.textContent = `未启用逐人精准绑定：检测到 ${n || "超过 6"} 人，超过 6 人优化上限。本轮按普通群像尽力生成，不保证每个人的数量和对应关系都准确。`;
+      return;
+    }
+    if (plan.reason === "count-mismatch") {
+      box.textContent = `未启用逐人精准绑定：提示词写了 ${plan.count} 人，但角色库只识别到 ${plan.namedCount} 个角色。请把人数和角色名单统一后再试；本轮按原提示词生成。`;
+      return;
+    }
+    box.textContent = MULTI_CHARACTER_HINT_BASE;
+  }
+
+  async function resolveDirectMultiCharacterPlan() {
+    const raw = promptSectionsFromInput().positive.trim();
+    if (!raw) {
+      state.multiCharacterPlan = null;
+      renderMultiCharacterHint(null);
+      return null;
+    }
+    // AI 写词阶段已由 SYSTEM_PROMPT / enforceCharacterFacts 处理的多角色稿，
+    // 不在这里二次拼接；用户一旦改动文字，input 事件会清掉这个标记。
+    if (state.aiFilledPrompt && raw === state.aiFilledPrompt) {
+      state.multiCharacterPlan = null;
+      renderMultiCharacterHint(null);
+      return null;
+    }
+    const plan = await buildDirectMultiCharacterPlan(raw);
+    state.multiCharacterPlan = plan;
+    renderMultiCharacterHint(plan);
+    return plan;
+  }
+
   async function generate() {
     if (!bridge || state.busy) return;
     // 生成前最后一道本地预检：清单过期时重读；旧状态若已指向缺依赖画风，明确告知并回退到可用画风。
@@ -2587,10 +2643,11 @@ function setupUpscaleImport() {
       }
     }
     ensureRandomCharacter();
+    const multiPlan = await resolveDirectMultiCharacterPlan();
     const style = STYLES[state.style];
     const prompt = state.animaMode
-      ? composeAnimaPrompt(style)
-      : composeFreePrompt(style);
+      ? composeAnimaPrompt(style, { multiCharacter: multiPlan?.optimized ? multiPlan : null })
+      : composeFreePrompt(style, { multiCharacter: multiPlan?.optimized ? multiPlan : null });
     if (!prompt) {
       $("#prompt").focus();
       toast("先写提示词，或在 ANIMA 标准提示词里填写角色。");
@@ -2677,6 +2734,7 @@ function setupUpscaleImport() {
         lora: STYLE_MODELS[state.style]?.lora || state.styleLoras?.[state.style] || style?.lora || "",
         loraStrength: Number($("#styleStrength")?.value ?? STYLE_MODELS[state.style]?.loraStrength ?? style?.loraStrength ?? 1),
         style: state.style,
+        multiCharacterCount: Math.max(Number(multiPlan?.count) || 0, Number(multiPlan?.namedCount) || 0),
         loraStack: (STYLE_MODELS[state.style]?.loraStack || STYLES[state.style]?.loraStack || []).map((item) => ({ name: item.name, strength: item.strength * (Number($("#styleStrength")?.value ?? 1) || 0) })),
         customWorkflow: state.customWorkflow,
         autoUpscale: Boolean($("#autoUpscale")?.checked),
@@ -3096,8 +3154,11 @@ function setupUpscaleImport() {
     const canonicalCounts = new Map();
     for (const tag of rawPromptTags) if (/\([^()]+\)\s*$/.test(tag)) canonicalCounts.set(tag.toLowerCase(), (canonicalCounts.get(tag.toLowerCase()) || 0) + 1);
     const repeatedCharacter = [...canonicalCounts.values()].some((n) => n >= 2);
+    const characterItems = String(out.character || "").split(",").map((item) => item.trim()).filter(Boolean);
+    const multiCharacterOutput = new Set(characterItems).size >= 2
+      || /(?:^|,\s*)(?:[2-6]girls?|[2-6]boys?)(?=\s*(?:,|$))/i.test(String(out.prompt || ""));
     // 普通 prompt 去重；同一 canonical 多实例的结构化增强允许逐实例重复的 canonical 与稳定外观。
-    const tags = repeatedCharacter ? rawPromptTags : aiUniqueTagList(out.prompt).filter((tag) => !/[\u4e00-\u9fff]/.test(tag));
+    const tags = (repeatedCharacter || multiCharacterOutput) ? rawPromptTags : aiUniqueTagList(out.prompt).filter((tag) => !/[\u4e00-\u9fff]/.test(tag));
     const angles = ["from above", "from below", "from front", "from side", "from behind", "three-quarter view", "from three-quarter view"];
     const shots = ["full body", "upper body", "close-up", "closeup", "medium shot", "wide shot", "cowboy shot", "bust shot"];
     const drop = new Set();
@@ -3117,7 +3178,7 @@ function setupUpscaleImport() {
     }
     const kept = tags.filter((tag) => !drop.has(tag.toLowerCase()));
     // 宁可少几个尾巴，也不要让模型把同一标签滚动复制成长串。
-    out.prompt = kept.slice(0, repeatedCharacter ? 92 : 76).join(", ");
+    out.prompt = kept.slice(0, repeatedCharacter ? 92 : multiCharacterOutput ? 180 : 76).join(", ");
     out.negative_prompt = aiUniqueTagList(out.negative_prompt).filter((tag) => !/[\u4e00-\u9fff]/.test(tag)).slice(0, 48).join(", ");
     out.notes = out.notes.slice(0, 1200);
     return out;
@@ -3140,9 +3201,12 @@ function setupUpscaleImport() {
     const canonicalCounts = new Map();
     for (const tag of rawPrompt) if (/\([^()]+\)\s*$/.test(tag)) canonicalCounts.set(tag.toLowerCase(), (canonicalCounts.get(tag.toLowerCase()) || 0) + 1);
     const repeatedCharacter = [...canonicalCounts.values()].some((n) => n >= 2);
+    const characterItems = String(data.character || "").split(",").map((item) => item.trim()).filter(Boolean);
+    const multiCharacterOutput = new Set(characterItems).size >= 2
+      || /(?:^|,\s*)(?:[2-6]girls?|[2-6]boys?)(?=\s*(?:,|$))/i.test(String(data.prompt || ""));
     const rawNegative = String(data.negative_prompt || "").split(/[,，]+/).map((item) => item.trim()).filter(Boolean);
-    if (uniquePrompt < 28) return "prompt_too_short";
-    if (uniquePrompt > 84 || rawPrompt.length > (repeatedCharacter ? 104 : 96) || (!repeatedCharacter && rawPrompt.length - uniquePrompt >= 8)) return "prompt_duplicate_or_too_long";
+    if (uniquePrompt < (multiCharacterOutput ? 18 : 28)) return "prompt_too_short";
+    if (uniquePrompt > (multiCharacterOutput ? 160 : 84) || rawPrompt.length > (repeatedCharacter ? 104 : multiCharacterOutput ? 180 : 96) || (!repeatedCharacter && !multiCharacterOutput && rawPrompt.length - uniquePrompt >= 8)) return "prompt_duplicate_or_too_long";
     if (rawNegative.length > 96) return "negative_too_long";
     return "";
   }
@@ -3198,7 +3262,7 @@ function setupUpscaleImport() {
 - 没有 CHARACTER_FACTS 时，用官方设定常识；仍不确定的特征不要写死，写进 notes 的「未确认」。
 - 猫耳头饰、锥形发髻绝不能写成 real cat ears / animal ears。
 - 绝不把一个角色的发色、瞳色、服装混到另一个角色身上。
-- **通常只能有一个角色身份**：同一角色的不同版本（如 souryuu asuka langley 与 asuka langley shikinami）是冲突变体，只能保留最贴合用户描述的那个。**唯一例外**：用户明确要“同一个角色的两个或多个实例”（如两个澜灯、同一人物的不同衣着版本）时，不是加入第二个角色，而是把同一个 canonical 按实例重复；见下方【同一角色多实例】。
+- **角色身份可多可单**：用户没要多人时，只保留一个角色身份；同一角色的不同版本（如 souryuu asuka langley 与 asuka langley shikinami）是冲突变体，只保留最贴合用户描述的那个。用户明确要“同一个角色的两个或多个实例”时按实例重复同一个 canonical（见【同一角色多实例】）；用户明确要 2–6 个不同角色同框时按名单保留多个 canonical（见【多角色同框（2–6 个不同角色）】）。
 - 作品必须用真实存在的 canonical work tag（例：neon genesis evangelion、genshin impact），不确定就留空，禁止臆造（如 "eva: evangelion"）。
 - 不要往 prompt 里塞与主体无关的其他作品角色（例：画怪物猎人时不要出现 hunter (bloodborne)）。
 - 用户没指定角色时，不要自动补一个角色。
@@ -3208,8 +3272,8 @@ function setupUpscaleImport() {
   如果历史里出现过柴郡、这次说的是厌战，就只写厌战。
 - **属性未知时不要编造**：当 CHARACTER_FACTS 只给出 canonical 名与 attributes: unknown 时，
   不要凭印象写具体发色/瞳色/发型/服装，只写通用描述，并在 notes 的「未确认项」里注明。
-- **角色数量必须与用户一致**：用户说「两个 / 2girl / 两个相同角色」时写 2girls 并**不要写 solo**；
-  说「一个」时写 1girl, solo。人数词与 solo 不允许同时出现。
+- **角色数量必须与用户一致**：用户说「两个 / 2girl / 两个相同角色」时写 2girls 并**不要写 solo**；说「一个」时写 1girl, solo。
+  用户点名 3–6 个不同角色时写 3girls–6girls 等准确人数，**不要同时写 multiple girls**。人数词与 solo 不允许同时出现。
 - **场景元素必须来自用户描述**：用户说卧室/床上，就不要写 dappled sunlight / tree shade / outdoors
   这类户外光景；用户没提的场景不要自己加。
 - **中文名不要按字面具象化**：很多国漫 / 网文角色名取自招式、器物或俗称，字面意思往往不是外观。
@@ -3246,6 +3310,15 @@ masterpiece, best quality, score_7, safe, ultra detailed, very aesthetic,
 - 服装不同只意味着衣服不同；脸、发色、发型、瞳色、眼镜、头饰、兽耳尾巴等身份特征必须两边一致。禁止因为衣服风格不同而改发色、瞳色、年龄、种族或换画师/画风。
 - 用户给了两套服装时，先从 CHARACTER_FACTS 的稳定外观开始，再把两套服装分开绑定；不要参考其它作品，不要编造角色出处。
 
+【多角色同框（2–6 个不同角色）】
+- 仅在用户明确要 2–6 个不同角色同框时使用本规则。先写准确人数：人形角色用 2girls / 3girls / 4girls / 5girls / 6girls（混合性别按实际组成，如 2girls, 1boy），并删掉 solo / 1girl / 1boy 与泛化的 multiple girls。
+- character 字段按画面从左到右顺序列出用户点名的全部 canonicals，不能漏、不能多、不能换成未知角色。work 字段写对应作品。
+- prompt 必须为每个角色写一条独立的自然语言锚定句：句首明确位置（On the left side of the image is / On the right side of the image is / In the center of the image is / Second from the left is ...）与**显式角色名**，后接发色、瞳色、兽耳/尾、服装/道具等关键特征。特征之间用 and 串联，不用一整串逗号属性再点名字。
+- 每个角色句子里不得使用 she / he / her / his / they / their 指代角色；后文写动作、互动、视线时都必须重复角色名或位置名，例如“DeepSeek looks at ChatGPT”，不写“she looks at her”。
+- 先写完逐角色锚定，再写互动与全局构图。不要把第一个角色的发色、帽子、武器或书套到第二个角色；每个角色至少覆盖服装与一个外观类别，6 人时可删掉次要细节，只留身份、位置和关键特征。
+- 库内名称不是模型熟知的角色时，必须把 CHARACTER_FACTS 给出的关键外观写进该角色的锚定句；禁止只写名字让模型猜。
+- 总人数最多逐人绑定 6 个；用户要求超过 6 个或匹配不足时，不编造逐人绑定，只在 notes 说明超限，按普通群像尽力处理。每个角色一句，整段控制在约 300 个英文词以内。
+
 【negative_prompt（固定留空）】
 negative_prompt 必须输出空字符串 ""。系统后处理会自动生成质量、解剖、反向颜色等完整负面词。
 不要在 negative_prompt 写任何标签，也不要复述此规则。
@@ -3269,11 +3342,11 @@ negative_prompt 必须输出空字符串 ""。系统后处理会自动生成质�
 - 角色名与作品名是否都在
 - 发色、瞳色是否与 CHARACTER_FACTS 完全一致（这是最常错的一项）
 - 猫耳/发髻是否被误写成真兽耳
-- 人数是否矛盾、是否混入第二个角色
+- 人数是否矛盾；未要求多人时是否混入第二个角色；要求 2–6 人时是否漏人、多人或互换了角色属性
 - 服装是否被换错
-- prompt 是否在 45–60 个内容标签、是否含动作+镜头+场景+光线，且没有擅自写入与 CURRENT_STYLE_GUIDE 冲突的画风/媒介技术词
+- 单人 prompt 通常约 45–60 个内容标签；2–6 人多角色同框按逐人自然语言锚定来写。两种情况都要含动作+镜头+场景+光线，且没有擅自写入与 CURRENT_STYLE_GUIDE 冲突的画风/媒介技术词
 - 非人形角色是否被误写成 1girl
-- 是否混入了第二个不同角色或同角色冲突版本（明确要求同一角色多实例时，重复同一个 canonical 是正确行为）
+- 是否混入了用户未点名的角色或同角色冲突版本（明确要求 2–6 人同框或同一角色多实例时，保留名单内角色或重复同一个 canonical 是正确行为）
 - 若是同一角色多实例：canonical 是否确实重复，2girls和solo是否不同时出现，两套服装是否已按left/right绑定，两边发色瞳色五官是否一致
 - 负面里是否误封了该角色的标志性服装
 - prompt 与 negative 是否有同词冲突
@@ -3433,6 +3506,9 @@ masterpiece, best quality, score_7, ultra detailed, very aesthetic, 1girl, solo,
         provenance: entry.provenance && typeof entry.provenance === "object" ? JSON.parse(JSON.stringify(entry.provenance)) : null,
         officialStatus: String(entry.official_status || entry.provenance?.official_status || "").trim(),
         originalCharacter: entry.original_character === true || entry.provenance?.kind === "user-awarded-original",
+        gender: ["female", "male"].includes(String(entry.gender || "").toLowerCase().trim())
+          ? String(entry.gender).toLowerCase().trim()
+          : "",
       };
       row.aliases = addUnique(row.aliases, [row.zh, ...(entry.aliases || [])]);
       row.pinyin = addUnique(row.pinyin, entry.pinyin || []);
@@ -3449,6 +3525,14 @@ masterpiece, best quality, score_7, ultra detailed, very aesthetic, 1girl, solo,
       row.aliases = addUnique(row.aliases, [row.zh, ...(entry.aliases || [])]);
       row.pinyin = addUnique(row.pinyin, entry.pinyin || []);
       if (Array.isArray(entry.appearance) && entry.appearance.length) {
+        // Preserve the original gender tag before the curated overlay replaces
+        // the full tag list with appearance-only descriptors. Multi-character
+        // planning needs it for exact count tags (2girls/2boys).
+        if (!row.gender) {
+          const oldTags = (Array.isArray(row.tags) ? row.tags : []).map((tag) => String(tag || "").toLowerCase());
+          if (oldTags.some((tag) => /^(?:1girl|girl|female|woman)$/.test(tag))) row.gender = "female";
+          else if (oldTags.some((tag) => /^(?:1boy|boy|male|man)$/.test(tag))) row.gender = "male";
+        }
         row.tags = entry.appearance.map((tag) => String(tag || "").trim()).filter(Boolean);
         row.tags_source = "curated-appearance-overlay";
       }
@@ -3720,7 +3804,7 @@ async function characterFactsByTag(tag) {
     return explicit >= 2 ? explicit : mentions;
   }
 
-  async function characterFactsFor(text) {
+  async function characterFactsFor(text, options = {}) {
     if (isOriginalCharacterRequest(text)) return "";
     const rows = await loadCharacterCatalog();
     const cleaned = await stripWorkNames(text);
@@ -3803,8 +3887,9 @@ async function characterFactsByTag(tag) {
       return baseRow || row;
     };
 
+    const factsLimit = Math.max(1, Math.min(8, Number(options?.maxCharacters) || 6));
     const repeatInfo = [];
-    const lines = picked.slice(0, 3).map((pickedEntry) => {
+    const lines = picked.slice(0, factsLimit).map((pickedEntry) => {
       const row = collapseToBase(pickedEntry.row);
       const tags = Array.isArray(row.tags) ? row.tags.filter(Boolean) : [];
       const outfit = Array.isArray(row.defaultOutfit) ? row.defaultOutfit.filter(Boolean) : [];
@@ -3827,6 +3912,128 @@ async function characterFactsByTag(tag) {
       lines.push(`WORK_HINT: ${works.join(" | ")}（用户明确提到的作品，work 字段必须填这个，禁止改成别的作品）`);
     }
     return lines.join("\n");
+  }
+
+  // ---------- 多角色同框：2–6 个库内角色的确定性绑定 ----------
+  // 公开的 Anima 指南要求：精确人数、每个角色独立一句、显式重复角色名、
+  // 不用 she/he/her/they 代词、特征用 and 串联，人数越多越只留关键特征。
+  // 这里只负责匹配库内角色并整理素材；句式生成在 multi-character.js。
+  function multiRowGender(row) {
+    const explicit = String(row?.gender || "").toLowerCase().trim();
+    if (explicit === "female" || explicit === "male") return explicit;
+    const tags = (Array.isArray(row?.tags) ? row.tags : []).map((tag) => String(tag || "").toLowerCase());
+    if (tags.some((tag) => /^(?:1girl|girl|female|woman)$/.test(tag))) return "female";
+    if (tags.some((tag) => /^(?:1boy|boy|male|man)$/.test(tag))) return "male";
+    return "unknown";
+  }
+
+  function multiRowName(row) {
+    const display = String(row?.zh || row?.name || row?.tag || "").trim();
+    const work = String(row?.work || "").trim();
+    const sameOrigin = /^lumen studio flow$/i.test(work)
+      || /^ai-mascot-/.test(String(row?.provenance?.kind || ""))
+      || row?.originalCharacter === true;
+    return work && !sameOrigin ? `${display} from ${work}` : display;
+  }
+
+  function multiRowVisuals(row, outfitOverride) {
+    const tags = (Array.isArray(row?.tags) ? row.tags : []).map((tag) => String(tag || "").trim()).filter(Boolean);
+    const overlayAppearance = row?.tags_source === "curated-appearance-overlay";
+    const defaults = (Array.isArray(row?.defaultOutfit) ? row.defaultOutfit : [])
+      .map((tag) => String(tag || "").trim()).filter(Boolean);
+    let look = [];
+    let outfit = [];
+    if (overlayAppearance) {
+      // Curated rows: tags are appearance-only. AI mascots carry a separate
+      // default outfit; the older 40 curated rows keep their canonical costume
+      // knowledge through the character name.
+      look = tags.slice(0, 12);
+      outfit = outfitOverride ? [] : defaults.slice(0, 10);
+    } else {
+      const identity = /hair|eyes?|ears?|tail|horns?|wings?|heterochromia|skin|freckles?|fang|scar|eyepatch|halo|ahoge|braid|ponytail|twintails|bun|bangs|sidelocks|kemonomimi|fin|antenna|elf|pointy|chibi|beard|mustache|facial hair/i;
+      const skip = /^(?:solo|1girl|1boy|2girls|2boys|multiple girls|multiple boys|looking at viewer|looking away|standing|sitting|smile|blush|open mouth|closed mouth|full body|upper body|portrait|close-up|from front|simple background|white background|detailed background|masterpiece|best quality|highres|absurdres|very aesthetic|safe|1[0-9]{3})$/i;
+      const nonOutfit = /expression|pose|standing|sitting|smile|blush|looking|background|lighting|shadow|focus|depth of field|frame|shot|view|perspective|quality|detailed (?:face|background)|breasts|hips|thighs|skin|hair|eyes?|ears?|tail|horns?|wings?|heterochromia/i;
+      for (const tag of tags) {
+        if (skip.test(tag)) continue;
+        if (identity.test(tag)) look.push(tag);
+        else if (!nonOutfit.test(tag)) outfit.push(tag);
+      }
+      look = Array.from(new Set(look)).slice(0, 12);
+      outfit = outfitOverride ? [] : Array.from(new Set(outfit)).slice(0, 8);
+    }
+    const dropCounts = (list) => list.filter((tag) => !/^(?:solo|1girl|1boy|\d+girls?|\d+boys?|multiple (?:girls|boys))$/i.test(tag));
+    return { look: dropCounts(look), outfit: dropCounts(outfit) };
+  }
+
+  async function buildDirectMultiCharacterPlan(text) {
+    const rawText = String(text || "").trim();
+    const multiApi = globalThis.LumenMultiCharacter;
+    const empty = (reason, count = 0, namedCount = 0) => ({
+      optimized: false, reason, count, namedCount, sourceText: rawText,
+    });
+    if (!rawText || !multiApi || isOriginalCharacterRequest(rawText)) return empty("none");
+    const requestedCount = Number(multiApi.parseCharacterCount(rawText)) || 0;
+    if (requestedCount > multiApi.MAX_CHARACTERS) return empty("over-limit", requestedCount);
+
+    // Character matching uses the same robust matcher as the AI assistant. Ask
+    // for one extra row so a 7+ person prompt is rejected instead of silently
+    // optimized as a six-person prompt.
+    const facts = await characterFactsFor(rawText, { maxCharacters: multiApi.MAX_CHARACTERS + 1 });
+    const canonicalLines = facts
+      ? facts.split("\n").filter((line) => line.startsWith("CANONICAL:"))
+      : [];
+    const catalog = await loadCharacterCatalog();
+    const byTag = new Map(catalog.map((row) => [String(row.tag || "").toLowerCase(), row]));
+    const rows = canonicalLines
+      .map((line) => ({ canonical: String((line.match(/CANONICAL:\s*([^|\n]+)/) || [])[1] || "").trim(), row: null }))
+      .map((entry) => ({ ...entry, row: byTag.get(entry.canonical.toLowerCase()) || null }))
+      .filter((entry) => entry.row);
+    if (!rows.length) return empty("no-library-match", requestedCount, 0);
+    if (rows.length < 2) return empty("single", requestedCount || 1, rows.length);
+    if (rows.length > multiApi.MAX_CHARACTERS) return empty("over-limit", requestedCount || rows.length, rows.length);
+    const total = rows.length;
+    if (requestedCount && requestedCount !== total) return empty("count-mismatch", requestedCount, total);
+
+    const outfitOverride = requestedOutfitOverride(rawText);
+    const characters = rows.map(({ row }) => {
+      const visuals = multiRowVisuals(row, outfitOverride);
+      return {
+        name: multiRowName(row),
+        displayName: String(row.zh || row.name || row.tag || "").trim(),
+        appearance: visuals.look,
+        outfit: visuals.outfit,
+        gender: multiRowGender(row),
+        canonical: row.tag,
+      };
+    });
+    const knownGenders = characters.map((character) => character.gender).filter((value) => value === "female" || value === "male");
+    const gender = knownGenders.length === characters.length && new Set(knownGenders).size === 1 ? knownGenders[0] : "mixed";
+    const countTags = multiApi.countTagsFor(total, gender);
+    const cleaned = countTags ? multiApi.stripCountTags(rawText) : { text: rawText, removed: 0 };
+    const lineup = multiApi.lineupRequested(rawText);
+    const hasWheelchair = characters.some((character) => [...character.appearance, ...character.outfit]
+      .some((tag) => /wheelchair|wheel chair|seated/i.test(tag)));
+    const directive = multiApi.buildDirective({
+      count: total, characters, lineup, hasWheelchair, countTags,
+    });
+    const promptText = [countTags, cleaned.text, directive].filter(Boolean).join(", ");
+    return {
+      optimized: true,
+      reason: "optimized",
+      sourceText: rawText,
+      count: total,
+      namedCount: total,
+      countTags,
+      promptText,
+      directive,
+      cleanPrompt: cleaned.text,
+      names: characters.map((character) => character.displayName),
+      characters,
+      gender,
+      lineup,
+      hasWheelchair,
+      outfitOverride,
+    };
   }
 
   function renderAiMessages() {
@@ -4161,10 +4368,14 @@ async function characterFactsByTag(tag) {
       .map((m) => cleanTagValue(m[1]))
       .filter(Boolean);
     const canonical = canonicalLines[0] || "";
-    const multiCharacters = canonicalLines.length >= 2 ? canonicalLines.slice(0, 3) : [];
+    const multiCharacters = canonicalLines.length >= 2 ? canonicalLines.slice(0, 6) : [];
     const instanceCount = Math.max(1, Math.min(6, Number((String(factsText || "").match(/INSTANCE_COUNT:\s*(\d+)/) || [])[1]) || 1));
     // 同一个人物出现多次不是“多角色”，而是同一 canonical 的多个实例。
     const sameCharacterRepeat = instanceCount >= 2 && canonicalLines.length === 1 && Boolean(canonical);
+    // 2–6 个不同角色：保留各角色重复的发色/服装标签，不让“全局同名 tag
+    // 只留第一个”的清理删除后面角色的外观。逐个角色的归属由 AI 系统规则与
+    // 锚定句负责；单人和同角色多实例仍走原路径。
+    const multiDistinct = !sameCharacterRepeat && multiCharacters.length >= 2;
     // Multi-character facts have one CANONICAL/tags line per character. Use the union so
     // the second character's hair/eye/costume facts are not lost (e.g. Ganyu's blue hair).
     const factsTags = originalOnly ? [] : [...String(factsText || "").matchAll(/tags:\s*([^\n]+)/g)]
@@ -4228,12 +4439,12 @@ async function characterFactsByTag(tag) {
     }
 
     // ②c 人数一致：prompt 里出现 2girls/2boys 就删掉 solo/1girl，并从负面移除人数限制
-    const COUNT_TAGS = ["1girl", "1boy", "2girls", "2boys", "solo", "multiple girls", "multiple boys", "group"];
-    const multiInPrompt = promptTags.some((tag) => /^(2girls|2boys|3girls|multiple girls|multiple boys|group)$/i.test(tag));
+    const COUNT_TAGS = ["1girl", "1boy", "2girls", "2boys", "3girls", "3boys", "4girls", "4boys", "5girls", "5boys", "6girls", "6boys", "solo", "multiple girls", "multiple boys", "group"];
+    const multiInPrompt = promptTags.some((tag) => /^(?:[2-9]\d*(?:girls?|boys?)|multiple girls|multiple boys|group)$/i.test(tag));
     if (multiInPrompt) {
       promptTags = promptTags.filter((tag) => !/^(solo|1girl|1boy)$/i.test(tag));
       for (let i = negativeTags.length - 1; i >= 0; i -= 1) {
-        if (/^(1girl|1boy|2girls|2boys|multiple girls|multiple boys|crowd|duplicate)$/i.test(negativeTags[i])) {
+        if (/^(?:1girl|1boy|[2-9]\d*(?:girls?|boys?)|multiple girls|multiple boys|crowd|duplicate)$/i.test(negativeTags[i])) {
           negativeTags.splice(i, 1);
         }
       }
@@ -4386,7 +4597,7 @@ async function characterFactsByTag(tag) {
       }
       if (canonical && !has(promptTags, canonical)) {
         // 插在人数词（2girls / 1girl / solo）之后，保证角色标签权重靠前
-        const countIndex = promptTags.findIndex((item) => /^(solo|1girl|1boy|2girls|2boys|3girls|multiple girls|multiple boys)$/i.test(item));
+        const countIndex = promptTags.findIndex((item) => /^(?:solo|1girl|1boy|[2-9]\d*(?:girls?|boys?)|multiple girls|multiple boys)$/i.test(item));
         const insertAt = countIndex >= 0 ? countIndex + 1 : promptTags.length;
         promptTags.splice(insertAt, 0, canonical);
       }
@@ -4399,13 +4610,13 @@ async function characterFactsByTag(tag) {
       // Absence of a count tag in facts is normal for many human characters.
       // Only remove count tags when the facts explicitly say this is a creature.
       if (creatureish) {
-        promptTags = promptTags.filter((tag) => !/^(1girl|1boy|2girls|2boys|solo)$/i.test(tag));
+        promptTags = promptTags.filter((tag) => !/^(?:1girl|1boy|[2-9]\d*(?:girls?|boys?)|solo)$/i.test(tag));
         promptTags = promptTags.filter((tag) => !HUMAN_DETAIL_TAGS.includes(tag.toLowerCase()));
       }
     }
 
     // ⑤ 非人形：去掉人类专属细节与人数词
-    const humanSubject = /(^|,|\s)(1girl|1boy|2girls|2boys)(,|\s|$)/i.test(promptTags.join(", "));
+    const humanSubject = /(^|,|\s)(?:1girl|1boy|[2-9]\d*(?:girls?|boys?)|multiple girls|multiple boys)(,|\s|$)/i.test(promptTags.join(", "));
     if (!humanSubject) {
       promptTags = promptTags.filter((tag) => !HUMAN_DETAIL_TAGS.includes(tag.toLowerCase()));
       promptTags = promptTags.filter((tag) => !/^detailed (hair|hands)$/i.test(tag));
@@ -4435,7 +4646,8 @@ async function characterFactsByTag(tag) {
     }
 
     // ⑥b 补进库里的标志性外观（最多 6 个，且不与 prompt 重复）
-    if (factsTags.length) {
+    // 多角色时不做全局补齐，否则会把某角色的外观/服装糊到其他角色身上。
+    if (factsTags.length && !multiDistinct) {
       const SKIP = new Set(["1girl", "1boy", "2girls", "2boys", "solo"]);
       let addedFacts = 0;
       for (const tag of factsTags) {
@@ -4456,23 +4668,25 @@ async function characterFactsByTag(tag) {
 
     // ⑥c 标志性默认服饰：仅在用户没有指定其他衣装时应用；用户换装则清掉
     // 模型可能从旧事实里继承的默认服饰标签，确保用户服装 tag 不打架。
-    if (activeDefaultOutfit.length) {
-      let addedOutfit = 0;
-      for (const tag of activeDefaultOutfit) {
-        if (addedOutfit >= 12) break;
-        const key = tag.toLowerCase();
-        if (has(promptTags, tag)) continue;
-        const redundant = promptTags.some((existing) => {
-          const e = existing.toLowerCase();
-          return e.includes(key) || key.includes(e);
-        });
-        if (redundant) continue;
-        promptTags.push(tag);
-        addedOutfit += 1;
+    if (!multiDistinct) {
+      if (activeDefaultOutfit.length) {
+        let addedOutfit = 0;
+        for (const tag of activeDefaultOutfit) {
+          if (addedOutfit >= 12) break;
+          const key = tag.toLowerCase();
+          if (has(promptTags, tag)) continue;
+          const redundant = promptTags.some((existing) => {
+            const e = existing.toLowerCase();
+            return e.includes(key) || key.includes(e);
+          });
+          if (redundant) continue;
+          promptTags.push(tag);
+          addedOutfit += 1;
+        }
+      } else if (outfitOverride && defaultOutfitTags.length) {
+        const defaultKeys = new Set(defaultOutfitTags.map((tag) => tag.toLowerCase().replace(/_/g, " ").trim()));
+        promptTags = promptTags.filter((tag) => !defaultKeys.has(tag.toLowerCase().replace(/_/g, " ").trim()));
       }
-    } else if (outfitOverride && defaultOutfitTags.length) {
-      const defaultKeys = new Set(defaultOutfitTags.map((tag) => tag.toLowerCase().replace(/_/g, " ").trim()));
-      promptTags = promptTags.filter((tag) => !defaultKeys.has(tag.toLowerCase().replace(/_/g, " ").trim()));
     }
 
     // ⑦ 负面词改为确定性构建：基础缺陷 + 角色纠错 + 反向颜色 + 非人形排除
@@ -4528,7 +4742,7 @@ async function characterFactsByTag(tag) {
       extra += 1;
     }
 
-    let finalPromptTags = aiUniqueTagList(promptTags.join(", "));
+    let finalPromptTags = multiDistinct ? [...promptTags] : aiUniqueTagList(promptTags.join(", "));
     if (sameCharacterRepeat) {
       // 扩散模型对同一 canonical 只出现一次时，常把两套服装和身份特征分给两个不同的人。
       // 同一 canonical 按实例重复，并把库里的稳定外观随每个实例成组前置；衣服标签留在后面由模型按左右绑定。
@@ -4558,6 +4772,10 @@ async function characterFactsByTag(tag) {
     if (sameCharacterRepeat) {
       // 仅此分支允许“同一 canonical + 同一组稳定外观”逐实例重复；其余标签仍去重。
       data.prompt = finalPromptTags.slice(0, 92).join(", ");
+    } else if (multiDistinct) {
+      // 多角色同框允许每个角色保留自己的重复外观/服装标签（最多 6 次），
+      // 不做全局去重；由 AI 锚定句与字符事实决定归属。
+      data.prompt = finalPromptTags.slice(0, 180).join(", ");
     } else {
       data.prompt = aiUniqueTagList(finalPromptTags.join(", ")).slice(0, 76).join(", ");
     }
@@ -5413,8 +5631,14 @@ async function characterFactsByTag(tag) {
     try {
       const data = parseAiJsonObject(state.aiLastAnswer);
       if (!data) throw new Error("no valid JSON object");
-      if (data.prompt) $("#prompt").value = data.prompt;
+      if (data.prompt) {
+        $("#prompt").value = data.prompt;
+        // AI 写词结果已经过多人规则与事实收口；不要在本机直填阶段再次拼接。
+        state.aiFilledPrompt = String(data.prompt || "").trim();
+      }
       if (data.negative_prompt) $("#negative").value = data.negative_prompt;
+      state.multiCharacterPlan = null;
+      renderMultiCharacterHint(null);
       // 依据角色事实禁用角色没有的特征（兽耳 / 尾巴 / 异瞳）
       try {
         const factsLower = String(state.lastCharacterFacts || "").toLowerCase();
@@ -6300,7 +6524,13 @@ async function characterFactsByTag(tag) {
   });
   $("#aiDocClear")?.addEventListener("click", clearAiDocument);
   visionBindDrop();
-    $("#prompt").addEventListener("input", () => { maybeAutoStyle(); updateAnimaPreview(); });
+  $("#prompt").addEventListener("input", () => {
+    state.aiFilledPrompt = "";
+    state.multiCharacterPlan = null;
+    renderMultiCharacterHint(null);
+    maybeAutoStyle();
+    updateAnimaPreview();
+  });
     $("#prompt").addEventListener("keydown", (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();

@@ -1063,7 +1063,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "DeepSeek 蓝色鲸鱼 Logo 的社区二创鲸鱼娘；百度百科“大肥鱼”明确说明并非官方看板娘。外形采用 ZipZipPipe / 上善无形源流的蓝长发、鲸鳍、鲸尾与蓝白女仆装。",
         "visual_source": "ZipZipPipe《大AI和小AI们》及上善无形原型；AI 娘视觉图鉴与 Hakimify 36 图鉴。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "chatgpt (lumen studio flow)",
@@ -1120,7 +1121,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "社区二创“白龙娘 / GPT 娘”，不是 OpenAI 官方角色。银白长卷发、紫色眼瞳、白龙角、龙翼、龙尾，白色玫瑰礼服；不收录 Astra 变体。",
         "visual_source": "ZipZipPipe《大AI和小AI们》白龙基础版；白龙娘 ChatGPT Pets（Q版来源）。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "gemini (lumen studio flow)",
@@ -1182,7 +1184,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户指定只收 ZipZipPipe / 哈基米基础款：蓝紫粉渐变长发、双小丸子头、猫耳猫尾、粉金异色瞳、四芒星坠饰。不把 Argon / Carbon / Hydrogen、哈Gemi 桌宠或其他猫娘版本混入主条目。",
         "visual_source": "ZipZipPipe Gemini 娘基础设计；Gemini 猫猫 Q 版表情包与哈Gemi 桌宠为同人衍生。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "claude (lumen studio flow)",
@@ -1235,7 +1238,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "社区二创 Claude 大小姐 / 小克，不是 Anthropic 官方角色。橙色长发、星芒花发饰、米白黑橙古典长裙、常抱书；与 Claude 官方产品无隶属关系。",
         "visual_source": "ZipZipPipe Claude 基础设计；Claude 大小姐桌面挂件（同人 Q 版来源）。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "qwen (lumen studio flow)",
@@ -1298,7 +1302,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户要求只收官方版。2026-12-11 新华网报道社区共创 IP“千问大小姐”正式上线千问 APP，为首个获千问官方认领并入驻的 IP 形象；外观按官方全身立绘描述。",
         "visual_source": "千问大小姐官方认领版；不收录 ZipZipPipe 同人差分。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "minimax (lumen studio flow)",
@@ -1363,7 +1368,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户要求两个 MiniMax 版本都收并区分：本条为 M4 章鱼风衣版（章鱼娘），社区桌宠资料称其获得 MiniMax 官方认证；2026-12-06 MiniMax 官方账号公开引用并称“解锁新形象！有点喜欢！”，但未见到正式品牌吉祥物立项声明，故标注为 official-certified（依据社区资料），区别于经典海螺版。",
         "visual_source": "ZipZipPipe 原创 M4 章鱼娘；MiniMax 官方认证版 Q 版桌宠与 Hakimify 图鉴。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "minimax conch (lumen studio flow)",
@@ -1422,7 +1428,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "MiniMax 经典海螺版（制片/海螺装）：珊瑚粉橘色微卷短发、白色贝雷帽、粉色蝴蝶结、橙色海螺与场记板创作包。与 M4 章鱼风衣版分开；社区二创，不混称官方认证版。",
         "visual_source": "ZipZipPipe MiniMax 早期海螺/制片装；MiniMax 桌面宠经典海螺版皮肤。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "kimi (lumen studio flow)",
@@ -1474,7 +1481,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "Kimi 社区二创；36氪报道指出 2026-11 时 Kimi 仍无官方统一人设。采用银白微卷长发、深蓝星月长裙、月亮/K 元素与长笛的图鉴基础版。",
         "visual_source": "ZipZipPipe Kimi 基础设计；Hakimify 36 图鉴；CrossPet 另有月牙夹/小提琴差分，不混入基础版。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "glm (lumen studio flow)",
@@ -1530,7 +1538,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "用户确认把黑长直、黑狐耳与白尖黑蓬松狐尾作为固定外貌；社区二创“GLM 娘 / 智谱娘 / 黑狐女仆”，基础版为黑白哥特女仆裙与 Z 字书，不使用无耳尾版本。",
         "visual_source": "ZipZipPipe GLM 基础设计；Hakimify 36 图鉴。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "grok (lumen studio flow)",
@@ -1580,7 +1589,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户指定只收社区“金发吸血鬼”Grok 娘：金双马尾、蝙蝠发饰与皇冠、黑红哥特裙、X 巨斧；不收录 xAI 官方 AI 伴侣 Ani，避免把官方伴侣与社区 Grok 娘混淆。黑蝠翼保留为该设计的身体特征。",
         "visual_source": "ZipZipPipe《Grok娘桌面壁纸》/AI 娘基础设计；Hakimify 36 图鉴。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "llama (lumen studio flow)",
@@ -1630,7 +1640,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "用户确认保留羊驼耳与羊驼尾；采用社区 Llama 娘基础版（奶油白长发、羊驼耳尾、浅色宽松裙装、∞ 符号），不误写成猫耳或狐耳。",
         "visual_source": "ZipZipPipe Llama 基础设计；Hakimify 36 图鉴。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "doubao (lumen studio flow)",
@@ -1678,7 +1689,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "豆包官方拟人形象自上线起为棕色短发女孩、红色围巾、浅蓝色圆形背景；2026-12 官方头像更新保留这些识别元素。默认服饰取经典红围巾，并参考豆包工作官方 LOGO 的黑高领上衣与工牌作为完整全身默认搭配。按用户要求与社区 Seedance（紫蓝高马尾）严格拆分。",
         "visual_source": "豆包官方 App 头像 / 官方拟人形象；不采用社区 Seed 酱/Seedance 设计。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "seedance (lumen studio flow)",
@@ -1733,7 +1745,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户要求把 Seedance 与豆包拆分：Seedance 为字节跳动视频生成模型/同人 AI 娘，识别特征为紫蓝渐变高马尾、蓝白科技装、SEED 工牌；部分社区旧索引曾把她与豆包 Seed 娘混称，本库主条目只写 Seedance。",
         "visual_source": "shuaizenge/ai-girls Seedance 档案（ZipZipPipe p10 初始设计）；Seedance 娘桌宠合集。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "hunyuan (lumen studio flow)",
@@ -1786,7 +1799,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户指定收企鹅红围巾版：QQ 企鹅元素、红围巾、企鹅挂饰，黑长发与黑白中式袍；不使用黑蓝汉服/木算盘或其他差分。",
         "visual_source": "Hakimify 36 图鉴主共识（QQ 企鹅红围巾）；AI 娘视觉图鉴混元档案。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "wenxin (lumen studio flow)",
@@ -1839,7 +1853,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户指定收“轮椅面罩版”：蓝长发、白蓝裙与白披肩、呼吸面罩、轮椅与成摞古籍（社区热梗版）；不使用旗袍+方块 Logo 发夹版本。",
         "visual_source": "Hakimify 36 图鉴（文心娘 / 文心姐）社区主热梗版。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "mistral (lumen studio flow)",
@@ -1890,7 +1905,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "Mistral 社区二创：金发波浪、带 M 标的红金尖帽、药水瓶与魔法书、法棍剑。",
         "visual_source": "ZipZipPipe Mistral 基础设计；Hakimify 36 图鉴。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "mimo (lumen studio flow)",
@@ -1943,7 +1959,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "MiMo 社区二创（甶丶设计的《娘化mimo》）：银白双马尾、橙黑机能装、白色兔耳/兔尾与米兔玩偶元素。",
         "visual_source": "甶丶 MiMo 娘化立绘；AI 娘视觉图鉴与 Hakimify 36 图鉴。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "deepseek chibi (lumen studio flow)",
@@ -2002,7 +2019,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户要求把热门Q版单列。以 ZipZipPipe 1017 小肥鱼为来源：蓝色小肥鱼、鲸鳍与鲸尾保留；画家装来自小肥鱼设计（蓝色不对称外搭、白衬衣、深蓝百褶裙与绘画工具）。与大肥鱼 Pro 主版本分开；Q版不等于设定年龄。",
         "visual_source": "ZipZipPipe《DeepSeek V4.1 Flash》（1017 小肥鱼）；Alps-Link 大肥鱼桌面宠 Q版形象参考。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "chatgpt chibi (lumen studio flow)",
@@ -2058,7 +2076,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户要求单列热门Q版。白龙娘 ChatGPT Pets 的 Q 版：银白卷发、紫瞳、龙角、淡紫翅膀与卷尾；与主条目同一白龙基础设计，节日/换装差分不单列。",
         "visual_source": "PsycheraStrom/bailong-chatgpt-pet；Marco0431/x-dragon-girl-pet 参考；ZipZipPipe 白龙娘原设。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "gemini chibi (lumen studio flow)",
@@ -2116,7 +2135,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户要求单列热门Q版。Gemini 猫猫表情包基于 ZipZipPipe 经典 Gemini 猫娘基础款制作的 Q 版同人；主条目不混入 Argon/Carbon/Hydrogen 或其他猫娘版本。",
         "visual_source": "Pixel-fish-123/gemini-catgirl-stickers（22 张Q版同人表情包，署名 ZipZipPipe 原设）。"
-      }
+      },
+      "gender": "female"
     },
     {
       "tag": "claude chibi (lumen studio flow)",
@@ -2168,7 +2188,8 @@
         "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
         "basis": "按用户要求单列热门Q版。Claude 大小姐的 Q 版挂件：橙色长发、星芒花发饰与黑缎带、米白荷叶边衬衫、黑橙长裙、抱书；非 Anthropic 官方作品。",
         "visual_source": "nevery52/claude-ojousama（Claude 大小姐 Q 版）；opsCar/claude-daxiaojie-assets Q版表情参考。"
-      }
+      },
+      "gender": "female"
     }
   ]
 }

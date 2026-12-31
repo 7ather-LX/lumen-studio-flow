@@ -1271,6 +1271,11 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   let prompt = String(payload.prompt || "").trim();
   let negative = String(payload.negative || "worst quality, low quality, blurry, jpeg artifacts").trim();
   const CENSOR_TAGS = ["censored", "mosaic censoring", "bar censor", "pixelated", "pixelation", "censor bar", "mosaic"];
+  // 多角色同框：渲染端会传精确人数；超过 6 人的尽力模式也要走多人人数与
+  // 外观保护，否则后面的单人外观注入会把第一个角色的特征套到整张图。
+  const multiRequested = Math.max(0, Number(payload.multiCharacterCount) || 0) >= 2
+    || /\b(?:[2-9]\d*\s*(?:girls?|boys?|women|men|people|characters?)|multiple\s+(?:girls|boys|women|men|people)|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:adult\s+)?(?:women|girls|men|boys|people|characters?))\b/i.test(prompt)
+    || /(?:^|,\s*)(?:group|couple|duo|trio)(?=\s*(?:,|$))/i.test(prompt);
 
 // 单人硬约束：声明 solo/1girl 时把「多人」负面前置
   // （负面太长会被编码器截断，放末尾等于没写）
@@ -1292,7 +1297,6 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   }
 
   // 人数一致性：多人请求时不注入「多人」负面，并删掉矛盾的 solo / 1girl
-  const multiRequested = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|group|couple|duo|trio)\b/i.test(prompt);
   if (multiRequested) {
     prompt = prompt
       .replace(/(^|,\s*)solo(,|$)/gi, "$1$2")
@@ -1328,10 +1332,14 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
 
   // ① 用角色库里的外观强制纠正提示词（手写也能生效）
   try {
-    const matched = analyzeCharacterTraits(prompt).rows || [];
-    if (matched.length) {
-      const result = injectAppearance(prompt, matched[0].tags);
-      prompt = result.prompt;
+    // 单角色才可以从内置库取第一行并注入外观；多角色直接使用渲染端已
+    // 分角色绑定的提示词，否则会把第一个角色的发色/瞳色复制到整张图。
+    if (!multiRequested) {
+      const matched = analyzeCharacterTraits(prompt).rows || [];
+      if (matched.length) {
+        const result = injectAppearance(prompt, matched[0].tags);
+        prompt = result.prompt;
+      }
     }
   } catch {}
 
@@ -1342,7 +1350,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
       : [];
     let fromCatalog = [];
     try {
-      fromCatalog = analyzeCharacterTraits(prompt).forbidden;
+      fromCatalog = multiRequested ? [] : analyzeCharacterTraits(prompt).forbidden;
     } catch {
       fromCatalog = [];
     }

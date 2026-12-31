@@ -1,4 +1,4 @@
-# Lumen Studio Flow 画风调参与验收表（v0.7.5）
+# Lumen Studio Flow 画风调参与验收表（v0.7.6）
 
 本文对应 `app/renderer/style-tuning.js` 的共享调参表。它是应用唯一的新画风提示词净化/收尾规则来源，主进程、普通创作页、故事画室和本地提示词编译都会读取它。**画风名代表画面介质，不只是一个可被其他提示词覆盖的标签。**
 
@@ -304,3 +304,11 @@ v0.7.4 新增 `isRealisticGroundedPose(text, styleId)`，只判定写实三风�
   - 角色有动物耳/尾/角/翼、或默认/用户要求含帽子头饰时，最终负向不再加入 `real cat ears` / `animal ears` / `hat`；模型自带负面中的这些词也会被过滤，避免与角色设定冲突。
 - 适用范围：普通 AI 写词/关键词助手；故事画室继续按每页 `costume` 字段，不自动注入默认服饰，避免覆盖用户分镜服装。
 - 实测（`qa-ai-mascots.cjs`）：DeepSeek 无换装时提示词含默认蓝白女仆装，负向无 hat/animal ears/real cat ears；用户说“换成黑色礼服”后默认服饰被清掉、`black evening gown` 保留，fin ears/whale tail 稳定特征仍保留。
+
+## 12. v0.7.6：多角色同框（2–6 人）的提示词层约定
+
+- 本节不改任何画风的媒介词、底模、LoRA、步数或 CFG。多角色优化只作用于角色事实、人数 tag、逐人自然语言锚定与重复 tag 清理；单人提示和其他画风的旧行为不变。
+- 依据 Anima 社区多人指南（详见 `docs/MULTI_CHARACTER.md`）：2–6 个库内角色同框时，使用精确人数 `2girls`–`6girls`（不写 `multiple girls`）、每角色一句“位置 + 显式姓名 + 关键外观 + 服装”、特征用 `and` 串联且不用 she/he/her/they；角色越多每人的细节越少。
+- `composeAnimaPrompt` 对明确的多角色提示保留重复外观/服装 tag（每项最多 6 次）；旧全局去重仅对单人保留。主进程 `buildWorkflow` 对多角色跳过单角色首行外观与 forbidden 注入。
+- 实际生成（Anima-2.9B-preview-v1、anime-cel、高像素质量档、无 LoRA）：2 人（21:9）恰好 2 人；4 人（21:9）恰好 4 人但相似蓝白角色 ChatGPT/Qwen 出现服装串位；6 人（16:9）恰好 6 人、画面干净，但 Qwen 发色、ChatGPT 龙翼/服装、Grok 武器形状仍有偏差。证据及提示词清单：任务目录 `results/multi-character-v076/20261231/direct-2-4-6/`。
+- 边界：>6 人仅尽力生成，不做逐人精准保证；原生 `ConditioningSetArea` 区域条件在 Anima 上不可靠且仍会串道具，未纳入生产路径。5–6 人建议 16:9、选用主色/服装差异大的角色并多抽 seed；更高稳定的逐人还原应评估第三方多人采样器或 Anima 3.8B。

@@ -40,8 +40,8 @@ const rendererBlocks = [
   sliceBetween(app, "  function splitPastedPromptSections(text) {", "  function characterCandidates(idea) {", "prompt split/generation negative"),
   sliceBetween(app, "  function styleSuffix(style) {", "  const FOOT_COVERING_LEGWEAR_RE", "styleSuffix"),
   sliceBetween(app, "  const FOOT_COVERING_LEGWEAR_RE", "  function guardRealSimulationPrompt(text, ageAware = false) {", "legwear + footwear"),
-  sliceBetween(app, "  function guardRealSimulationPrompt(text, ageAware = false) {", "  function composeFreePrompt(style) {", "real prompt guards"),
-  sliceBetween(app, "  function composeFreePrompt(style) {", "  // 从创作区原始提示词读取", "composeFreePrompt"),
+  sliceBetween(app, "  function guardRealSimulationPrompt(text, ageAware = false) {", "  function composeFreePrompt(style, options = {}) {", "real prompt guards"),
+  sliceBetween(app, "  function composeFreePrompt(style, options = {}) {", "  // 从创作区原始提示词读取", "composeFreePrompt"),
   sliceBetween(app, "  function visionFootCloseupAnchors(context, prompt) {", "  // First-person images need explicit role→object binding", "visionFootCloseupAnchors"),
   sliceBetween(app, "  function visionPovAnchors(context, prompt) {", "  const VISION_GENERIC_STYLE_TAGS", "visionPovAnchors"),
 ].join("\n");
@@ -309,7 +309,7 @@ test("渲染器生成入口已用合并负向，真实系不再按词数丢弃�
   assert.ok(app.includes("negative: generationNegative(style, prompt),"));
   assert.ok(app.includes("const negative = generationNegative(style, prompt);"));
   assert.ok(app.includes("const rawUserText = promptSectionsFromInput().positive.trim();"));
-  assert.ok(app.includes("const freePromptRaw = promptSectionsFromInput().positive;"));
+  assert.ok(app.includes("const rawFreePrompt = promptSectionsFromInput().positive;") && app.includes("const freePromptRaw = multi ? String(multi.promptText || \"\").trim() : rawFreePrompt;"));
   assert.ok(!app.includes("REAL_SIM_STRUCTURE_RE"));
   assert.ok(main.includes("const footGuard = applyFootCloseupGuard(prompt, negative, styleId);"));
   assert.ok(main.includes("...(built.loraStrength !== undefined ? { loraStrength: built.loraStrength } : {}),"));

@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.7.5；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.7.5", "package version");
-  assert(tut.includes("v0.7.5") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.7.6；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.7.6", "package version");
+  assert(tut.includes("v0.7.6") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.7.5") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.7.6") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -140,6 +140,42 @@ add("教程跳转接线：按钮→preload(anchor)→main校验并打开file://#
   assert(main.includes('if (section && /^[a-z0-9-]{1,64}$/.test(section))'), "anchor not sanitized");
   assert(preload.includes("openTutorial: (anchor) => ipcRenderer.invoke(\"flow:tutorial:open\", anchor)"), "preload anchor not passed");
   assert(app.includes('bridge.openTutorial(node.dataset.guideAnchor)') && app.includes('bridge.openTutorial().catch'), "renderer jump/default buttons not wired");
+});
+
+add("v0.7.6 多角色同框：帮助与教程写入根因、公开资料、真实 2/4/6 人结果与边界", () => {
+  for (const s of [
+    "多角色同框优化（v0.7.6）",
+    "重做 2–6 个库内角色的直填与 AI 写词提示链路",
+    "不写 multiple girls",
+    "每个角色独立一句",
+    "显式角色名",
+    "不用 she/he/her/his/they/their",
+    "qa-multi-character.cjs 18 项",
+    "Anima 3.8B",
+    "RS MultiCharacter Sampler",
+    "4 人（21:9/20270402）恰好 4 人但 ChatGPT/Qwen 仍有服装串位",
+    "6 人（16:9/20270403）恰好 6 人、单排无粘连",
+    "docs/MULTI_CHARACTER.md",
+    "REPORT-v0.7.6.md",
+  ]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.6 advice: ${s}`);
+  for (const s of [
+    "20.22 v0.7.6",
+    "多角色同框优化（2–6 人）",
+    "全局逗号去重会删掉后面角色和 Q 版的特征",
+    "主进程只取第一个命中的库内角色做外观覆盖/禁用特征追加",
+    "不用 she/he/her/his/they/their",
+    "ShiroEirin/comfyui-good-anima",
+    "MistVVK/XeStrata",
+    "astrabrew-labs/tags-select",
+    "Anima 3.8B",
+    "RS MultiCharacter Sampler",
+    "2 人 DeepSeek+Grok（21:9，seed 20270401，2064×880）得到恰好 2 人",
+    "4 人 DeepSeek+ChatGPT+Qwen+Grok（21:9，seed 20270402，2064×880）得到恰好 4 人",
+    "6 人 DeepSeek+ChatGPT+Gemini+Qwen+GLM+Grok（16:9，seed 20270403，1840×1032）得到恰好 6 人",
+    "qa-multi-character.cjs 18 项",
+    "ConditioningSetArea",
+    "REPORT-v0.7.6.md",
+  ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.6 advice: ${s}`);
 });
 
 let pass=0;
