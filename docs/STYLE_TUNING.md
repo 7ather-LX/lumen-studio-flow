@@ -1,4 +1,4 @@
-# Lumen Studio Flow 画风调参与验收表（v0.7.3）
+# Lumen Studio Flow 画风调参与验收表（v0.7.4）
 
 本文对应 `app/renderer/style-tuning.js` 的共享调参表。它是应用唯一的新画风提示词净化/收尾规则来源，主进程、普通创作页、故事画室和本地提示词编译都会读取它。**画风名代表画面介质，不只是一个可被其他提示词覆盖的标签。**
 
@@ -249,3 +249,36 @@
 - v0.7.2 基线：UltraReal 仅显式白袜一张的袜类归属基本正确；显式黑裤袜时裸足女性被画成黑裤袜；混合白/黑的两张两人都穿袜，裸足消失。精细质感显式与混合白袜的裸足女性也被画成白袜。
 - v0.7.3：UltraReal 四张全部为两位女性、左侧裸足、右侧白过膝袜或黑连裤袜归属正确，可见四脚，无可辨认的额外人物/手臂或明显多趾；精细质感两个白袜变体修正为左侧裸足、右侧白袜；两个黑连裤袜变体仍可能把裸足女性一起画成黑袜。这是模型对强全局服装标签绑定的局限，没有为其他画风强行追加专属规则来掩盖它。
 - 证据：任务目录 `results/ultrareal-multi/20261231/` 下 `baseline-v072`、`after-v073`、`after-v073b` 的 PNG 与 `manifest.json`（含最终正/负向提示词）。单 seed、8 组安全场景，不保证任意姿势或每 seed 的脚趾/比例完美；高难姿势建议固定 seed 多抽择优，并在正向写明人物归属。
+
+## 10. v0.7.4：写实风格脸红颜色与脚着地姿态
+
+### 10.1 脸红/害羞颜色：为什么写实风格会像灼红
+
+写实三风格（`real-simulation`、`semi-real-simulation`、`ultrareal`）使用写实底模与皮肤/材质 LoRA。对它们而言，`blush`、`flushed cheeks`、`heavy blush`、`flustered` 等 Danbooru 颜色词常被渲染成边界生硬的亮红/暗红斑块或片状灼红，而不是柔和害羞红晕；旧流程把这些标签原样送入最终 prompt，也没有防灼红负向。
+
+v0.7.4 在 `main.cjs` 新增 `applyRealisticBlushGuidance(prompt, negative, styleId)`，只对写实三风格生效：
+
+- **只替换颜色词，不删除表情**：`blush/blushing`、`flushed/flushed cheeks/flushed face`、`heavy/strong/intense/deep/full-face blush`、`light/slight/subtle/soft/faint blush`、`rosy cheeks/red cheeks/red face/tomato face` 等颜色标签被替换成自然语言脸颊颜色描述。`shy`、`shy smile/expression`、`embarrassed`、`bashful`、`flustered`、`ahegao`、`torogao` 等表情词保留；它们即使没有单独的 `blush`，也会触发同一套颜色控制。中文精确标签“脸红/微微脸红/满脸通红/羞红/绯红/潮红”被替换，中文句子中的“她害羞地脸红”等也会柔化为淡粉色描述；中文“害羞/尴尬/慌张/阿黑颜”与英文表情词一样触发控制。
+- **分级描述**：默认使用“natural rosy-pink cheeks, a soft pink cheek tint clearly visible on both cheeks, gentle healthy appearance with low saturation and soft blended edges”，其余面部保持正常肤色；`light` 用很淡的暖粉颊晕；`heavy` 用清楚可见的柔边玫瑰粉双颊和“稍强的自然暖意”，但仍低饱和、与肤色融合。提示词中额外要求“never a red burn, rash, or skin irritation”，并保留 `@2025 score_8` 在 UltraReal 正向末尾。
+- **定向负向**：`(sunburn:1.3)`、`(windburn:1.25)`、`(skin rash on face:1.3)`、`(rosacea:1.3)`、`(allergic skin reaction:1.25)`、`(inflamed red skin:1.3)`、`(blotchy red patches:1.3)`、`(redness across the whole face:1.3)`、`(red forehead and chin:1.25)`、`(red ears and nose:1.2)`、`(over-saturated red skin:1.25)`、`(harsh red makeup:1.2)`、`(clown blush:1.2)`。这些词只压灼烧式红、斑块、过饱和红妆；不删除正常害羞红晕。
+
+实测证据（seed 20270741、768×1024 轻量档、成人、完整着装、非性行为）：v0.7.3 的现实模拟与半现实模拟 `blush`/`heavy blush` 出现明显圆形亮粉斑；v0.7.4 同 seed 同风格变为可见但柔和、与肤色融合的自然玫瑰粉颊晕，UltraReal 默认更克制、重脸红呈自然暖意。另以只含 `shy, shy smile, flustered`（无任何 blush 颜色词）的安全提示词生成 2 张，确认害羞触发自然红晕而非灼红。阿黑颜等强烈表情仅做提示词级单元验证，未生成相关图像。证据位于 `results/realism-v074/20261231/baseline-v073` 与 `after-v074b` 及各自 manifest。
+
+### 10.2 正常脚着地姿势不再追加展示型脚部锚点
+
+旧流程只要写实风格提示词含 `feet/foot/toes/soles/barefoot/脚/裸足/袜类` 或全身，就会追加 `detailed feet`、`detailed toes`、`detailed soles`、`two feet, ten toes`，或很长的袜包脚趾解剖句。这些锚点原本是脚部特写/展示脚底用的，用在普通站姿、坐姿、脚着地请求上时，模型会为了满足它们主动把脚抬到镜头前展示脚底。
+
+v0.7.4 新增 `isRealisticGroundedPose(text, styleId)`，只判定写实三风格的单人普通落地姿势（`standing`、`sitting/seated`、`walking/stepping`、`feet on the floor/ground`、`站立/坐着/双脚着地` 等，并要求画面包含脚/全身）。命中时：
+
+- 主流程跳过 `detailed feet/toes/soles`、放大脚趾与袜类脚趾展示锚点，跳过 `ultrarealIncidentalFeet` 的大脚部解剖锚点；`applyRealismFootGuidance` 以 `skipFootShowcase` 选项跳过展示型脚部句。
+- 尾部加 `applyGroundedStanceGuidance`：静态姿势写“natural grounded foot placement ... both feet rest naturally in their normal position on the supporting surface beneath the body, feet stay down and are never lifted toward the camera; no foot is presented sole-first to the viewer.”；行走动作用 `stepping contact` 版本。
+- 负向加 `(feet lifted toward the camera:1.3)`、`(feet raised toward the viewer:1.3)`、`(soles facing the camera:1.3)`、`(soles presented to the viewer:1.25)`、`(foot close-up:1.2)`、`(foot in the foreground:1.25)`、`(leg raised toward the camera:1.2)`、`(floating feet:1.2)`。
+- **明确的脚部表达不受影响**：`foot focus`、`feet focus`、`soles facing viewer/camera`、`foot close-up`、抬腿/翘脚/抬脚/脚底朝镜头、交叉腿/腿弯曲、低角度/仰拍/鱼眼/特写、深蹲/跪姿/杂技/跳跃、多人请求、非写实画风均不触发；原有 `qa-realism-anatomy.cjs` 与 `qa-realism-fidelity.cjs` 的脚部特写/低机位保护继续通过。
+
+实测证据（seed 20270741、768×1024、stand naturally + both feet flat on the floor + full body）：v0.7.3 半现实模拟把站姿画成坐姿并以两只巨大脚底占满镜头前景；v0.7.4 同 seed 同风格不再把脚底抬向镜头，人物自然坐于床沿、双脚从床沿垂下。现实模拟与 UltraReal 的同 seed 对照没有新增抬脚。证据位于 `results/realism-v074/20261231/baseline-v073` 与 `after-v074` 及各自 manifest。
+
+### 10.3 范围、验收与边界
+
+- 仅写实三风格（`real-simulation`、`semi-real-simulation`、`ultrareal`）经过这两个函数；其他画风的媒介词、底模、LoRA、步数/CFG 完全不变。作品详情栏仍保存原始关键词。
+- 新增 `scripts/qa-realism-polish.cjs` 7 项：三种写实风格脸红颜色替换与保留表情词、light/heavy 分级、中文标签与句子、shy/embarrassed/bashful/flustered/ahegao 表情级触发、非脸红/非写实不变、普通落地姿势守卫、显式脚部姿势/低机位/多人保护与接线。`qa-realism-anatomy.cjs`、`qa-realism-fidelity.cjs` 同步适配新调用参数并通过。
+- 边界：这是最终 prompt 层的颜色/姿态约束与负向，不是像素级滤镜，不能保证所有 seed、所有模型的妆容强度或脚趾细节完全一致；高难姿势仍建议固定 seed 多抽择优。所有实际生成只为安全替代提示词（成人、完整着装、非性行为），没有生成性化、裸露或幼态化测试图；阿黑颜仅做提示词级单元验证。

@@ -1026,11 +1026,12 @@ function promptRequestsSingleHuman(prompt) {
     || /\b(?:one|1|single)\s+(?:adult\s+)?(?:woman|girl|man|boy|person|female character)\b/i.test(text);
 }
 
-function applyRealismFootGuidance(prompt, negative, style, singleSubject = false) {
+function applyRealismFootGuidance(prompt, negative, style, singleSubject = false, options = {}) {
   const id = String(style || "");
   let p = String(prompt || "");
   let n = String(negative || "");
   if (!REALISTIC_STYLE_IDS.has(id)) return { prompt: p, negative: n };
+  const skipFootShowcase = options.skipFootShowcase === true;
   const hosiery = footCoveringLegwearPieces(p);
   const explicitFeet = /\b(?:feet|foot|toes?|soles?|barefoot|footwear)\b|脚趾|脚掌|脚底|足部|裸足/i.test(p);
   const multiSubject = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(p);
@@ -1044,7 +1045,7 @@ function applyRealismFootGuidance(prompt, negative, style, singleSubject = false
     p += ", " + (id === "ultrareal" ? ultraAnchor : REALISM_SINGLE_SUBJECT_POS);
   }
   const negativePrefixes = [];
-  if (hosiery.length && explicitFeet && !multiSubject) {
+  if (hosiery.length && explicitFeet && !multiSubject && !skipFootShowcase) {
     if (id === "semi-real-simulation" && !p.includes("(five visible toes on both feet:1.4)")) {
       p += ", " + SEMI_FOOT_WEIGHTS_POS;
       negativePrefixes.push(SEMI_FOOT_WEIGHTS_NEG);
@@ -1173,6 +1174,77 @@ function normalizeUltrarealTrigger(prompt, negative) {
     .trim();
   const positive = strip(prompt);
   return { prompt: positive ? `${positive}, @2025 score_8` : "@2025 score_8", negative: strip(negative) };
+}
+
+// 0.7.4: realistic finetunes and skin-detail LoRAs read "blush" and related
+// flushed-face cues as a strong red mass and often render it like a burn. For
+// the three realistic styles only, replace bare color tags with a restrained
+// natural-language cheek-color description. Emotion/expression tags such as
+// shy, embarrassed, bashful, flustered and ahegao are kept (only the explicit
+// cheek-redness color tags are replaced), so shyness or any other requested
+// expression is not erased. The user's original keywords stay untouched in the
+// project; this is final generation guidance only.
+const REALISTIC_BLUSH_MARKER = "Healthy natural pink cheek color";
+const REALISTIC_BLUSH_TAG_RE = /^(?:light |slight |subtle |soft |faint |heavy |strong |intense |deep |full[- ]face )?(?:blush|blushing|flushed|flushed cheeks|flushed face|rosy cheeks|red cheeks|red face|tomato face|shy blush)$|^(?:微微)?脸红$|^害羞脸红$|^满脸通红$|^羞得满脸通红$|^绯红$|^潮红$/i;
+const REALISTIC_BLUSH_NEG = "(sunburn:1.3), (windburn:1.25), (skin rash on face:1.3), (rosacea:1.3), (allergic skin reaction:1.25), (inflamed red skin:1.3), (blotchy red patches:1.3), (redness across the whole face:1.3), (red forehead and chin:1.25), (red ears and nose:1.2), (over-saturated red skin:1.25), (harsh red makeup:1.2), (clown blush:1.2)";
+function applyRealisticBlushGuidance(prompt, negative, styleId = "") {
+  const id = String(styleId || "");
+  const raw = String(prompt || "");
+  const neg = String(negative || "");
+  if (!REALISTIC_STYLE_IDS.has(id) || !raw || raw.includes(REALISTIC_BLUSH_MARKER)) return { prompt: raw, negative: neg };
+  if (!/\b(?:blush(?:ing)?|flushed(?:\s+(?:face|cheeks))?|rosy cheeks|red cheeks|red face|tomato face|shy(?:ness)?|bashful|embarrassed|flustered|ahegao|torogao)\b|脸红|脸颊(?:微微)?泛红|满脸通红|羞红|绯红|害羞|尴尬|慌张|阿黑颜|潮红/i.test(raw)) return { prompt: raw, negative: neg };
+  const heavy = /\b(?:heavy|strong|intense|deep|full[- ]face)\s+blush\b|flushed face|red face|tomato face|满脸通红|羞得满脸通红|潮红/i.test(raw);
+  const light = /\b(?:light|slight|subtle|soft|faint)\s+blush\b|微微泛红|微微脸红/i.test(raw);
+  const kept = raw.split(",").map((part) => part.trim()).filter(Boolean).map((piece) => piece
+    .replace(/羞得满脸通红|满脸通红|潮红/g, "双颊自然泛着柔和的淡粉色")
+    .replace(/脸颊(?:微微)?泛红|微微脸红|微微泛红|羞红|绯红/g, "双颊带着很淡的自然粉色")
+    .replace(/害羞脸红|脸红/g, "双颊泛着柔和自然的淡粉色")).filter((piece) => {
+    const key = piece.toLowerCase().replace(/^\(+/, "").replace(/\)+$/, "").replace(/:\s*-?\d+(?:\.\d+)?$/, "").trim();
+    return !REALISTIC_BLUSH_TAG_RE.test(key);
+  });
+  const phrase = heavy
+    ? `${REALISTIC_BLUSH_MARKER}: natural rosy-pink cheeks with a clearly visible soft pink cheek tint on both cheeks, a gentle healthy appearance with low saturation and soft blended edges, slightly stronger natural warmth across the cheekbones and the bridge of the nose; the rest of the face keeps normal natural skin tone, never a red burn, rash, or skin irritation.`
+    : light
+      ? `${REALISTIC_BLUSH_MARKER}: natural rosy-pink cheeks, a very faint warm-pink cheek tint barely visible on both cheeks, gentle healthy appearance with low saturation and soft blended edges; the rest of the face keeps normal natural skin tone, healthy and subtle.`
+      : `${REALISTIC_BLUSH_MARKER}: natural rosy-pink cheeks, a soft pink cheek tint clearly visible on both cheeks, gentle healthy appearance with low saturation and soft blended edges; the rest of the face keeps normal natural skin tone, never a red burn, rash, or skin irritation.`;
+  return {
+    prompt: [...kept, phrase].join(", ").replace(/,\s*,/g, ", ").replace(/^,\s*/, "").trim(),
+    negative: neg ? `${REALISTIC_BLUSH_NEG}, ${neg}` : REALISTIC_BLUSH_NEG,
+  };
+}
+
+// 0.7.4: in ordinary grounded poses the realistic styles were being told to
+// emphasize "detailed feet/toes/soles". The model obeyed by lifting a foot to
+// present it to the camera, even when the requested action was standing or
+// sitting with feet down. Suppress foot-showcase anchors for normal grounded
+// single-subject poses, then add an explicit "feet stay down" guard. Explicit
+// foot focus, soles toward viewer, raised/crossed legs, low-angle close-ups and
+// acrobatic poses keep their dedicated foot treatment (and are not touched here).
+const GROUNDED_ACTION_RE = /\b(?:standing(?: naturally| upright| still| relaxed)?|stands?|walking|steps?|stepping|sitting(?:\s+[^,]+)?|seated|feet\s+(?:flat\s+|firmly\s+|resting\s+)?(?:on|upon)\s+(?:the\s+)?(?:floor|ground)|foot\s+(?:flat\s+)?on\s+(?:the\s+)?(?:floor|ground)|both feet\s+(?:on|planted on)\s+(?:the\s+)?(?:floor|ground)|feet planted|weight\s+(?:rests?\s+|is\s+)?on\s+(?:both\s+)?feet)\b|站着|站立|坐着|坐在|行走|走路|双脚?着地|脚着地|双脚?(?:踩|踏)在?(?:地|地面)|踩在地面/i;
+const GROUNDED_FRAME_RE = /\b(?:full[- ]?body|whole body|entire body|head[- ]to[- ]toe|from head to toe|feet?|foot|barefoot|toes?|soles?|footwear|hosiery|thigh[-_ ]?highs?|pantyhose|stockings?|tights?|socks?|shoes?|boots?)\b|脚|足|裸足|鞋|袜/i;
+const GROUNDED_EXCEPTION_RE = /\b(?:foot\s*focus|toe\s*focus|feet\s*focus|foot close[- ]?up|feet close[- ]?up|close-up on feet|foot worship|licking (?:her |his |the )?(?:foot|feet|toes)|soles?\s+(?:facing|toward|to|at|visible|shown|presented)|showing (?:the )?soles|presenting (?:her |his )?(?:foot|feet)|(?:raised|lifted|up) (?:leg|legs|foot|feet)|(?:raise|lift)(?:ed|s|ing)? (?:her |his |one |a |both )?(?:leg|legs|foot|feet)|legs? (?:up|raised|lifted|in the air|forward|toward (?:the )?(?:viewer|camera|screen)|bent|folded|tucked|crossed|spread|stretched|extended|straightened|out)|knees? (?:up|drawn|bent|crossed|folded|tucked)|kneel\w*|squat\w*|crouch\w*|handstand|backbend|cartwheel|somersault|bridge pose|acrobatic|yoga pose|jump\w*|leap\w*|flying|suspended|tiptoe|tiptoes|on one leg|standing on (?:one|her|his|a single) (?:leg|foot)|crossed legs|bare feet? (?:forward|up)|feet? (?:forward|up|raised|lifted|in the air|toward (?:the )?(?:viewer|camera|screen))|toes? (?:toward|at|near) (?:the )?(?:viewer|camera|screen|foreground)|toes? in (?:the )?foreground|kick\w*|ballet)\b/i;
+const GROUNDED_EXCEPTION_ZH_RE = /低角度|低机位|仰拍|俯拍|鱼眼|广角|特写|脚底朝|脚掌朝|脚底对|脚尖朝(?:着)?镜头|抬脚|举脚|翘脚|跺脚|展示(?:脚|足)|脚底(?:特写|可见)|单脚站|踮脚|跳跃|蹲|跪/;
+const GROUNDED_CAMERA_RE = /\b(?:low[- ]angle|high[- ]angle|dutch(?: angle)?|tilt(?:ed)?(?: angle)?|fisheye|wide[- ]angle|worm'?s[- ]eye|bird'?s[- ]eye|overhead|top[- ]down|bottom[- ]up|from below|from above|from behind|foreshorten\w*|extreme perspective|extreme angle|close[- ]?up)\b/i;
+const GROUNDED_NEG = "(feet lifted toward the camera:1.3), (feet raised toward the viewer:1.3), (soles facing the camera:1.3), (soles presented to the viewer:1.25), (foot close-up:1.2), (foot in the foreground:1.25), (leg raised toward the camera:1.2), (floating feet:1.2)";
+function isRealisticGroundedPose(prompt, styleId = "") {
+  const id = String(styleId || ""), text = String(prompt || "");
+  if (!REALISTIC_STYLE_IDS.has(id) || !text) return false;
+  if (/\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(text)) return false;
+  if (!GROUNDED_ACTION_RE.test(text) || !GROUNDED_FRAME_RE.test(text)) return false;
+  if (GROUNDED_EXCEPTION_RE.test(text) || GROUNDED_EXCEPTION_ZH_RE.test(text) || GROUNDED_CAMERA_RE.test(text)) return false;
+  return true;
+}
+function applyGroundedStanceGuidance(prompt, negative, styleId = "") {
+  const raw = String(prompt || ""), neg = String(negative || "");
+  if (!isRealisticGroundedPose(raw, styleId) || raw.includes("natural grounded foot placement")) return { prompt: raw, negative: neg };
+  const moving = /\b(?:walking|steps?|stepping|striding)\b|行走|走路/i.test(raw);
+  const phrase = moving
+    ? "natural grounded foot placement for the requested action, feet stay beneath the body in normal stepping contact with the supporting surface and are never lifted toward the camera; no foot is presented sole-first to the viewer."
+    : "natural grounded foot placement for the requested pose, both feet rest naturally in their normal position on the supporting surface beneath the body, feet stay down and are never lifted toward the camera; no foot is presented sole-first to the viewer.";
+  return {
+    prompt: `${raw.replace(/,\s*$/, "")}, ${phrase}`,
+    negative: neg ? `${GROUNDED_NEG}, ${neg}` : GROUNDED_NEG,
+  };
 }
 
 function buildWorkflow(config, payload, initImageName = "", characterImageName = "", textureImageName = "") {
@@ -1311,6 +1383,11 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     prompt = safety.prompt;
     negative = safety.negative;
   }
+  // Normal grounded single-subject realistic poses should not receive the
+  // detailed-feet/toes/sole showcase stack below: it made the subject lift a
+  // foot toward the camera to satisfy the anchor even though the requested pose
+  // was standing/sitting with feet down.
+  const suppressFootShowcase = isRealisticGroundedPose(prompt, styleId);
   const singleFootCloseup = REALISTIC_STYLE_IDS.has(String(payload.style || "")) && promptRequestsSingleFootCloseup(prompt);
   // A full-body UltraReal prompt such as "full body, barefoot, detailed feet"
   // asks for ordinary feet inside the whole-body composition, not a foot
@@ -1327,7 +1404,12 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     const soleFocus = /\bsoles?\b|脚底|脚心|脚掌|脚板|plantar|toes? (?:in|near) (?:the )?(?:close |immediate )?foreground/i.test(prompt);
     const coveredHosiery = footCoveringLegwearPieces(prompt);
     const barefootRequested = /\b(?:barefooted|barefoot|bare[ -](?:feet|foot|toes?))\b|裸足|赤脚|光脚|赤足|光着脚/i.test(prompt);
-    if (multiRequested) {
+    if (suppressFootShowcase) {
+      // Keep light toe/deformity guards only; no positive detailed feet, soles,
+      // hosiery-toes showcase for an ordinary grounded realistic pose. The tail
+      // guard below anchors feet down and adds negative foot-presentation terms.
+      negative += ", missing toes, extra toes, fused toes, deformed feet, bad feet";
+    } else if (multiRequested) {
       // A group can contain both a barefoot woman and a hosiery-wearing woman.
       // Any whole-frame "both feet are covered" or "no bare feet" anchor would
       // be false for at least one of them. Multi-person styles get neutral
@@ -1359,7 +1441,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
   }
   {
-    const digitGuide = applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet, multiSubject: multiRequested, styleId });
+    const digitGuide = applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet || suppressFootShowcase, multiSubject: multiRequested, styleId });
     prompt = digitGuide.prompt;
     negative = digitGuide.negative;
   }
@@ -1482,9 +1564,19 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     // controlled realism candidates. Earlier insertion diluted the single-subject
     // sentence and let ultrareal/semi split back into two women on the same seed.
     const realismSingle = !multiRequested && promptRequestsSingleHuman(prompt);
-    const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle);
+    const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle, { skipFootShowcase: suppressFootShowcase });
     prompt = realismGuide.prompt;
     negative = realismGuide.negative;
+  }
+  {
+    // 0.7.4: keep ordinary realistic poses grounded and replace literal blush
+    // tags with a controlled natural-pink description (not burn-like redness).
+    const groundedGuide = applyGroundedStanceGuidance(prompt, negative, styleId);
+    prompt = groundedGuide.prompt;
+    negative = groundedGuide.negative;
+    const blushGuide = applyRealisticBlushGuidance(prompt, negative, styleId);
+    prompt = blushGuide.prompt;
+    negative = blushGuide.negative;
   }
   if (styleId === "ultrareal") {
     // UltraReal keeps its own legacy finetune path. Before the trigger is

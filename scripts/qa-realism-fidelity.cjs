@@ -302,7 +302,7 @@ test("真实系脸部+脚近景只约束一只可见脚，不再强塞双脚十�
   assert.ok(general.prompt.includes("two feet, ten toes"), "普通双脚场景被误伤");
   assert.equal(mainApi.promptRequestsSingleFootCloseup("1girl, foot focus, tongue out, both feet, two soles"), false);
   assert.ok(main.includes("REALISTIC_STYLE_IDS.has(String(payload.style || \"\")) && promptRequestsSingleFootCloseup(prompt)"));
-  assert.ok(main.includes("applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet, multiSubject: multiRequested, styleId })"));
+  assert.ok(main.includes("applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet || suppressFootShowcase, multiSubject: multiRequested, styleId })"));
 });
 
 test("渲染器生成入口已用合并负向，真实系不再按词数丢弃短 tag", () => {
