@@ -1,4 +1,4 @@
-# Lumen Studio Flow 画风调参与验收表（v0.6.3）
+# Lumen Studio Flow 画风调参与验收表（v0.7.3）
 
 本文对应 `app/renderer/style-tuning.js` 的共享调参表。它是应用唯一的新画风提示词净化/收尾规则来源，主进程、普通创作页、故事画室和本地提示词编译都会读取它。**画风名代表画面介质，不只是一个可被其他提示词覆盖的标签。**
 
@@ -14,7 +14,7 @@
 
 ## 2. 当前 28 个画风
 
-“底模-当前”=跟随性能档所选 Anima 底模（质量档默认 `Anima-2.9B-preview-v1`，快速/低显存档 `anima-base-v1.0`）；“固定”=画风自身指定底模。非专属 LoRA 的新画风不再继承设置里的旧 25D LoRA，也不会继承 `follow-prompt` 的外部手动 LoRA。旧版画风的底模、LoRA 栈和默认词继续保留；其中真实模拟三档在 v0.6.1 定向修复了提示词、触发词和保护逻辑，UltraReal 在 v0.6.2 做了材质/构图优化、v0.6.3 修正年龄/体型语义并去掉越界限制，详见第 6、7、8 节。
+“底模-当前”=跟随性能档所选 Anima 底模（质量档默认 `Anima-2.9B-preview-v1`，快速/低显存档 `anima-base-v1.0`）；“固定”=画风自身指定底模。非专属 LoRA 的新画风不再继承设置里的旧 25D LoRA，也不会继承 `follow-prompt` 的外部手动 LoRA。旧版画风的底模、LoRA 栈和默认词继续保留；其中真实模拟三档在 v0.6.1 定向修复了提示词、触发词和保护逻辑，UltraReal 在 v0.6.2 做了材质/构图优化、v0.6.3 修正年龄/体型语义并去掉越界限制，详见第 6、7、8 节。v0.7.3 统一了画风 LoRA 强度滑杆与后端实际加载：2.5D 厚涂/柔光有全局 LoRA 时可调、设为 0 即不加载；真正无 LoRA 的画风与 UltraReal 保持禁用。详见第 9 节。
 
 ### 2.1 新调参的 17 个画风
 
@@ -44,13 +44,13 @@
 
 | ID / 显示名 | 底模 | 画风 LoRA（强度） | 步数 / CFG | 推荐参考重绘 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| `2.5d-thick` 2.5D 厚涂 | `anima-base-v1.0` | 旧路径：可继承手动 LoRA；本机旧配置为 `25d_anima_v1` | 32 / 4.5 | 88% | 已知在用的稳定系列；不改参数 |
-| `2.5d-thick-soft` 2.5D 柔光 | `anima-base-v1.0` | 同上 | 30 / 4.5 | 78% | 已知在用的稳定系列；不改参数 |
+| `2.5d-thick` 2.5D 厚涂 | `anima-base-v1.0` | 旧路径：可继承设置里的全局 LoRA（本机 `25d_anima_v1`）；v0.7.3 起界面可调，0 即不加载 | 32 / 4.5 | 88% | 已知在用的稳定系列；不改底模与默认参数 |
+| `2.5d-thick-soft` 2.5D 柔光 | `anima-base-v1.0` | 同上；v0.7.3 起界面可调，0 即不加载 | 30 / 4.5 | 78% | 已知在用的稳定系列；不改底模与默认参数 |
 | `painterly` 2.5D 半写实 | `anima-base-v1.0` | `25d_anima_v4`（0.55） | 30 / 4.5 | 50% | 保留旧流程 |
 | `fine-texture` 精细质感 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 4.5 | 45% | 保留旧流程 |
 | `real-simulation` 现实模拟 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 6.0 | 85% | 模型路径不变；v0.6.1 保留身份/服装短 tag、特写单脚与构图修复 |
 | `semi-real-simulation` 半现实模拟 | `Anima-2.9B-preview-v1` | 三层质感 LoRA（`_40` 文件）0.75 / 0.70 / 0.75 | 30 / 6.0 | 50% | 模型路径不变；v0.6.1 保留身份/服装短 tag、特写单脚与构图修复 |
-| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；v0.6.1 起明确禁止继承任何全局/手动 25D LoRA，强度滑杆禁用并显示 0 | 30 / 6.0 | 50% | `@2025 score_8` 固定在正向最末；v0.6.2 加入 UltraReal 专用跨画风净化、材质引导与构图保护；v0.6.3 修正年龄/体型语义、删除服装优先等越界限制（独立文件，不并入共享调参管线） |
+| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；v0.6.1 起明确禁止继承任何全局/手动 25D LoRA，强度滑杆禁用并显示 0 | 30 / 6.0 | 50% | `@2025 score_8` 固定在正向最末；v0.6.2 加入 UltraReal 专用跨画风净化、材质引导与构图保护；v0.6.3 修正年龄/体型语义、删除服装优先等越界限制；v0.7.3 加入多人独立身体、体型/手势/发型与裸足/袜类归属绑定（独立文件，不并入共享调参管线） |
 | `gal-3d` Galgame 3D | `MeinaMix-V10` Checkpoint | `make25d_type2_v100`（0.55，Checkpoint `LoraLoader`） | 30 / 5.0 | 50% | 保留旧流程 |
 | `bilibili-25d` B站精选2.5D | 当前 | `bilibili_2_5d_semi_anima_v1`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `25d-lora` 2.5D LoRA | `anima-base-v1.0` | `25d_anima_v4`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
@@ -200,3 +200,52 @@
 - **光影 A/B**：Hoshino 同 seed 低像素试验中，只加正向日光描述（light1）时高光仍过曝且出现天空色阶异常；追加曝光/投影负向权重后（light2），泳衣/皮肤高光收敛、云层与人物脚下接触影/沙地投影更一致，低像素天空伪影消失。质量档最终以 light2 结果为准；夜景 Satono 的卧室/月光提示走低光版本，不引入太阳方向。模型仍非物理渲染器，特定 seed 可能出现局部生成噪点，不能保证每张无伪影。
 - 质量档 Hoshino 批量 3 与打包版最终复核另见 `REPORT-v0.6.3.md`。
 - 边界：UltraReal 仍是写实微调，二次元原始画风与写实脸之间的差距不可能完全消失；1girl→中性主体词与角色体型提示是消除“强行成女/幼态”冲突，不保证每 seed 的骨骼/手指/发丝完美。模型随机性仍在，建议需要精准体型时在正向写清 `loli/petite/baby/tall/mature` 等语义并固定 seed。
+
+## 9. v0.7.3：画风 LoRA 强度与 UltraReal 多人复杂姿势
+
+### 9.1 画风 LoRA 强度的根因
+
+1. 渲染端旧 `styleUsesLora` 只检查画风是否有显式风格 LoRA。`2.5d-thick` / `2.5d-thick-soft` 走 legacy 旧路径，没有显式 LoRA，因此滑杆被禁用并显示 0；但同一 legacy 路径在后端仍会使用设置里的全局 LoRA（本机配置为 `25d_anima_v1.safetensors`、强度 1）。界面看到的是“无 LoRA”，实际生成的却是全局 LoRA。
+2. 主进程单 LoRA 强度公式含 `legacyStyle ? (rawStrength || 1) : ...`，把用户滑杆的 0 变成 1；多层 LoRA 栈也没有跳过强度为 0 的项，仍创建 `LoraLoaderModelOnly` 节点。
+3. 预览 payload / 预设写回使用模型默认强度，而非当前滑杆值，导致预览、预设和真实生成可能不一致。
+
+### 9.2 v0.7.3 行为与矩阵
+
+- 渲染端统一由 `styleLoraInfo(styleId)` 判断有效 LoRA：
+  - 显式画风 LoRA 或 LoRA 栈：滑杆启用，默认强度沿用配置，按滑杆缩放。
+  - `2.5d-thick` / `2.5d-thick-soft`：仅当设置存在全局 LoRA 时启用并继承，默认强度取 `state.config.loraStrength`；设为 0 即不加载。
+  - `ultrareal`：永不继承全局 LoRA，保持 0/禁用。
+  - 真正无 LoRA 的画风：保持 0/禁用，不强行接任意 LoRA。
+- 主进程单 LoRA 直接使用用户值（夹在 0–2），不再 `|| 1`；多层栈强度 ≤0 跳过，`appliedLoraStack` 只记录实际创建的节点，且栈全为 0 时不会回退到全局 LoRA。
+- 预览、真实生成、预设使用同一个滑杆值；画风切换、配置载入/保存、`style-loras.json` 加载后都会同步刷新。
+
+| 类别 | 画风 | 滑杆与行为 |
+| --- | --- | --- |
+| 旧路径可继承全局全局 LoRA | `2.5d-thick`、`2.5d-thick-soft` | 有全局 LoRA 时启用，默认取全局强度，0 关闭；无全局 LoRA 时禁用 |
+| 显式/栈画风 LoRA | `painterly`、`fine-texture`、`real-simulation`、`semi-real-simulation`、`gal-3d`、`ririko-cel`、`mushroom-moe`、`25d-lora`、`target-25d`、`bilibili-cel`、`bilibili-25d`、`bilibili-moe` | 启用；默认强度沿用画风配置，栈为总倍率 |
+| 真正无 LoRA | `follow-prompt`、`anima-base`、`anime-cel`、`manga-bw`、`ink-wash`、`retro`、`pastel`、`lineart`、`ukiyo-e`、`chibi`、`cinematic`、`illustration`、`cyberpunk` | 保持 0/禁用，不继承全局 |
+| 独立无 LoRA | `ultrareal` | 永远 0/禁用，不继承全局，不硬接 LoRA |
+
+验收：`qa-style-lora.cjs` 3 项全部通过；隔离界面审计 28 个画风的启用状态、默认值与 title 提示；预览实测 2.5D 厚涂滑杆 0.65 时 `LoraLoaderModelOnly` 的 `strength_model=0.65`、LoRA 名 `25d_anima_v1.safetensors`。真实生成核验见交付报告。
+
+### 9.3 UltraReal 多人场景的根因与修复
+
+**根因（提示词冲突）：**
+
+- 只要一个多人提示词里同时出现 `barefoot` 与任何袜类，旧共享 `normalizeFootwearInPrompt` / `normalizeFootwearLegwearConflict` 就把“裸足、赤脚、bare feet”全局改写成“不穿鞋 + 丝袜包住脚”，并追加 `hosiery covering both feet and toes`。这是单人“同一身体不能同时裸足又穿袜”的假设；双人场景完全可以是甲裸足、乙穿袜。
+- 通用脚部与真实系脚部指导继续追加单人锚点：`two feet, ten toes`、`two feet and two legs ... both attached to the same woman`，并把 `bare feet, bare toes` 放入负向禁止画面出现裸足。双人四脚画面因此得到错误的数量、归属和负向。
+- 旧尾部没有把无绑定的体型/手势/发型标签分开；模型可能把多个互斥标签同时压到两具身体上，形成多手臂、融合肢体或发色混合。
+
+**v0.7.3 修复：**
+
+- 共享正确性修复（所有画风）：多人提示词跳过单人“裸足变丝袜”改写、跳过“双脚都包丝袜”的全局正向和禁止裸足的全画面负向；渲染端不再为多人提示词从英文 `barefoot` 自动追加全局 `no shoes, barefoot`；脚部指导对多人改为“每人两脚、每脚五趾、肢体属于本人”，不再写全画面只有两脚/连在同一女人。
+- UltraReal 专属（仅其独立流程尾部 `applyMultiSubjectGuidance`）：冲突体型分配给第一/第二位女性；多个手臂动作各绑定一人并强调每人一对胳膊两只手；左右已有自然语言发型时删除冲突的全局发型标签；裸足 + 一种袜类或黑白两种袜类分别绑定；追加两人独立身体、总数四手四脚、每人每脚五趾、脸发衣着袜类与肢体不互换、裸足者双侧裸足而另一人袜包五趾等自然语言；负向增加额外人/头/手/脚/趾、融合/共享肢体、多趾及串袜定向词。
+- 没有修改任何画风的媒介词、底模、LoRA 或默认参数；作品详情保留原始关键词。
+
+### 9.4 安全 A/B 与边界
+
+- 范围：两位明确成年人、双方完整着装、非性行为；仅使用安全替代提示词，不使用原始性化参考。
+- 固定 seed `20261231`、3:4、768×1024 轻量档，共 8 组：`fine-texture` / `ultrareal` × 显式 / 混合冲突标签 × 右侧白色过膝袜 / 右侧黑色连裤袜；左侧女性明确裸足。
+- v0.7.2 基线：UltraReal 仅显式白袜一张的袜类归属基本正确；显式黑裤袜时裸足女性被画成黑裤袜；混合白/黑的两张两人都穿袜，裸足消失。精细质感显式与混合白袜的裸足女性也被画成白袜。
+- v0.7.3：UltraReal 四张全部为两位女性、左侧裸足、右侧白过膝袜或黑连裤袜归属正确，可见四脚，无可辨认的额外人物/手臂或明显多趾；精细质感两个白袜变体修正为左侧裸足、右侧白袜；两个黑连裤袜变体仍可能把裸足女性一起画成黑袜。这是模型对强全局服装标签绑定的局限，没有为其他画风强行追加专属规则来掩盖它。
+- 证据：任务目录 `results/ultrareal-multi/20261231/` 下 `baseline-v072`、`after-v073`、`after-v073b` 的 PNG 与 `manifest.json`（含最终正/负向提示词）。单 seed、8 组安全场景，不保证任意姿势或每 seed 的脚趾/比例完美；高难姿势建议固定 seed 多抽择优，并在正向写明人物归属。

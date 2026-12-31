@@ -29,7 +29,15 @@
 
   const GARMENT_RE = /(?:^|\b)(?:shirt|blouse|dress|skirt|trousers?|pants|jeans|shorts|swimsuit|bikini|swimwear|leotard|bodysuit|uniform|jacket|coat|sweater|cardigan|hoodie|vest|waistcoat|robe|kimono|yukata|armor|gown|lingerie|underwear|bra|panties|stockings?|thigh[-_ ]?highs?|pantyhose|tights|leggings|socks|gloves|apron|cloak|cape|scarf|jumpsuit|overalls|long sleeves?|short sleeves?|sleeveless)(?:\b|$)/i;
   const HUMAN_RE = /\b(?:woman|women|man|men|girl|girls|boy|boys|person|people|female|male|adult|subject|character|portrait|selfie|cosplay|baby|babies|infant|infants|toddler|toddlers|child|children|kid|kids)\b|\([^()]+\)/i;
-  const MULTIPLE_RE = /\b(?:2girls|2boys|3girls|3boys|multiple (?:girls|boys|women|men|people)|two (?:women|girls|men|boys|people)|three (?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i;
+  const MULTIPLE_RE = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|two (?:adult )?(?:women|girls|men|boys|people)|three (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i;
+  const FEMALE_MULTI_RE = /\b(?:[2-9](?:girls|women)|1[0-9](?:girls|women)|multiple (?:girls|women)|(?:two|three) (?:adult )?(?:women|girls))\b/i;
+  const MALE_MULTI_RE = /\b(?:[2-9](?:boys|men)|1[0-9](?:boys|men)|multiple (?:boys|men)|(?:two|three) (?:adult )?(?:men|boys))\b/i;
+  const BODY_TYPE_RE = /^(?:huge breasts|large breasts|medium breasts|small breasts|flat chest)$/i;
+  const HAIR_TAG_RE = /^(?:short hair|long hair|very long hair|medium hair|blonde hair|black hair|brown hair|white hair|silver hair|blue hair|pink hair|red hair|purple hair|two-tone hair|twintails|twin braids|ponytail|hair rings|hair ornament)$/i;
+  const HOSIERY_TAG_RE = /^(?:(?:white|black|red|blue|pink|grey|gray|beige|brown|nude|sheer|fishnet|lace|striped|multicolored|two-tone|see-through)\s+)*(?:thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?)$/i;
+  const BARE_TAGS = new Set(["barefoot", "bare feet", "bare foot", "barefooted", "no shoes"]);
+  const ARM_GESTURE_RE = /^(?:arms crossed(?: over chest)?|arms folded(?: over chest)?|hugging own body|hugging herself|hugging himself|hands clasped(?: together)?(?: near chest)?|hands clasped together near chest)$/i;
+  const MULTI_NUMBER_WORDS = { 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten" };
   const INFANT_RE = /\b(?:baby|babies|infant|infants|toddler|toddlers)\b|婴儿|幼儿|幼童/i;
   const NO_HUMAN_RE = /\b(?:no (?:people|person|humans?|women|men|girls|boys)|empty (?:room|beach|landscape|scene|street)|without (?:any )?(?:people|person|humans?))\b/i;
   const FULL_BODY_RE = /\b(?:full[- ]?body|fullbody|entire body|head[- ]to[- ]toe|from head to toe|whole body)\b/i;
@@ -161,6 +169,150 @@
     return joinClean(kept);
   }
 
+  function requestedMultiCount(text) {
+    const numeric = /\b([2-9]|1[0-9]|20)\s*(?:girls?|boys?|women|men|people)\b/i.exec(String(text || ""));
+    if (numeric) return Number(numeric[1]);
+    if (/\b(?:couple|duo)\b/i.test(String(text || ""))) return 2;
+    if (/\btrio\b/i.test(String(text || ""))) return 3;
+    return null;
+  }
+
+  function gesturePhrase(key) {
+    if (/arms (?:crossed|folded)/.test(key)) return "has her arms crossed over her chest";
+    if (/hugging/.test(key)) return "holds her arms wrapped around her own body";
+    if (/hands clasped/.test(key)) return "has her hands clasped together near her chest";
+    return `has ${key}`;
+  }
+
+  /** UltraReal-only multi-character hygiene. A tag-list prompt with two people
+   * routinely gives the model contradictory body types, several arm poses without
+   * a person binding, both legwear colors on every leg, and single-person foot
+   * anchors ("two feet total") that are simply false for a group photo. Keep all
+   * requested content, but bind conflicts between the first and second person and
+   * give the finetune one explicit, anatomically consistent group description. */
+  function applyMultiSubjectGuidance(text, negative) {
+    const original = String(text || ""), negText = String(negative || "");
+    if (!MULTIPLE_RE.test(original)) return { prompt: original, negative: negText };
+    const marker = "Each person has their own separate body";
+    if (original.includes(marker)) return { prompt: original, negative: negText };
+
+    let parts = pieces(original);
+    const count = requestedMultiCount(original);
+    const female = FEMALE_MULTI_RE.test(original), male = MALE_MULTI_RE.test(original);
+    const noun = female ? "women" : male ? "men" : "people";
+    const singular = female ? "woman" : male ? "man" : "person";
+    const additions = [], negativeAnchors = [];
+    const replaceAlternative = (piece) => {
+      const key = baseKey(piece);
+      if (key === "eyes closed or looking down") return "looking down";
+      if (key === "knees drawn up or legs bent inward") return "knees drawn up";
+      return piece;
+    };
+    parts = parts.map(replaceAlternative);
+
+    const leftBound = /\b(?:woman|girl|person|character) on the left\b/i.test(original);
+    const rightBound = /\b(?:woman|girl|person|character) on the right\b/i.test(original);
+    const leftHairBound = leftBound && /\b(?:hair|twintails?|braids?)\b/i.test(original);
+    const rightHairBound = rightBound && /\b(?:hair|twintails?|braids?)\b/i.test(original);
+    const leftLegwearBound = leftBound && /\b(?:barefoot|bare feet|thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?)\b/i.test(original);
+    const rightLegwearBound = rightBound && /\b(?:barefoot|bare feet|thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?)\b/i.test(original);
+    const explicitlyBound = leftBound && rightBound;
+
+    // Two clearly different body types in one unbound tag list are almost always
+    // meant for the two different people, not for one impossible torso.
+    const bodyTags = [...new Set(parts.map((piece) => baseKey(piece)).filter((key) => BODY_TYPE_RE.test(key)))];
+    if (count === 2 && bodyTags.length >= 2) {
+      const flat = bodyTags.includes("flat chest") ? "flat chest" : bodyTags[bodyTags.length - 1];
+      const other = bodyTags.find((key) => key !== flat) || bodyTags[0];
+      parts = parts.filter((piece) => !BODY_TYPE_RE.test(baseKey(piece)));
+      additions.push(`The first ${singular} has ${other}, and the second ${singular} has ${flat}; each body type belongs to only one ${singular}.`);
+    }
+
+    // Multiple mutually exclusive arm actions became extra/fused arms in practice.
+    // Bind at most one gesture to each of the two people instead of piling all of
+    // them onto every body.
+    const gestures = [];
+    for (const piece of parts) {
+      const key = baseKey(piece);
+      if (ARM_GESTURE_RE.test(key) && !gestures.includes(key)) gestures.push(key);
+    }
+    if (count === 2 && gestures.length >= 2) {
+      const firstGesture = gestures[0], secondGesture = gestures[gestures.length - 1];
+      parts = parts.filter((piece) => !ARM_GESTURE_RE.test(baseKey(piece)));
+      additions.push(`The first ${singular} ${gesturePhrase(firstGesture)}, and the second ${singular} ${gesturePhrase(secondGesture)}; each ${singular} has only one pair of arms and two hands.`);
+    }
+
+    // If both left/right people already have prose hair descriptions, the loose
+    // global hair tags are the conflicting leftovers (especially short + long,
+    // blonde + white + two-tone). Drop the ambiguous global copies and keep the
+    // explicitly bound descriptions.
+    if (count === 2 && leftHairBound && rightHairBound) {
+      parts = parts.filter((piece) => !HAIR_TAG_RE.test(baseKey(piece)));
+    }
+
+    // Keep one specific person's legwear per body. Natural-language left/right
+    // bindings are respected and left untouched; pure tag lists are made explicit.
+    let anyBare = /\bbarefoot(?:ed)?\b|\bbare\s+(?:feet|foot|toes?)\b/i.test(original);
+    const balancedLegwear = count === 2 && !(explicitlyBound && leftLegwearBound && rightLegwearBound);
+    if (balancedLegwear && !explicitlyBound) {
+      const barePieces = parts.filter((piece) => BARE_TAGS.has(baseKey(piece)));
+      const hosiery = [...new Set(parts.map((piece) => baseKey(piece)).filter((key) => HOSIERY_TAG_RE.test(key)))];
+      if (barePieces.length && hosiery.length === 1) {
+        parts = parts.filter((piece) => !BARE_TAGS.has(baseKey(piece)) && baseKey(piece) !== hosiery[0]);
+        additions.push(`The first ${singular} is barefoot with two bare feet and natural toes; the second ${singular} wears ${hosiery[0]} on both legs and feet. Do not put hosiery on the first ${singular}.`);
+      } else if (!barePieces.length && hosiery.length === 2) {
+        parts = parts.filter((piece) => baseKey(piece) !== hosiery[0] && baseKey(piece) !== hosiery[1]);
+        additions.push(`The first ${singular} wears ${hosiery[0]} on both legs and feet; the second ${singular} wears ${hosiery[1]} on both legs and feet. Each ${singular} wears only her assigned legwear.`);
+        negativeAnchors.push("(both legwear styles on one woman:1.35)", "(mismatched stockings on one body:1.35)");
+      }
+    }
+    const anyHosiery = /\b(?:white|black|red|blue|pink|grey|gray|beige|brown|nude|sheer|fishnet|lace|striped|multicolored|two-tone|see-through)?\s*(?:thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?)\b/i.test(original);
+    anyBare = /\bbarefoot(?:ed)?\b|\bbare\s+(?:feet|foot|toes?)\b/i.test(original);
+
+    const sentences = [];
+    if (count) sentences.push(`This is a single photograph of exactly ${MULTI_NUMBER_WORDS[count] || count} separate ${noun}.`);
+    else sentences.push("This is a single photograph of multiple separate people.");
+    if (count) {
+      const total = count * 2;
+      sentences.push(`${marker}, with one head, two arms, two hands, two legs, and two feet. There are ${MULTI_NUMBER_WORDS[total] || total} arms, hands, legs, and feet in total.`);
+    } else {
+      sentences.push(`${marker}, with one head, two arms, two hands, two legs, and two feet.`);
+    }
+    sentences.push("Each person's face, hair, clothing, hosiery and limbs stay attached to that same person; do not merge, duplicate, or swap body parts.");
+    if (anyBare || anyHosiery) {
+      if (count) {
+        const totalFeet = count * 2;
+        sentences.push(`Each ${singular} has two feet and five toes per foot; there are ${MULTI_NUMBER_WORDS[totalFeet] || totalFeet} feet in total.`);
+      }
+      if (anyBare && anyHosiery) {
+        sentences.push(`The barefoot ${singular} has two bare feet with visible natural toes; the other ${singular} wears hosiery on both legs and feet with five hosiery-covered toes on each foot. Do not put hosiery on the barefoot ${singular}, and do not leave the hosiery-wearing ${singular} barefoot.`);
+      } else if (anyHosiery) {
+        sentences.push(`Each ${singular} wears her assigned hosiery on both legs and feet; the fabric fully encloses the toes.`);
+      }
+    }
+    sentences.push(`Each ${singular} has a naturally pretty face, balanced harmonious facial features, clear expressive eyes, and healthy realistic skin.`);
+
+    negativeAnchors.push(
+      "(extra person:1.35)", "(additional person:1.35)", "(duplicate person:1.3)", "(cloned person:1.3)",
+      "(extra head:1.35)", "(extra arm:1.35)", "(extra hand:1.35)", "(extra leg:1.35)", "(extra foot:1.35)",
+      "(extra toes:1.35)", "(missing limb:1.3)", "(missing hand:1.3)", "(missing foot:1.3)",
+      "(fused bodies:1.4)", "(merged bodies:1.4)", "(conjoined bodies:1.35)", "(shared limbs:1.35)",
+      "(overlapping torsos:1.25)", "(polydactyly:1.3)", "(fused toes:1.35)", "(missing toes:1.35)"
+    );
+    if (anyBare && anyHosiery) {
+      negativeAnchors.push(
+        "(hosiery on the barefoot woman:1.35)", "(stockings on the barefoot woman:1.35)",
+        "(bare feet on the stockinged woman:1.3)", "(both women wearing stockings:1.2)",
+        "(mismatched stockings on the same woman:1.3)"
+      );
+    }
+    const cleaned = joinClean(parts);
+    return {
+      prompt: joinClean([cleaned, ...additions, ...sentences]),
+      negative: joinClean([...negativeAnchors, negText]),
+    };
+  }
+
   // Append at the main-process tail (after all anchors/defaults) so the hair
   // material description is not diluted by later foot/hand/style tags. Renderer
   // previews intentionally do not call this; the final generation always does.
@@ -185,6 +337,7 @@
     cleanPrompt,
     stripForeignStyleTokens,
     addRealismGuidance,
+    applyMultiSubjectGuidance,
     addHairGuidance,
     addLightingGuidance,
     sanitizeNegative,

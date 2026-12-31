@@ -91,7 +91,7 @@ test("从生成入口到故事/提示词生成器都接入画风调参；旧版�
   assert(story.includes("CURRENT_STYLE") || story.includes("当前画风媒介强制要求"));
   assert(!app.includes("【默认画面风格（每张都带，除非用户明确反对）】"));
   assert(!app.includes("必须：bold clean lineart, crisp lineart, sharp outlines, flat colors, clean color fills"));
-  assert(html.includes("此滑杆不会改变纯文生图结果") && app.includes("disabled = !styleUsesLora"));
+  assert(html.includes("此滑杆不会改变纯文生图结果") && app.includes("control.disabled = !info.usesLora") && app.includes("function styleLoraInfo("));
   assert(app.includes("styleUsesLora = Boolean("));
 });
 

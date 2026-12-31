@@ -918,8 +918,12 @@ function footCoveringLegwearPieces(text) {
   return pieces.filter((part) => FOOT_COVERING_LEGWEAR_RE.test(part));
 }
 
-function normalizeFootwearLegwearConflict(prompt, negative) {
+function normalizeFootwearLegwearConflict(prompt, negative, styleId = "") {
   const text = String(prompt || "");
+  // In a multi-person UltraReal scene one character can be barefoot while
+  // another wears hosiery. Do not turn every bare foot into a stockinged foot.
+  const multiSubject = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(text);
+  if (multiSubject) return { prompt, negative };
   const covered = footCoveringLegwearPieces(text);
   if (!covered.length) return { prompt, negative };
   const bareClaim = /\b(?:barefooted|barefoot|bare[ -](?:feet|foot|toes?))\b|裸足|赤脚|光脚|赤足|光着脚/i;
@@ -966,10 +970,17 @@ function applyDigitAnatomyGuidance(prompt, negative, options = {}) {
   let p = String(prompt || "");
   let n = String(negative || "");
   const hosiery = footCoveringLegwearPieces(p);
+  const skipUltraMultiFeet = Boolean(options.multiSubject) && String(options.styleId || "") === "ultrareal";
   const explicitFeet = /\b(?:feet|foot|toes?|soles?|barefoot|footwear|foot\s*focus|toe\s*focus|foot\s*close[- ]?up)\b|脚趾|脚掌|脚底|足部|裸足/i.test(p);
   const explicitHands = /\b(?:hands?|fingers?|thumbs?|palms?|wrists?)\b|手指|手掌|手势/i.test(p) && /\b(?:detailed hands|spread fingers|fingers? (?:spread|interlocked|crossed|visible)|hands? (?:visible|together|clasped|interlocked|on|over|in front|raised|forward)|palms? (?:facing|toward|up|down)|pointing|peace sign|v sign|rock gesture|clenched|holding|gripping|cupping|hands? around|hands? holding)\b|手指|手势|比耶|比心|托腮|握着的?|捧着|拿着|张开.*手指|交叉.*手指/i.test(p);
-  if (explicitFeet && !options.skipFeet) {
-    if (options.singleVisibleFoot) {
+  if (explicitFeet && !options.skipFeet && !skipUltraMultiFeet) {
+    if (options.multiSubject) {
+      // Never say "two feet total" for a two-person image. Each person has two
+      // feet; the legs/feet stay with their own body. UltraReal adds its fuller
+      // group paragraph later, so this branch serves the other styles.
+      p += ", each person has two feet with five toes per foot, natural foot anatomy, limbs attached to their own body";
+      if (!n.includes("(extra toes:1.35)")) n = "(extra toes:1.35), (missing toes:1.35), (fused toes:1.35), (extra feet:1.35), (extra legs:1.35), (fused limbs:1.3), " + n;
+    } else if (options.singleVisibleFoot) {
       if (!p.includes("exactly one foot visible in frame")) {
         p += ", " + SINGLE_FOOT_ANATOMY_POS;
         if (!n.includes("(second foot:1.4)")) n = SINGLE_FOOT_ANATOMY_NEG + ", " + n;
@@ -986,7 +997,7 @@ function applyDigitAnatomyGuidance(prompt, negative, options = {}) {
   // Only apply the mismatched-hosiery relation anchors when the prompt explicitly
   // asks for different stockings and at least one foot-covering garment is present.
   const askedMismatch = /\b(?:mismatched|asymmetrical|asymmetric|different|mismatch)\s+(?:legwear|stockings?|hosiery|tights?|thighhighs?|pantyhose)|\b(?:one|left)\s+(?:leg|foot).{0,80}\b(?:other|right)\s+(?:leg|foot)|\b(?:one leg|left leg).{0,50}(?:other leg|right leg)|鸳鸯袜|不同(?:的)?丝袜/i.test(p);
-  if (hosiery.length && askedMismatch && !p.includes("asymmetric hosiery on the two legs")) {
+  if (hosiery.length && askedMismatch && !options.multiSubject && !p.includes("asymmetric hosiery on the two legs")) {
     const whiteFishnet = /\bwhite\s+(?:lace\s+)?thighhighs?\b/i.test(p) && /\bfishnet\s+(?:pantyhose|thighhighs?|stockings?|tights)\b/i.test(p);
     p += ", " + (whiteFishnet ? ASYM_HOSIERY_WHITE_FISHNET_POS : ASYM_HOSIERY_POS);
     if (!n.includes("(matching legwear:1.25)")) n = ASYM_HOSIERY_NEG + (whiteFishnet ? ", " + ASYM_HOSIERY_WHITE_FISHNET_NEG : "") + ", " + n;
@@ -1022,6 +1033,7 @@ function applyRealismFootGuidance(prompt, negative, style, singleSubject = false
   if (!REALISTIC_STYLE_IDS.has(id)) return { prompt: p, negative: n };
   const hosiery = footCoveringLegwearPieces(p);
   const explicitFeet = /\b(?:feet|foot|toes?|soles?|barefoot|footwear)\b|脚趾|脚掌|脚底|足部|裸足/i.test(p);
+  const multiSubject = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(p);
   // The renderer replaces 1girl/solo with a subject/alone phrase. For UltraReal
   // the subject may be neutral ("one female character") when age/build tags are
   // present, so a loli/child/baby request is not turned into "one woman".
@@ -1032,7 +1044,7 @@ function applyRealismFootGuidance(prompt, negative, style, singleSubject = false
     p += ", " + (id === "ultrareal" ? ultraAnchor : REALISM_SINGLE_SUBJECT_POS);
   }
   const negativePrefixes = [];
-  if (hosiery.length && explicitFeet) {
+  if (hosiery.length && explicitFeet && !multiSubject) {
     if (id === "semi-real-simulation" && !p.includes("(five visible toes on both feet:1.4)")) {
       p += ", " + SEMI_FOOT_WEIGHTS_POS;
       negativePrefixes.push(SEMI_FOOT_WEIGHTS_NEG);
@@ -1208,7 +1220,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   }
 
   // 人数一致性：多人请求时不注入「多人」负面，并删掉矛盾的 solo / 1girl
-  const multiRequested = /(^|,\s*)(2girls|2boys|3girls|3boys|multiple girls|multiple boys|group)(,|$)/i.test(prompt);
+  const multiRequested = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|group|couple|duo|trio)\b/i.test(prompt);
   if (multiRequested) {
     prompt = prompt
       .replace(/(^|,\s*)solo(,|$)/gi, "$1$2")
@@ -1237,7 +1249,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   // toes, never stocking legs ending in naked feet. Normalize before anatomy guards
   // and foot-detail additions (which would otherwise reinforce exposed toes).
   {
-    const legwear = normalizeFootwearLegwearConflict(prompt, negative);
+    const legwear = normalizeFootwearLegwearConflict(prompt, negative, styleId);
     prompt = legwear.prompt;
     negative = legwear.negative;
   }
@@ -1314,7 +1326,18 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     // 只有明确要 soles、脚底或“toes in foreground”时才加。
     const soleFocus = /\bsoles?\b|脚底|脚心|脚掌|脚板|plantar|toes? (?:in|near) (?:the )?(?:close |immediate )?foreground/i.test(prompt);
     const coveredHosiery = footCoveringLegwearPieces(prompt);
-    if (ultrarealIncidentalFeet) {
+    const barefootRequested = /\b(?:barefooted|barefoot|bare[ -](?:feet|foot|toes?))\b|裸足|赤脚|光脚|赤足|光着脚/i.test(prompt);
+    if (multiRequested) {
+      // A group can contain both a barefoot woman and a hosiery-wearing woman.
+      // Any whole-frame "both feet are covered" or "no bare feet" anchor would
+      // be false for at least one of them. Multi-person styles get neutral
+      // per-person feet/toe guidance below; UltraReal adds explicit per-person
+      // legwear binding in applyMultiSubjectGuidance at the tail.
+      if (!coveredHosiery.length && !barefootRequested) {
+        prompt += ", detailed toes, five toes per foot, accurate toe count, clean foot anatomy" + (soleFocus ? ", detailed soles" : "");
+      }
+      negative += ", missing toes, extra toes, fused toes, deformed feet, bad feet";
+    } else if (ultrarealIncidentalFeet) {
       // Keep one short foot anchor so the full-body subject does not split into
       // a diptych to satisfy "detailed feet", but avoid the giant weighted toe
       // block that used to pull the camera into a sole close-up.
@@ -1336,7 +1359,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
   }
   {
-    const digitGuide = applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet });
+    const digitGuide = applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet, multiSubject: multiRequested, styleId });
     prompt = digitGuide.prompt;
     negative = digitGuide.negative;
   }
@@ -1473,6 +1496,14 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     // No shared style pipeline, model, or LoRA stack is involved.
     prompt = UltrarealTuning.addRealismGuidance(UltrarealTuning.cleanPrompt(prompt));
     negative = UltrarealTuning.sanitizeNegative(negative, prompt);
+    // Multi-character prompts need separate-body, limb-count and per-person
+    // legwear/foot guidance. Single-person foot anchors above were deliberately
+    // skipped for multi UltraReal; this is the authoritative group guard.
+    {
+      const multiGuide = UltrarealTuning.applyMultiSubjectGuidance(prompt, negative);
+      prompt = multiGuide.prompt;
+      negative = multiGuide.negative;
+    }
     if (ultrarealIncidentalFeet && promptRequestsSingleHuman(prompt) && !prompt.includes("single continuous full-body frame")) {
       prompt += ", " + ULTRAREAL_FULL_BODY_POS;
     }
@@ -1610,6 +1641,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
       const rawStrength = Number(entry?.strength);
       if (!Number.isFinite(rawStrength)) continue;
       const strength = Math.max(0, Math.min(2, rawStrength));
+      if (strength <= 0) continue;
       const nodeId = String(70 + stackCount);
       if (useCheckpoint) {
         workflow[nodeId] = { class_type: "LoraLoader", inputs: { model: modelRef, clip: clipRef, lora_name: name, strength_model: strength, strength_clip: strength } };
@@ -1640,7 +1672,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     const loraName = loraPolicy === "none" ? "" : String(payload.lora || (configFallback ? config.lora : "") || "").trim();
     if (loraName) {
       const rawStrength = Number(payload.loraStrength ?? (configFallback ? config.loraStrength : 1));
-      const strength = Math.max(0, Math.min(2, legacyStyle ? (rawStrength || 1) : (Number.isFinite(rawStrength) ? rawStrength : 1)));
+      const strength = Math.max(0, Math.min(2, Number.isFinite(rawStrength) ? rawStrength : 1));
       if (strength > 0) {
         appliedLora = loraName;
         appliedLoraStrength = strength;

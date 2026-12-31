@@ -148,13 +148,13 @@
       artists: [],
       tags: "masterpiece, best quality, highres, absurdres, ultra detailed, anime illustration, anime face, 2D anime, large anime eyes, 2D anime facial features, anime cel shading, two-tone shading, crisp cel shadows, detailed shading, ambient occlusion, rim light, detailed eyes, detailed hair, detailed fabric, detailed folds, soft cinematic lighting, japanese anime key visual, flat colors, bold clean lineart, clean color fills, limited palette, 2D animation key visual",
       negative: "flat lighting, no shadows, simple shading, low detail, blurry, sketch, unfinished, plain background, glossy skin, 2.5D, semi-realistic anime, subsurface scattering, 3d render, cgi, realistic, photorealistic, photographic, western face, realistic skin pores, oil painting, watercolor, ink wash",
-      hint: "平面赛璐珞：大眼日漫脸型 + 平涂色块 + 清晰外轮廓 + 有限色板；不使用独立 LoRA，只用提示词与赛璐珞流程",
+      hint: "平面赛璐珞：大眼日漫脸型 + 平涂色块 + 清晰外轮廓 + 有限色板；不使用独立 LoRA，也不继承设置里的全局 LoRA，只用提示词与赛璐珞流程",
     },
     "2.5d-thick": {
       label: "2.5D 厚涂",
       artists: [],
       tags: "2.5D, semi-realistic anime, 3D anime figure render, pseudo-3D shading, soft global illumination, ambient occlusion, subsurface scattering, glossy specular skin, volumetric light, rim light, studio lighting, depth of field, cinematic bokeh, smooth surfaces, physically based rendering look, ultra detailed",
-      hint: "2.5D 厚涂：伪 3D 立体感（体积光/环境光遮蔽/次表面/镜面高光），不是油画笔触；参考图 img2img，重绘 0.85–0.90",
+      hint: "2.5D 厚涂：伪 3D 立体感（体积光/环境光遮蔽/次表面/镜面高光），不是油画笔触；旧版流程可继承设置里的全局 LoRA（强度滑杆在有全局 LoRA 时可调，0 即关闭）；参考图 img2img，重绘 0.85–0.90",
       negative: "oil painting, brush strokes, canvas texture, impasto, flat shading, cel shading, lineart only, flat lighting, comic panel",
       lora: "",
       loraStrength: 0,
@@ -163,7 +163,7 @@
       label: "2.5D 柔光",
       artists: [],
       tags: "2.5D, semi-realistic anime, pseudo-3D shading, anime illustration rendering, soft global illumination, ambient occlusion, subsurface scattering, diffuse reflection, soft broad highlights, soft-edged specular, gentle skin sheen, semi-matte skin, smooth diffuse shading, even skin lighting, detailed individual hair strands, silky hair, natural hair flow, wispy strands, layered hair, matte hair with gentle sheen, hair strands catching soft light, anime hair shading, warm rim light, cool rim light, soft ambient light, cinematic bokeh, depth of field, high detail",
-      hint: "2.5D 柔光：身体漫反射 + 头发去塑料感（发丝/柔和光泽）。建议 CFG 4.5、重绘 0.78（0.75–0.80）",
+      hint: "2.5D 柔光：身体漫反射 + 头发去塑料感（发丝/柔和光泽）；旧版流程可继承设置里的全局 LoRA（强度滑杆在有全局 LoRA 时可调，0 即关闭）。建议 CFG 4.5、重绘 0.78（0.75–0.80）",
       negative: "mirror reflection, sharp specular spot, hard highlight edge, wet plastic, glossy plastic, latex, blown highlights, overexposed highlights, glow bloom, plastic sheen, plastic hair, sculpted hair, helmet hair, hard hair highlights, glossy hair, metal hair, bright white highlight streak on hair, hard specular band on hair, clumped hair, hair blob, solid hair mass, resin hair, toy hair, cel shading, lineart only",
       lora: "",
       loraStrength: 0,
@@ -492,7 +492,11 @@
     const value = String(text || "");
     const tags = [];
     const originalOnly = isOriginalCharacterRequest(value);
+    // The English "barefoot" alias below must not inject a whole-frame
+    // "no shoes, barefoot" tag into a group where only one person is barefoot.
+    const multiSubject = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(value);
     for (const entry of ZH_SCENE_TAGS) {
+      if (multiSubject && entry.tags.includes("barefoot")) continue;
       if (entry.pattern.test(value)) tags.push(...entry.tags);
     }
     for (const alias of ZH_CHARACTER_ALIASES) {
@@ -717,6 +721,11 @@
   const FOOT_COVERING_LEGWEAR_RE = /\b(?:thigh[-_ ]?highs?|pantyhose|stockings?|tights?|fishnets?|knee[-_ ]?highs?|over[-_ ]?knee\s+socks?|socks?)\b/i;
   const LEGWEAR_NOT_WORN_OR_OPEN_RE = /\b(?:toeless|footless|open[- ]?toe(?:d)?|peep[- ]?toe|stirrup|unworn|removed|discarded)\b/i;
   function normalizeFootwearInPrompt(text) {
+    // A multi-person scene may legitimately have one barefoot woman and one
+    // hosiery-wearing woman. The legacy single-body contradiction rewrite would
+    // put stockings over the barefoot woman's toes and blur both characters.
+    const multiSubject = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(String(text || ""));
+    if (multiSubject) return text;
     const pieces = String(text || "").replace(/_/g, " ").split(",").map((part) => part.trim()).filter(Boolean);
     if (!pieces.length || pieces.some((part) => LEGWEAR_NOT_WORN_OR_OPEN_RE.test(part))) return text;
     if (!pieces.some((part) => FOOT_COVERING_LEGWEAR_RE.test(part))) return text;
@@ -1452,6 +1461,52 @@
     renderStyleAvailability();
   }
 
+  const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal"]);
+  // Single source of truth for the renderer's effective style LoRA:
+  // - explicit style/model LoRA or stack (all modern styles own their LoRA),
+  // - legacy 2.5D thick/soft may inherit the configured global LoRA,
+  // - genuinely LoRA-free styles and UltraReal stay at 0 / disabled.
+  function styleLoraInfo(styleId) {
+    const model = STYLE_MODELS[styleId] || {}, style = STYLES[styleId] || {};
+    const tune = STYLE_TUNING.style(styleId) || {};
+    const stack = Array.isArray(model.loraStack) ? model.loraStack : (Array.isArray(style.loraStack) ? style.loraStack : []);
+    const explicitLora = String(model.lora || state.styleLoras?.[styleId] || style.lora || "").trim();
+    const globalLora = Boolean(tune.legacy) && !NO_GLOBAL_LORA_STYLES.has(styleId) && !explicitLora && !stack.length
+      ? String(state.config?.lora || "").trim()
+      : "";
+    const usesLora = Boolean(explicitLora || stack.length || globalLora);
+    let defaultStrength = 0, source = "none", loraName = "";
+    if (explicitLora || stack.length) {
+      const raw = Number(model.loraStrength ?? style.loraStrength ?? 1);
+      defaultStrength = Number.isFinite(raw) ? raw : 1;
+      source = explicitLora ? "style" : "stack";
+      loraName = explicitLora;
+    } else if (globalLora) {
+      const raw = Number(state.config?.loraStrength ?? 1);
+      defaultStrength = Number.isFinite(raw) ? raw : 1;
+      source = "global"; loraName = globalLora;
+    }
+    return { usesLora, defaultStrength, source, loraName, explicitLora, globalLora, stack };
+  }
+
+  function syncStyleStrengthUI(styleId) {
+    const control = $("#styleStrength");
+    if (!control) return null;
+    const info = styleLoraInfo(styleId);
+    control.value = String(info.defaultStrength);
+    control.disabled = !info.usesLora;
+    control.title = info.usesLora
+      ? info.source === "global"
+        ? `当前画风沿用设置里的全局 LoRA：${info.loraName}。强度可调，设为 0 时不加载 LoRA。`
+        : info.source === "stack"
+        ? "调整这个画风多层 LoRA 的总倍率；设为 0 时不加载 LoRA。"
+        : "调整这个画风自带的风格 LoRA 强度；设为 0 时不加载 LoRA。"
+      : "当前画风不使用 LoRA（也不继承设置里的全局 LoRA）；画风由提示词与专属工作流驱动，此滑杆不生效。";
+    const value = $("#styleStrengthValue");
+    if (value) value.textContent = Number(info.defaultStrength).toFixed(2);
+    return info;
+  }
+
   function applyStyle(style, options = {}) {
     if (!STYLES[style]) return false;
     const availability = evaluateStyle(style);
@@ -1466,14 +1521,8 @@
     document.querySelectorAll(".chip").forEach((node) => node.classList.toggle("active", node.dataset.style === style));
     const hint = $("#styleHint");
     if (hint) hint.textContent = STYLES[style]?.hint || "";
-    const defaultStrength = STYLE_MODELS[style]?.loraStrength ?? STYLES[style]?.loraStrength ?? 0;
-    const styleUsesLora = Boolean(STYLE_MODELS[style]?.lora || state.styleLoras?.[style] || STYLES[style]?.lora || STYLE_MODELS[style]?.loraStack?.length || STYLES[style]?.loraStack?.length);
-    if ($("#styleStrength")) {
-      $("#styleStrength").value = String(defaultStrength);
-      $("#styleStrength").disabled = !styleUsesLora;
-      $("#styleStrength").title = styleUsesLora ? "调整这个画风自带的风格 LoRA 强度" : "当前画风不使用独立风格 LoRA；画风由提示词与专属工作流驱动，此滑杆不生效。";
-      $("#styleStrengthValue").textContent = Number(defaultStrength).toFixed(2);
-    }
+    const loraInfo = syncStyleStrengthUI(style);
+    const styleUsesLora = Boolean(loraInfo?.usesLora);
     const autoParams = STYLE_AUTO_PARAMS[style];
     if (autoParams) {
       if ($("#steps")) { $("#steps").value = String(autoParams.steps); if ($("#stepsValue")) $("#stepsValue").textContent = String(autoParams.steps); }
@@ -1483,7 +1532,9 @@
       const composition = $("#compositionPreset"); if (composition) composition.value = "custom";
       const gearHint = $("#presetGearHint"); if (gearHint) gearHint.textContent = "画风已自动配置参数；你仍可手动微调，档位已切为自定义。";
       document.querySelectorAll("[data-refine].active").forEach((node) => node.classList.remove("active"));
-      const strengthNote = styleUsesLora ? "风格 LoRA 强度 " + Number(defaultStrength).toFixed(2) : "无独立风格 LoRA（提示词/工作流驱动）";
+      const strengthNote = styleUsesLora
+        ? (loraInfo.source === "global" ? `全局 LoRA ${loraInfo.loraName} · 强度 ` : "风格 LoRA 强度 ") + Number(loraInfo.defaultStrength).toFixed(2)
+        : "无 LoRA（提示词/工作流驱动）";
       const autoHint = $("#styleHint"); if (autoHint) autoHint.textContent = (STYLES[style]?.hint || "") + " · 画风预设（可手动微调）：步数 " + autoParams.steps + " / CFG " + Number(autoParams.cfg).toFixed(1).replace(/\.0$/, "") + " / 重绘（仅参考图） " + Math.round(autoParams.denoise * 100) + "% / " + strengthNote;
     }
     updateAnimaPreview();
@@ -2461,7 +2512,7 @@ function setupUpscaleImport() {
       hiresScale: 1.25,
       hiresSteps: 10,
       lora: STYLE_MODELS[state.style]?.lora || state.styleLoras?.[state.style] || STYLES[state.style]?.lora || "",
-      loraStrength: STYLE_MODELS[state.style]?.loraStrength ?? STYLES[state.style]?.loraStrength ?? 1,
+      loraStrength: Number($("#styleStrength")?.value ?? STYLE_MODELS[state.style]?.loraStrength ?? STYLES[state.style]?.loraStrength ?? 1),
       loraStack: (STYLE_MODELS[state.style]?.loraStack || STYLES[state.style]?.loraStack || []).map((item) => ({ name: item.name, strength: item.strength * (Number($("#styleStrength")?.value ?? 1) || 0) })),
     };
   }
@@ -2780,6 +2831,7 @@ function setupUpscaleImport() {
     if (llmApiKey) patch.llmApiKey = llmApiKey;
     try {
       state.config = await bridge.setConfig(patch);
+      syncStyleStrengthUI(state.style);
       const llmChanged = ["llmMode", "llmDevice", "llmModel", "llmBin", "llmCtxSize"].some((key) =>
         String(previousConfig[key] ?? "") !== String(patch[key] ?? "")
       );
@@ -6083,7 +6135,7 @@ async function characterFactsByTag(tag) {
       $("#hires").checked = preset.hires;
       if (preset.cfg) $("#cfg").value = preset.cfg;
       if (preset.steps) $("#steps").value = preset.steps;
-      if (preset.styleStrength) {
+      if (preset.styleStrength && $("#styleStrength") && !$("#styleStrength").disabled) {
         $("#styleStrength").value = preset.styleStrength;
         $("#styleStrengthValue").textContent = preset.styleStrength;
       }
@@ -6111,7 +6163,7 @@ async function characterFactsByTag(tag) {
       }
       $("#denoise").value = preset.denoise;
       $("#denoiseValue").textContent = `${Math.round(Number(preset.denoise) * 100)}%`;
-      if ($("#styleStrength")) {
+      if ($("#styleStrength") && !$("#styleStrength").disabled) {
         $("#styleStrength").value = preset.styleStrength;
         $("#styleStrengthValue").textContent = preset.styleStrength;
       }
@@ -6911,6 +6963,7 @@ async function characterFactsByTag(tag) {
       return;
     }
     state.config = await bridge.getConfig();
+    syncStyleStrengthUI(state.style);
     state.pixelProfile = ["auto", "high", "low"].includes(state.config.pixelProfile) ? state.config.pixelProfile : "auto";
     if ($("#pixelProfile")) $("#pixelProfile").value = state.pixelProfile;
     applyUiScale(state.config.fontScale || 1);
@@ -6934,6 +6987,7 @@ async function characterFactsByTag(tag) {
       const mapping = await response.json();
       if (mapping && typeof mapping === "object") {
         state.styleLoras = { ...state.styleLoras, ...mapping };
+        syncStyleStrengthUI(state.style);
         refreshStyleAvailability();
       }
     } catch {
