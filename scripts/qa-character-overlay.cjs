@@ -107,9 +107,10 @@ add("别名/拼音不与现有其它条目精确冲突；模糊同名未硬塞",
   }
 });
 
-add("专属奖励条目：澜灯为唯一新增原创canonical，中文/英文/拼音齐全，只写长相不写衣装道具", () => {
-  assert(newEntries.length === 1 && overlay._meta.newCharacters === 1, "应只有澜灯一位特别新增原创");
-  const e = newEntries[0];
+add("专属奖励条目：澜灯保留为用户授权原创canonical，中文/英文/拼音齐全，只写长相不写衣装道具", () => {
+  assert(newEntries.length >= 2 && overlay._meta.newCharacters === newEntries.length, "应保留澜灯并包含新增 AI 拟人条目");
+  const e = newEntries.find((entry) => entry.tag === "lan deng (lantern in the deep)");
+  assert(e, "澜灯条目缺失");
   const expectedTag = "lan deng (lantern in the deep)";
   assert(e.tag === expectedTag && e.name === "Lantern in the Deep", "canonical/name不符");
   assert(e.zh === "澜灯" && e.aliases.includes("澜灯") && e.aliases.includes("Lantern in the Deep"), "中文/英文别名缺失");
@@ -122,10 +123,10 @@ add("专属奖励条目：澜灯为唯一新增原创canonical，中文/英文/�
   assert(!rawRows.some((r) => r.tag === e.tag || r.zh === "澜灯" || (r.aliases || []).includes("澜灯") || (r.pinyin || []).includes("landeng")), "澜灯标签与旧库冲突");
 });
 
-add("真实加载：40条enrich + 澜灯创建，pinyin/zh进入运行态，CHARACTERS旧视图同步，非目标行未改", async () => {
+add("真实加载：40条enrich + 全部newCharacters创建，pinyin/zh进入运行态，CHARACTERS旧视图同步，非目标行未改", async () => {
   const api = makeLoader();
   const rows = await api.loadCharacterCatalog();
-  assert(rows.length === rawRows.length + newEntries.length, "行数应为原16043+新增原创1");
+  assert(rows.length === rawRows.length + newEntries.length, "行数应为原库行数 + newCharacters 数量");
   assert(api.CHARACTERS.length === rawRows.length + newEntries.length && api.CHARACTERS.includes(rows.find((r) => r.tag === "bakugou katsuki")) && api.CHARACTERS.includes(rows.find((r) => r.tag === "lan deng (lantern in the deep)")), "旧CHARACTERS视图未同步");
   for (const e of entries) {
     const r = rows.find((x) => x.tag === e.tag);

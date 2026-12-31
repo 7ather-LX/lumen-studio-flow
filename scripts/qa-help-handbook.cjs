@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.7.4；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.7.4", "package version");
-  assert(tut.includes("v0.7.4") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.7.5；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.7.5", "package version");
+  assert(tut.includes("v0.7.5") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.7.4") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.7.5") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -97,6 +97,7 @@ add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHu
   for (const s of ["已删除/缺失候选不再显示（v0.7.2）", "坏图卡片", "不占可见排序位置", "已隐藏 N 张已删除/缺失图", "相对定位跳过隐藏帧", "缺失 token 仍保留在项目 albumOrder 中", "按原槽位重新出现", "画册第 N 位按可见帧连续编号", "作品栏故事卡封面、names、outdatedNames、dragPaths 和“拖出全册原图”都排除缺失文件", "需要彻底清理可在逐张查看器批量删除候选", "不改变采用稿、满意稿保护、旧版本标记、页面 stale 或关键词", "qa-story-order.cjs 已扩展到 10 项", "顺序编辑由 7 张可见卡片变为 6 张并提示隐藏 1 张", "查看器由 6 帧变为 5 帧", "作品栏封面/名称/拖出路径均不再含缺失文件"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.2 advice: ${s}`);
   for (const s of ["UltraReal 多人姿势与画风 LoRA 强度（v0.7.3）", "版本策略：从 v0.7.2 起只递增小版本", "2.5D 厚涂/柔光在有全局 LoRA 时可调", "设为 0 即不加载", "真正无 LoRA 的画风保持 0/禁用", "UltraReal 永不继承全局 LoRA", "LoraLoaderModelOnly", "旧流程把单人“裸足变丝袜包脚”规则", "总计四手四脚", "渲染端不再把英文 barefoot 扩成全局 no shoes, barefoot", "黑色连裤袜显式/混合两张仍可能把裸足女性一起画成黑袜", "不改变其他画风媒介词", "qa-style-lora.cjs（3 项）", "qa-ultrareal-multi.cjs（5 项）", "不含原始性化内容"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.3 advice: ${s}`);
   for (const s of ["写实风格脸红颜色与脚着地姿态修复（v0.7.4）", "applyRealisticBlushGuidance", "自然玫瑰粉双颊", "shy、shy smile、embarrassed、bashful、flustered、ahegao", "阿黑颜等强烈表情只做提示词级单元验证，没有生成相关图像", "isRealisticGroundedPose", "natural grounded foot placement", "feet lifted toward the camera", "半现实“站姿、双脚着地”被画成巨大脚底正对镜头", "qa-realism-polish.cjs（7 项）", "不含性化、裸露或幼态化内容", "版本继续按小版本递增"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.4 advice: ${s}`);
+  for (const s of ["AI 拟人角色库与可替换默认服饰（v0.7.5）", "21 条 AI 拟人角色", "work: lumen studio flow、与澜灯同源", "DeepSeek、ChatGPT、Gemini、Claude、Qwen、MiniMax", "豆包与Seedance拆成两条", "默认服饰与稳定外观分离", "default_outfit", "换成黑色礼服", "故事画室继续按每页costume字段", "qa-ai-mascots.cjs（6项）", "Cursor/Copilot/ComfyUI等工具娘本轮未加入", "不升0.8/1.0"]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.5 advice: ${s}`);
   for (const s of ["20.14 v0.6.2", "Anima_UltraReal_finetune_v3", "@anifr/@Semi2realisti", "real person / western face / realistic lips / realistic nose / normal human skin / full clothing", "生成左右两个同一人物", "白衬衫/正常肤色的安全变体", "未生成裸露图片", "REPORT-v0.6.2.md"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.6.2 advice: ${s}`);
   for (const s of ["20.15 v0.6.3", "无限制但按语义输出", "one female character", "loli", "baby/infant/toddler", "petite / small frame / short stature / youthful facial features", "服装优先", "full clothing", "REPORT-v0.6.3.md"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.6.3 advice: ${s}`);
   for (const s of ["20.16 v0.7.0", "故事顺序编辑", "04 顺序编辑", "albumOrder", "插入外部画面", "extras", "不会把页面标记为 stale", "移出只取消引用", "外部画面不参与关键词、候选池和生图", "作品栏自由排序", "gallery-order.json", "恢复按时间", "拖到末尾区域", "74 张混排卡片"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.0 advice: ${s}`);
@@ -104,6 +105,7 @@ add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHu
   for (const s of ["20.18 v0.7.2", "已删除/缺失候选不再显示", "坏图卡片", "不占可见排序位置", "已隐藏 N 张已删除/缺失图", "names、outdatedNames、dragPaths", "按可见卡片取相邻目标", "使用相对定位", "albumOrder token 仍保留", "按原槽位重新出现", "qa-story-order.cjs 扩展到 10 项", "顺序编辑从 7 张可见卡片变为 6 张", "查看器从 6 帧变为 5 帧", "作品栏 imageCount=4、extraCount=1"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.2 advice: ${s}`);
   for (const s of ["20.19 v0.7.3", "UltraReal 多人姿势与画风 LoRA 强度", "版本策略", "只按小版本递增", "2.5D 厚涂 / 2.5D 柔光在有全局 LoRA 时启用滑杆", "设为 0 即不加载", "真正无 LoRA 的画风仍为 0/禁用", "UltraReal 永不继承全局 LoRA", "LoraLoaderModelOnly", "单人脚部锚点", "总计四手四脚", "裸足女性双侧裸足而另一人袜包五趾", "精细质感两个白袜变体修正为左侧裸足、右侧白袜", "显式/混合黑连裤袜两张仍把裸足女性画成黑袜", "qa-style-lora.cjs", "qa-ultrareal-multi.cjs", "REPORT-v0.7.3.md", "不包含原始性化内容"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.3 advice: ${s}`);
   for (const s of ["20.20 v0.7.4", "写实风格脸红颜色与脚着地姿态修复", "applyRealisticBlushGuidance", "shy、shy smile、embarrassed、bashful、flustered、ahegao", "只替换脸红颜色标签", "light blush 更淡、heavy blush 稍明显", "阿黑颜只做提示词级单元验证，没有生成相关图像", "isRealisticGroundedPose", "natural grounded foot placement", "feet lifted toward the camera", "半现实“站姿、双脚着地”被画成巨大脚底正对镜头", "qa-realism-polish.cjs 7 项", "REPORT-v0.7.4.md", "不升 0.8/1.0"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.4 advice: ${s}`);
+  for (const s of ["20.21 v0.7.5", "AI 拟人角色库（同澜灯出处）与可替换默认服饰", "21 条 AI 拟人角色", "work: lumen studio flow", "DeepSeek Q版、ChatGPT Q版、Gemini Q版、Claude Q版", "豆包（官方棕短发+红围巾）与 Seedance", "主昵称使用 AI 名称", "appearance 只记录", "default_outfit", "换成黑色礼服", "故事画室仍按每页 costume 字段走", "qa-ai-mascots.cjs 6 项", "docs/AI_MASCOTS.md", "REPORT-v0.7.5.md", "不升 0.8/1.0"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.5 advice: ${s}`);
   for (const s of ["20.5 v0.4.1", "蓝手套", "1439", "1747", "每seed稳定正确"]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.4.1 advice: ${s}`);
   for (const s of ["4.5 同一角色出现两次", "lan deng (lantern in the deep)", "lan deng (genshin impact)", "seed 424242", "2.5D 柔光"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing duplicate-character guidance: ${s}`);
   for (const s of ["5.6 v0.3.70", "基础画风扩展 LoRA 包", "约1.20GB", "约15.2GB", "30–35GB", "画风扩展管理"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing optional-pack guidance: ${s}`);

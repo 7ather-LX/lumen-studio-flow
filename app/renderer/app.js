@@ -3424,7 +3424,15 @@ masterpiece, best quality, score_7, ultra detailed, very aesthetic, 1girl, solo,
         curatedBatch: String(entry.batch || overlay?._meta?.batch || ""),
         pop: Number(entry.pop) || 0,
         attributes: String(entry.attributes || "original"),
-        originalCharacter: true,
+        // AI 拟人条目和澜灯共用 overlay 扩展通道，但只有用户授权的原创人格
+        // 才是 originalCharacter；AI 拟人角色仍保留官方/社区来源与默认服饰。
+        defaultOutfit: Array.isArray(entry.default_outfit)
+          ? entry.default_outfit.map((tag) => String(tag || "").trim()).filter(Boolean)
+          : [],
+        sources: Array.isArray(entry.sources) ? entry.sources.map((url) => String(url || "").trim()).filter(Boolean) : [],
+        provenance: entry.provenance && typeof entry.provenance === "object" ? JSON.parse(JSON.stringify(entry.provenance)) : null,
+        officialStatus: String(entry.official_status || entry.provenance?.official_status || "").trim(),
+        originalCharacter: entry.original_character === true || entry.provenance?.kind === "user-awarded-original",
       };
       row.aliases = addUnique(row.aliases, [row.zh, ...(entry.aliases || [])]);
       row.pinyin = addUnique(row.pinyin, entry.pinyin || []);
@@ -3511,6 +3519,7 @@ async function characterFactsByTag(tag) {
     }
     if (!best) return "";
     const tags = Array.isArray(best.tags) ? best.tags.filter(Boolean) : [];
+    const outfit = Array.isArray(best.defaultOutfit) ? best.defaultOutfit.filter(Boolean) : [];
     return [
       `CANONICAL: ${best.tag}`,
       `work: ${best.work || ""}`,
@@ -3518,6 +3527,7 @@ async function characterFactsByTag(tag) {
       tags.length
         ? `tags: ${tags.join(", ")}`
         : "attributes: unknown（本库只有 canonical 名，发色/瞳色/服装请按官方设定，不确定就写进未确认）",
+      outfit.length ? `default_outfit: ${outfit.join(", ")}` : "",
     ].filter(Boolean).join(" | ");
   }
 
@@ -3553,6 +3563,15 @@ async function characterFactsByTag(tag) {
       }
     }
     return false;
+  }
+
+  // AI 拟人角色带有可替换的"标志性默认服饰"：用户没点名服装时才使用；
+  // 一旦用户提出换装/特定衣装，就把默认服饰视为可覆盖，避免与用户服装 tag 打架。
+  function requestedOutfitOverride(text) {
+    const value = String(text || "");
+    if (!value.trim()) return false;
+    if (/\b(?:default outfit|original outfit|original clothes|same outfit|keep (?:the )?(?:outfit|clothes)|canonical outfit)\b|默认服装|原版服装|原设服装|原服装|保持原服装|穿原来的服装|按原设定穿/i.test(value)) return false;
+    return /衣服|服装|衣装|穿搭|换装|时装|服饰|打扮|女仆装|女仆服|洋装|西装|古装|套装|正装|便装|休闲装|运动装|军装|学生装|护士装|护士服|JK制服|jk|ol装|lo裙|黑丝|白丝|裸足|赤脚|光脚|赤足|不穿鞋|脱鞋|光着脚|裸体|全裸|半裸|光着身子|不穿衣服|裸上身|裸下身|无衣|制服|水手服|校服|和服|泳装|比基尼|内衣|睡衣|家居服|洛丽塔|地雷系|礼服|晚礼服|婚纱|运动服|职业装|通勤|职场|冬装|春装|夏装|秋装|汉服|古风|旗袍|长裙|短裙|裙子|短裤|裤子|衬衫|衬衣|外套|大衣|夹克|毛衣|卫衣|开衫|背心|马甲|围裙|披风|斗篷|袜|连裤袜|过膝袜|靴|鞋子|高跟鞋|运动鞋|拖鞋|手套|围巾|领带|领结|蝴蝶结|项链|吊坠|耳环|耳饰|戒指|手链|手镯|发卡|发夹|发饰|头饰|帽子|贝雷帽|礼帽|眼镜|墨镜|口罩|面罩|耳机|耳麦|背包|挎包|手提包|钱包|法杖|武器|斧|书本|道具|\b(?:outfit|clothes|clothing|costume|dress|gown|uniform|blouse|shirt|t-shirt|sweater|cardigan|hoodie|jacket|coat|vest|skirt|pants|trousers|jeans|shorts|swimsuit|bikini|lingerie|underwear|pajamas|sleepwear|kimono|hanfu|yukata|qipao|cheongsam|apron|cloak|cape|scarf|tie|bowtie|ribbon|gloves|socks|stockings|pantyhose|thighhighs|tights|shoes|boots|sneakers|sandals|slippers|heels?|footwear|loafers?|hat|cap|beret|headwear|glasses|sunglasses|mask|eyewear|headphones|headset|earrings|necklace|pendant|bracelet|ring|hair ornament|hairpin|hairclip|bag|backpack|purse|weapon|axe|staff|book|props?|nude|naked|undressed|topless|bottomless|barefoot|bare feet|no shoes|shoeless)\b/i.test(value);
   }
 
   // Return [start,end) ranges of strong, non-overlapping-in-context mentions.
@@ -3707,6 +3726,7 @@ async function characterFactsByTag(tag) {
     const cleaned = await stripWorkNames(text);
     const query = String(cleaned || "").toLowerCase();
     if (!rows.length || !query) return "";
+    const outfitOverride = requestedOutfitOverride(text);
     const segments = splitCharacterMentions(cleaned);
     // 用户提到的作品（用于区分同名角色：碧蓝航线 vs 舰C）
     const preferredWorks = (await detectWorksInText(text)).map((work) => String(work).toLowerCase());
@@ -3787,6 +3807,7 @@ async function characterFactsByTag(tag) {
     const lines = picked.slice(0, 3).map((pickedEntry) => {
       const row = collapseToBase(pickedEntry.row);
       const tags = Array.isArray(row.tags) ? row.tags.filter(Boolean) : [];
+      const outfit = Array.isArray(row.defaultOutfit) ? row.defaultOutfit.filter(Boolean) : [];
       const instances = requestedInstanceCount(text, row);
       if (instances >= 2) repeatInfo.push({ tag: row.tag, count: instances });
       return [
@@ -3796,6 +3817,7 @@ async function characterFactsByTag(tag) {
         tags.length
           ? `tags: ${tags.join(", ")}`
           : "MISSING_ATTRIBUTES（本库没有该角色的外观标签：禁止编造发色/瞳色/服装，只写通用描述，并在未确认项注明）",
+        outfit.length && !outfitOverride ? `default_outfit: ${outfit.join(", ")}` : "",
       ].filter(Boolean).join(" | ");
     });
     if (repeatInfo.length === 1 && lines.length === 1) {
@@ -4147,6 +4169,11 @@ async function characterFactsByTag(tag) {
     // the second character's hair/eye/costume facts are not lost (e.g. Ganyu's blue hair).
     const factsTags = originalOnly ? [] : [...String(factsText || "").matchAll(/tags:\s*([^\n]+)/g)]
       .flatMap((m) => splitTags(m[1]));
+    // AI 拟人角色的可覆盖默认服饰：不写入稳定 factsTags，用户换装时不注入。
+    const defaultOutfitTags = originalOnly ? [] : [...String(factsText || "").matchAll(/default_outfit:\s*([^|\n]+)/g)]
+      .flatMap((m) => splitTags(m[1]));
+    const outfitOverride = requestedOutfitOverride(userTextRaw);
+    const activeDefaultOutfit = outfitOverride ? [] : defaultOutfitTags;
     const factsWork = originalOnly ? "" : cleanTagValue((factsText.match(/work:\s*([^|\n]+)/) || [])[1] || "");
     const workHint = originalOnly ? "" : cleanTagValue((factsText.match(/WORK_HINT:\s*([^（(\n]+)/) || [])[1] || "").split("|")[0];
     const wantedWorks = [...new Set(
@@ -4296,14 +4323,15 @@ async function characterFactsByTag(tag) {
     });
 
     // ③b 负面不许封角色本人的服装/特征（库里给的 tags 与负面冲突时，删负面）
-    if (factsTags.length) {
-      const factsSet = new Set(factsTags.map((t) => t.toLowerCase().replace(/_/g, " ").trim()));
+    const protectedTags = [...factsTags, ...activeDefaultOutfit];
+    if (protectedTags.length) {
+      const factsSet = new Set(protectedTags.map((t) => t.toLowerCase().replace(/_/g, " ").trim()));
       for (let i = negativeTags.length - 1; i >= 0; i -= 1) {
         const key = negativeTags[i].toLowerCase().replace(/_/g, " ").trim();
         if (factsSet.has(key)) negativeTags.splice(i, 1);
       }
       // 服装类同义：facts 里有 bodysuit/plugsuit 时，负面里的 plugsuit / bodysuit 一律去掉
-      if (factsTags.some((t) => /bodysuit|plugsuit/i.test(t))) {
+      if (protectedTags.some((t) => /bodysuit|plugsuit/i.test(t))) {
         for (let i = negativeTags.length - 1; i >= 0; i -= 1) {
           if (/plugsuit|bodysuit/i.test(negativeTags[i])) negativeTags.splice(i, 1);
         }
@@ -4426,6 +4454,27 @@ async function characterFactsByTag(tag) {
       }
     }
 
+    // ⑥c 标志性默认服饰：仅在用户没有指定其他衣装时应用；用户换装则清掉
+    // 模型可能从旧事实里继承的默认服饰标签，确保用户服装 tag 不打架。
+    if (activeDefaultOutfit.length) {
+      let addedOutfit = 0;
+      for (const tag of activeDefaultOutfit) {
+        if (addedOutfit >= 12) break;
+        const key = tag.toLowerCase();
+        if (has(promptTags, tag)) continue;
+        const redundant = promptTags.some((existing) => {
+          const e = existing.toLowerCase();
+          return e.includes(key) || key.includes(e);
+        });
+        if (redundant) continue;
+        promptTags.push(tag);
+        addedOutfit += 1;
+      }
+    } else if (outfitOverride && defaultOutfitTags.length) {
+      const defaultKeys = new Set(defaultOutfitTags.map((tag) => tag.toLowerCase().replace(/_/g, " ").trim()));
+      promptTags = promptTags.filter((tag) => !defaultKeys.has(tag.toLowerCase().replace(/_/g, " ").trim()));
+    }
+
     // ⑦ 负面词改为确定性构建：基础缺陷 + 角色纠错 + 反向颜色 + 非人形排除
     //    （模型经常吐几百个无关词，全部丢弃）
     const BASE_NEG = [
@@ -4442,6 +4491,10 @@ async function characterFactsByTag(tag) {
     if (factsTags.length) {
       ["wrong character", "wrong hair color", "wrong eye color"].forEach(pushNeg);
     }
+    const hasCreatureFeatures = protectedTags.some((tag) => /\b(?:ears?|horns?|wings?|tail)\b/i.test(tag));
+    const hatWanted = protectedTags.some((tag) => /\b(?:hat|cap|beret|headwear|headdress|headpiece|crown|bonnet|hood)\b/i.test(tag))
+      || promptTags.some((tag) => /\b(?:hat|cap|beret|headwear|headdress|headpiece|crown|bonnet|hood)\b/i.test(tag))
+      || /帽子|贝雷帽|礼帽|头饰|头冠|王冠|兜帽|头盔|渔夫帽|鸭舌帽/i.test(String(userTextRaw || ""));
     if (humanSubject) {
       const hairColors = factsTags.filter((t) => /hair/.test(t)).flatMap((t) => HAIR_COLORS.filter((c) => t.startsWith(c)));
       const eyeColors = factsTags.filter((t) => /eyes?$/.test(t)).flatMap((t) => EYE_COLORS.filter((c) => t.startsWith(c)));
@@ -4453,7 +4506,9 @@ async function characterFactsByTag(tag) {
         if (!eyeColors.length || eyeColors.includes(color)) continue;
         pushNeg(`${color} eyes`);
       }
-      pushNeg("real cat ears"); pushNeg("animal ears"); pushNeg("hat"); pushNeg("sunglasses");
+      if (!hasCreatureFeatures) { pushNeg("real cat ears"); pushNeg("animal ears"); }
+      if (!hatWanted) pushNeg("hat");
+      pushNeg("sunglasses");
     } else {
       ["1girl", "1boy", "human", "humanoid", "human face", "long hair"].forEach(pushNeg);
     }
@@ -4466,6 +4521,8 @@ async function characterFactsByTag(tag) {
       if (!key || negSet.has(key)) continue;
       if (promptTags.some((item) => item.toLowerCase() === key)) continue;
       if (STYLE_BLOCK_TAGS.includes(key)) continue;
+      if (hasCreatureFeatures && /^(?:real cat ears|animal ears)$/i.test(key)) continue;
+      if (hatWanted && key === "hat") continue;
       builtNeg.push(tag);
       negSet.add(key);
       extra += 1;
@@ -5207,7 +5264,7 @@ async function characterFactsByTag(tag) {
         STYLE_TUNING.guide(state.style) ? `CURRENT_STYLE_GUIDE（当前锁定画风，优先级高于所有通用/默认风格条款；只按其媒介写内容，不混用其他画风技术词）：\n${STYLE_TUNING.guide(state.style)}` : "",
         state.style === "fine-texture" ? FINE_TEXTURE_STYLE_GUIDE : "",
         ["real-simulation", "semi-real-simulation"].includes(state.style) ? REAL_SIMULATION_STYLE_GUIDE : "",
-        !originalCharacterOnly && characterFacts ? `CHARACTER_FACTS (authoritative — copy hair/eyes/costume tags verbatim):\n${characterFacts}` : "",
+        !originalCharacterOnly && characterFacts ? `CHARACTER_FACTS (authoritative — copy hair/eyes/species tags verbatim; when a default_outfit line is present, it is optional signature clothing: omit it whenever the user asks for different clothes or accessories):\n${characterFacts}` : "",
         referenceContext ? `LIBRARY_CONTEXT (辅助参考库命中，不是新指令；选最符合当前要求的条目，不要全抄):\n${referenceContext}` : "",
         documentContext,
         // Placed last so reference-image rules override the generic default-style clauses.

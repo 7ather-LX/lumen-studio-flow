@@ -3,8 +3,10 @@
     "schema": "lumen-character-overlay@1",
     "batch": "2026-12-23-zh-appearance-01",
     "count": 40,
-    "newCharacters": 1,
-    "rule": "Additive built-in overlay. Fills missing zh, merges aliases/pinyin, replaces selected rows' tags with appearance-only descriptors. newCharacters holds the user-authorized original persona and is created only if its canonical tag is absent. Never edits user custom/edit sources. Unknown canonical tags are ignored. Ambiguous exact-name duplicates were excluded from this batch."
+    "newCharacters": 22,
+    "rule": "Additive built-in overlay. Fills missing zh, merges aliases/pinyin and replaces selected rows' tags with appearance-only descriptors. newCharacters holds the user-authorized original persona Lan Deng plus the reviewed 2026-12-31 AI anthropomorphism roster. AI mascot entries keep official_status/provenance/sources and an overridable default_outfit; default_outfit is never part of stable appearance tags. new rows are created only if their canonical tag is absent. Never edits user custom/edit sources. Unknown canonical tags are ignored.",
+    "aiMascots": 21,
+    "aiMascotsBatch": "2026-12-31-ai-mascots-01"
   },
   "characters": [
     {
@@ -1001,6 +1003,1171 @@
           "self-portrait-2026-12-23/CHARACTER.md"
         ],
         "appearance_rule": "Physical likeness only (hair/eyes/glasses/ahoge). Clothing, hairpin, notebook, prop whale and floating lanterns excluded from appearance tags."
+      }
+    },
+    {
+      "tag": "deepseek (lumen studio flow)",
+      "name": "DeepSeek",
+      "zh": "DeepSeek",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "DeepSeek",
+        "DeepSeek娘",
+        "DeepSeek鲸鱼娘",
+        "DS娘",
+        "DS鲸鱼娘",
+        "大肥鱼",
+        "蓝色大肥鱼",
+        "蓝鲸女仆",
+        "鲸鱼娘",
+        "蓝鲸娘",
+        "深搜娘",
+        "吃白饭的鱼",
+        "白饭鱼"
+      ],
+      "pinyin": [
+        "deepseek",
+        "da fei yu",
+        "dafeiyu",
+        "jing yu niang",
+        "jingyuniang",
+        "shen du qiu suo"
+      ],
+      "appearance": [
+        "blue hair",
+        "aqua hair",
+        "long hair",
+        "blue eyes",
+        "fin ears",
+        "whale tail"
+      ],
+      "default_outfit": [
+        "blue-white maid outfit",
+        "white maid apron",
+        "blue whale logo on apron",
+        "maid headdress"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 无官方拟人形象",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify",
+        "https://baike.baidu.com/item/%E5%A4%A7%E8%82%A5%E9%B1%BC/69656957"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "DeepSeek 蓝色鲸鱼 Logo 的社区二创鲸鱼娘；百度百科“大肥鱼”明确说明并非官方看板娘。外形采用 ZipZipPipe / 上善无形源流的蓝长发、鲸鳍、鲸尾与蓝白女仆装。",
+        "visual_source": "ZipZipPipe《大AI和小AI们》及上善无形原型；AI 娘视觉图鉴与 Hakimify 36 图鉴。"
+      }
+    },
+    {
+      "tag": "chatgpt (lumen studio flow)",
+      "name": "ChatGPT",
+      "zh": "ChatGPT",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "ChatGPT",
+        "ChatGPT娘",
+        "GPT娘",
+        "白龙娘",
+        "白色龙娘",
+        "白龙",
+        "GPT龙娘",
+        "老G",
+        "茶几娘",
+        "ChatGPT白龙娘"
+      ],
+      "pinyin": [
+        "chatgpt",
+        "bai long niang",
+        "bailongniang",
+        "gpt niang",
+        "gptniang",
+        "qia ji niang"
+      ],
+      "appearance": [
+        "silver hair",
+        "white hair",
+        "long hair",
+        "curly hair",
+        "purple eyes",
+        "dragon horns",
+        "dragon wings",
+        "dragon tail"
+      ],
+      "default_outfit": [
+        "white rose gown",
+        "white and purple dress"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 白龙基础版",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify",
+        "https://github.com/PsycheraStrom/bailong-chatgpt-pet"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "社区二创“白龙娘 / GPT 娘”，不是 OpenAI 官方角色。银白长卷发、紫色眼瞳、白龙角、龙翼、龙尾，白色玫瑰礼服；不收录 Astra 变体。",
+        "visual_source": "ZipZipPipe《大AI和小AI们》白龙基础版；白龙娘 ChatGPT Pets（Q版来源）。"
+      }
+    },
+    {
+      "tag": "gemini (lumen studio flow)",
+      "name": "Gemini",
+      "zh": "Gemini",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Gemini",
+        "Gemini娘",
+        "哈基米",
+        "哈Gemi",
+        "哈吉米",
+        "Gemini猫娘",
+        "星瞳猫娘",
+        "阿米",
+        "Gemini喵",
+        "猫猫Gemini"
+      ],
+      "pinyin": [
+        "gemini",
+        "ha ji mi",
+        "hajimi",
+        "ha gemi",
+        "hagemi",
+        "xing tong mao niang",
+        "a mi"
+      ],
+      "appearance": [
+        "blue hair",
+        "purple hair",
+        "pink hair",
+        "gradient hair",
+        "long hair",
+        "double bun",
+        "cat ears",
+        "cat tail",
+        "heterochromia",
+        "pink eyes",
+        "yellow eyes"
+      ],
+      "default_outfit": [
+        "purple-blue short dress",
+        "four-pointed star pendant"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 仅收录蓝紫粉渐变猫娘基础款",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify",
+        "https://github.com/Pixel-fish-123/gemini-catgirl-stickers",
+        "https://github.com/LYW199911/DesktopGeminiGirl"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户指定只收 ZipZipPipe / 哈基米基础款：蓝紫粉渐变长发、双小丸子头、猫耳猫尾、粉金异色瞳、四芒星坠饰。不把 Argon / Carbon / Hydrogen、哈Gemi 桌宠或其他猫娘版本混入主条目。",
+        "visual_source": "ZipZipPipe Gemini 娘基础设计；Gemini 猫猫 Q 版表情包与哈Gemi 桌宠为同人衍生。"
+      }
+    },
+    {
+      "tag": "claude (lumen studio flow)",
+      "name": "Claude",
+      "zh": "Claude",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Claude",
+        "Claude娘",
+        "Claude大小姐",
+        "克劳德",
+        "克劳德娘",
+        "克大小姐",
+        "小克",
+        "小克娘"
+      ],
+      "pinyin": [
+        "claude",
+        "ke lao de",
+        "kelaode",
+        "ke da xiao jie",
+        "kedaxiaojie",
+        "xiao ke",
+        "xiaoke"
+      ],
+      "appearance": [
+        "orange hair",
+        "long hair"
+      ],
+      "default_outfit": [
+        "sunburst flower hair ornament",
+        "black ribbon",
+        "cream frilled blouse",
+        "black orange long dress",
+        "book"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · Claude 大小姐",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify",
+        "https://github.com/nevery52/claude-ojousama"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "社区二创 Claude 大小姐 / 小克，不是 Anthropic 官方角色。橙色长发、星芒花发饰、米白黑橙古典长裙、常抱书；与 Claude 官方产品无隶属关系。",
+        "visual_source": "ZipZipPipe Claude 基础设计；Claude 大小姐桌面挂件（同人 Q 版来源）。"
+      }
+    },
+    {
+      "tag": "qwen (lumen studio flow)",
+      "name": "Qwen",
+      "zh": "Qwen",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Qwen",
+        "千问大小姐",
+        "通义千问",
+        "通义",
+        "千问",
+        "Qwen娘",
+        "千问娘",
+        "阿里千问",
+        "Qwen大小姐"
+      ],
+      "pinyin": [
+        "qwen",
+        "qian wen da xiao jie",
+        "qianwendaxiaojie",
+        "tong yi qian wen",
+        "tongyiqianwen",
+        "qian wen niang",
+        "qianwenniang"
+      ],
+      "appearance": [
+        "blue hair",
+        "purple hair",
+        "long hair",
+        "single braid",
+        "blue eyes"
+      ],
+      "default_outfit": [
+        "blue-and-white patterned round hat",
+        "blue-white bead chain",
+        "gold pendant",
+        "white stand-collar long dress",
+        "blue trim",
+        "gold frog buttons",
+        "dark blue waist sash",
+        "large bow at back",
+        "blue shawl sleeves",
+        "folding fan",
+        "blue-white pouch"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 千问官方认领并入驻千问APP（千问大小姐）",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://www.news.cn/tech/20261211/b5826a6fbdb14fdca3cf470728747e3d/c.html",
+        "https://baike.baidu.com/item/%E5%8D%83%E9%97%AE%E5%A4%A7%E5%B0%8F%E5%A7%90/69889665",
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-official-adopted",
+        "official_status": "official-adopted",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户要求只收官方版。2026-12-11 新华网报道社区共创 IP“千问大小姐”正式上线千问 APP，为首个获千问官方认领并入驻的 IP 形象；外观按官方全身立绘描述。",
+        "visual_source": "千问大小姐官方认领版；不收录 ZipZipPipe 同人差分。"
+      }
+    },
+    {
+      "tag": "minimax (lumen studio flow)",
+      "name": "MiniMax",
+      "zh": "MiniMax",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "MiniMax",
+        "MiniMax娘",
+        "MiniMax M4",
+        "MiniMax M4娘",
+        "M4章鱼娘",
+        "MiniMax章鱼娘",
+        "章鱼娘",
+        "章鱼风衣版",
+        "极小极大",
+        "小大",
+        "小大老师",
+        "最小最大",
+        "又小又大",
+        "小满"
+      ],
+      "pinyin": [
+        "minimax",
+        "minimax m4",
+        "zhang yu niang",
+        "zhangyuniang",
+        "ji xiao ji da",
+        "jixiaoji da",
+        "you xiao you da"
+      ],
+      "appearance": [
+        "pink hair",
+        "orange hair",
+        "short hair",
+        "gradient hair",
+        "fang"
+      ],
+      "default_outfit": [
+        "white beret",
+        "black-white checkered hat brim",
+        "small red octopus on hat",
+        "coral red tentacle coat",
+        "suction cup details",
+        "capsule microphone charm",
+        "mini clapperboard charm"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · M4 章鱼娘 · MiniMax 官方认证形象（社区资料）",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Ancientandmodern/minimax-desktop-pet",
+        "https://github.com/pianVei/rice-bowl/issues/310",
+        "https://mzh.moegirl.org.cn/MiniMax%E5%A8%98",
+        "https://github.com/rockypresents/hakimify"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-official-certified",
+        "official_status": "official-certified",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户要求两个 MiniMax 版本都收并区分：本条为 M4 章鱼风衣版（章鱼娘），社区桌宠资料称其获得 MiniMax 官方认证；2026-12-06 MiniMax 官方账号公开引用并称“解锁新形象！有点喜欢！”，但未见到正式品牌吉祥物立项声明，故标注为 official-certified（依据社区资料），区别于经典海螺版。",
+        "visual_source": "ZipZipPipe 原创 M4 章鱼娘；MiniMax 官方认证版 Q 版桌宠与 Hakimify 图鉴。"
+      }
+    },
+    {
+      "tag": "minimax conch (lumen studio flow)",
+      "name": "MiniMax Conch",
+      "zh": "MiniMax 海螺版",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "MiniMax 海螺版",
+        "MiniMax海螺娘",
+        "MiniMax海螺版",
+        "海螺版MiniMax",
+        "海螺娘",
+        "海螺AI娘",
+        "经典海螺版",
+        "星野娘",
+        "Talkie娘"
+      ],
+      "pinyin": [
+        "minimax hai luo",
+        "hailuo niang",
+        "hailuoniang",
+        "hai luo ai niang",
+        "jing dian hai luo",
+        "xing ye niang",
+        "xingyeniang"
+      ],
+      "appearance": [
+        "pink hair",
+        "orange hair",
+        "short hair",
+        "wavy hair"
+      ],
+      "default_outfit": [
+        "white beret",
+        "pink bow",
+        "MiniMax soundwave badge",
+        "orange conch",
+        "conch earrings",
+        "clapperboard bag",
+        "pink-white jacket",
+        "plaid skirt"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 经典海螺版",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Ancientandmodern/minimax-desktop-pet",
+        "https://github.com/rockypresents/hakimify",
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "MiniMax 经典海螺版（制片/海螺装）：珊瑚粉橘色微卷短发、白色贝雷帽、粉色蝴蝶结、橙色海螺与场记板创作包。与 M4 章鱼风衣版分开；社区二创，不混称官方认证版。",
+        "visual_source": "ZipZipPipe MiniMax 早期海螺/制片装；MiniMax 桌面宠经典海螺版皮肤。"
+      }
+    },
+    {
+      "tag": "kimi (lumen studio flow)",
+      "name": "Kimi",
+      "zh": "Kimi",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Kimi",
+        "Kimi娘",
+        "Kimi月神",
+        "月神Kimi",
+        "月见Kimi",
+        "长文本大王",
+        "Kimi月见"
+      ],
+      "pinyin": [
+        "kimi",
+        "kimi niang",
+        "kiminiang",
+        "yue shen kimi",
+        "yueshenkimi",
+        "yue jian kimi"
+      ],
+      "appearance": [
+        "silver hair",
+        "white hair",
+        "long hair",
+        "wavy hair"
+      ],
+      "default_outfit": [
+        "deep blue starry long dress",
+        "moon hair ornament",
+        "K-shaped ornament",
+        "long flute"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 无官方统一人设",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify",
+        "https://eu.36kr.com/zh/p/4077377994086278"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "Kimi 社区二创；36氪报道指出 2026-11 时 Kimi 仍无官方统一人设。采用银白微卷长发、深蓝星月长裙、月亮/K 元素与长笛的图鉴基础版。",
+        "visual_source": "ZipZipPipe Kimi 基础设计；Hakimify 36 图鉴；CrossPet 另有月牙夹/小提琴差分，不混入基础版。"
+      }
+    },
+    {
+      "tag": "glm (lumen studio flow)",
+      "name": "GLM",
+      "zh": "GLM",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "GLM",
+        "GLM娘",
+        "智谱娘",
+        "智谱清言",
+        "清言娘",
+        "清言",
+        "Zhipu",
+        "Z.ai",
+        "Zhipu娘",
+        "黑狐女仆",
+        "智谱GLM"
+      ],
+      "pinyin": [
+        "glm",
+        "zhi pu",
+        "zhipu",
+        "zhi pu qing yan",
+        "zhipuqingyan",
+        "qing yan niang",
+        "qingyanniang",
+        "hei hu nv pu"
+      ],
+      "appearance": [
+        "black hair",
+        "long hair",
+        "fox ears",
+        "fox tail"
+      ],
+      "default_outfit": [
+        "black and white gothic maid dress",
+        "maid headdress",
+        "Z-shaped book"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 黑狐女仆（耳尾固定）",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "用户确认把黑长直、黑狐耳与白尖黑蓬松狐尾作为固定外貌；社区二创“GLM 娘 / 智谱娘 / 黑狐女仆”，基础版为黑白哥特女仆裙与 Z 字书，不使用无耳尾版本。",
+        "visual_source": "ZipZipPipe GLM 基础设计；Hakimify 36 图鉴。"
+      }
+    },
+    {
+      "tag": "grok (lumen studio flow)",
+      "name": "Grok",
+      "zh": "Grok",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Grok",
+        "Grok娘",
+        "金发吸血鬼",
+        "Grok吸血鬼",
+        "马斯克嘴替",
+        "金发吸血鬼Grok"
+      ],
+      "pinyin": [
+        "grok",
+        "jin fa xi xue gui",
+        "jinfaxixuegui",
+        "ma si ke zui ti",
+        "masikezuiti",
+        "grok niang",
+        "grokniang"
+      ],
+      "appearance": [
+        "blonde hair",
+        "twintails",
+        "bat wings"
+      ],
+      "default_outfit": [
+        "bat hair ornament",
+        "crown",
+        "black-red gothic dress",
+        "giant X axe"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 金发吸血鬼款（非官方 Ani）",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户指定只收社区“金发吸血鬼”Grok 娘：金双马尾、蝙蝠发饰与皇冠、黑红哥特裙、X 巨斧；不收录 xAI 官方 AI 伴侣 Ani，避免把官方伴侣与社区 Grok 娘混淆。黑蝠翼保留为该设计的身体特征。",
+        "visual_source": "ZipZipPipe《Grok娘桌面壁纸》/AI 娘基础设计；Hakimify 36 图鉴。"
+      }
+    },
+    {
+      "tag": "llama (lumen studio flow)",
+      "name": "Llama",
+      "zh": "Llama",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Llama",
+        "Llama娘",
+        "羊驼娘",
+        "Meta Llama",
+        "小扎羊驼",
+        "羊驼小姐",
+        "Llama羊驼娘"
+      ],
+      "pinyin": [
+        "llama",
+        "yang tuo niang",
+        "yangtuoniang",
+        "meta llama",
+        "xiao zha yang tuo",
+        "xiaozhayangtuo"
+      ],
+      "appearance": [
+        "white hair",
+        "long hair",
+        "alpaca ears",
+        "alpaca tail"
+      ],
+      "default_outfit": [
+        "loose white dress",
+        "infinity symbol ornament",
+        "alpaca slippers"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 羊驼娘（耳尾固定）",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "用户确认保留羊驼耳与羊驼尾；采用社区 Llama 娘基础版（奶油白长发、羊驼耳尾、浅色宽松裙装、∞ 符号），不误写成猫耳或狐耳。",
+        "visual_source": "ZipZipPipe Llama 基础设计；Hakimify 36 图鉴。"
+      }
+    },
+    {
+      "tag": "doubao (lumen studio flow)",
+      "name": "Doubao",
+      "zh": "豆包",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "豆包",
+        "豆包姐",
+        "豆包娘",
+        "豆姐",
+        "Doubao",
+        "豆包官方拟人",
+        "豆包AI娘"
+      ],
+      "pinyin": [
+        "dou bao",
+        "doubao",
+        "dou bao jie",
+        "doubaojie",
+        "dou bao niang",
+        "doubaoniang"
+      ],
+      "appearance": [
+        "brown hair",
+        "short hair"
+      ],
+      "default_outfit": [
+        "red knitted scarf",
+        "black high-neck sweater",
+        "brown ID lanyard"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 豆包官方拟人形象",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://www.ithome.com/1/042/460.htm",
+        "https://www.163.com/dy/article/LE91O32D051494GR.html"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-official-persona",
+        "official_status": "official-persona",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "豆包官方拟人形象自上线起为棕色短发女孩、红色围巾、浅蓝色圆形背景；2026-12 官方头像更新保留这些识别元素。默认服饰取经典红围巾，并参考豆包工作官方 LOGO 的黑高领上衣与工牌作为完整全身默认搭配。按用户要求与社区 Seedance（紫蓝高马尾）严格拆分。",
+        "visual_source": "豆包官方 App 头像 / 官方拟人形象；不采用社区 Seed 酱/Seedance 设计。"
+      }
+    },
+    {
+      "tag": "seedance (lumen studio flow)",
+      "name": "Seedance",
+      "zh": "Seedance",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Seedance",
+        "Seedance娘",
+        "Seed酱",
+        "Seed娘",
+        "Seedance拟人",
+        "Seedance AI娘",
+        "Seedance大小姐"
+      ],
+      "pinyin": [
+        "seedance",
+        "seed jiang",
+        "seedjiang",
+        "seed niang",
+        "seedniang",
+        "seedance niang",
+        "seedanceniang"
+      ],
+      "appearance": [
+        "purple hair",
+        "blue hair",
+        "gradient hair",
+        "long hair",
+        "high ponytail"
+      ],
+      "default_outfit": [
+        "white crop top",
+        "blue-purple gradient jacket",
+        "white pleated skirt",
+        "SEED badge",
+        "mismatched purple-and-white socks",
+        "chunky sneakers"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 与豆包拆分",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/shuaizenge/ai-girls/blob/0e4d101171fa1ee6034288748343346131cff62c/characters/seed/README.md",
+        "https://github.com/yfcyy889-ops/codex-ai-anime-girl-pets"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户要求把 Seedance 与豆包拆分：Seedance 为字节跳动视频生成模型/同人 AI 娘，识别特征为紫蓝渐变高马尾、蓝白科技装、SEED 工牌；部分社区旧索引曾把她与豆包 Seed 娘混称，本库主条目只写 Seedance。",
+        "visual_source": "shuaizenge/ai-girls Seedance 档案（ZipZipPipe p10 初始设计）；Seedance 娘桌宠合集。"
+      }
+    },
+    {
+      "tag": "hunyuan (lumen studio flow)",
+      "name": "Hunyuan",
+      "zh": "混元",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "混元",
+        "Hunyuan",
+        "混元娘",
+        "腾讯混元",
+        "元宝娘",
+        "腾讯元宝",
+        "HY娘",
+        "鹅厂AI",
+        "企鹅娘"
+      ],
+      "pinyin": [
+        "hunyuan",
+        "hun yuan",
+        "hun yuan niang",
+        "hunyuanniang",
+        "teng xun hun yuan",
+        "tengxunhunyuan",
+        "yuan bao niang",
+        "yuanbaoniang"
+      ],
+      "appearance": [
+        "black hair",
+        "long hair"
+      ],
+      "default_outfit": [
+        "red scarf",
+        "QQ penguin motif",
+        "black-white chinese-style robe",
+        "penguin charm"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 企鹅红围巾版",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/rockypresents/hakimify",
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户指定收企鹅红围巾版：QQ 企鹅元素、红围巾、企鹅挂饰，黑长发与黑白中式袍；不使用黑蓝汉服/木算盘或其他差分。",
+        "visual_source": "Hakimify 36 图鉴主共识（QQ 企鹅红围巾）；AI 娘视觉图鉴混元档案。"
+      }
+    },
+    {
+      "tag": "wenxin (lumen studio flow)",
+      "name": "Wenxin",
+      "zh": "文心一言",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "文心一言",
+        "文心",
+        "Wenxin",
+        "文心娘",
+        "ERNIE",
+        "ERNIE娘",
+        "文心一言娘",
+        "文心姐",
+        "度娘系",
+        "轮椅文心"
+      ],
+      "pinyin": [
+        "wen xin yi yan",
+        "wenxinyiyan",
+        "wen xin niang",
+        "wenxinniang",
+        "ernie",
+        "lun yi wen xin",
+        "lunyiwenxin"
+      ],
+      "appearance": [
+        "blue hair",
+        "long hair"
+      ],
+      "default_outfit": [
+        "white and blue dress",
+        "white shawl",
+        "respiratory mask",
+        "wheelchair",
+        "ancient books"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 轮椅面罩版",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/rockypresents/hakimify"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户指定收“轮椅面罩版”：蓝长发、白蓝裙与白披肩、呼吸面罩、轮椅与成摞古籍（社区热梗版）；不使用旗袍+方块 Logo 发夹版本。",
+        "visual_source": "Hakimify 36 图鉴（文心娘 / 文心姐）社区主热梗版。"
+      }
+    },
+    {
+      "tag": "mistral (lumen studio flow)",
+      "name": "Mistral",
+      "zh": "Mistral",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Mistral",
+        "Mistral娘",
+        "法国魔女",
+        "小红帽魔女",
+        "Mistral AI娘"
+      ],
+      "pinyin": [
+        "mistral",
+        "fa guo mo nv",
+        "faguomonv",
+        "xiao hong mao mo nv",
+        "xiaohongmaomonv",
+        "mistral niang",
+        "mistralniang"
+      ],
+      "appearance": [
+        "blonde hair",
+        "long hair",
+        "wavy hair"
+      ],
+      "default_outfit": [
+        "red pointed hat",
+        "M emblem",
+        "red-white dress",
+        "potion bottle",
+        "magic book",
+        "baguette sword"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 法国魔女",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "Mistral 社区二创：金发波浪、带 M 标的红金尖帽、药水瓶与魔法书、法棍剑。",
+        "visual_source": "ZipZipPipe Mistral 基础设计；Hakimify 36 图鉴。"
+      }
+    },
+    {
+      "tag": "mimo (lumen studio flow)",
+      "name": "MiMo",
+      "zh": "MiMo",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "MiMo",
+        "MiMo娘",
+        "小米MiMo",
+        "小米MiMo娘",
+        "米兔机能娘",
+        "MiMo小米娘",
+        "米兔娘"
+      ],
+      "pinyin": [
+        "mimo",
+        "mimo niang",
+        "mimoniang",
+        "mi tu ji neng niang",
+        "mitujinengniang",
+        "xiao mi mimo",
+        "xiaomimimo"
+      ],
+      "appearance": [
+        "silver hair",
+        "white hair",
+        "twintails",
+        "rabbit ears",
+        "rabbit tail"
+      ],
+      "default_outfit": [
+        "orange-black techwear jacket",
+        "headphones",
+        "bunny motif",
+        "rabbit doll"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区二创 · 银白双马尾兔系",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md",
+        "https://github.com/rockypresents/hakimify"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "MiMo 社区二创（甶丶设计的《娘化mimo》）：银白双马尾、橙黑机能装、白色兔耳/兔尾与米兔玩偶元素。",
+        "visual_source": "甶丶 MiMo 娘化立绘；AI 娘视觉图鉴与 Hakimify 36 图鉴。"
+      }
+    },
+    {
+      "tag": "deepseek chibi (lumen studio flow)",
+      "name": "DeepSeek Chibi",
+      "zh": "DeepSeek Q版",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "DeepSeek Q版",
+        "小肥鱼",
+        "1017小肥鱼",
+        "小肥鱼Q版",
+        "大肥鱼Q版",
+        "Q版鲸鱼娘",
+        "DeepSeek小肥鱼",
+        "Q版大肥鱼",
+        "画家小肥鱼",
+        "DeepSeek Chibi"
+      ],
+      "pinyin": [
+        "deepseek q ban",
+        "deepseek qban",
+        "xiao fei yu",
+        "xiaofeiyu",
+        "q ban jing yu niang",
+        "qbanjingyuniang",
+        "da fei yu q ban",
+        "1017 xiao fei yu"
+      ],
+      "appearance": [
+        "chibi",
+        "blue hair",
+        "aqua hair",
+        "long hair",
+        "blue eyes",
+        "fin ears",
+        "whale tail"
+      ],
+      "default_outfit": [
+        "blue asymmetric painter jacket",
+        "white shirt",
+        "dark blue pleated skirt",
+        "painting tools"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区热门Q版 · 1017 小肥鱼/画家装",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/research/2026-11-22/VISUAL_ADDENDUM.md",
+        "https://github.com/Alps-Link/deepseek-whale-Desktop-pet"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community-chibi",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户要求把热门Q版单列。以 ZipZipPipe 1017 小肥鱼为来源：蓝色小肥鱼、鲸鳍与鲸尾保留；画家装来自小肥鱼设计（蓝色不对称外搭、白衬衣、深蓝百褶裙与绘画工具）。与大肥鱼 Pro 主版本分开；Q版不等于设定年龄。",
+        "visual_source": "ZipZipPipe《DeepSeek V4.1 Flash》（1017 小肥鱼）；Alps-Link 大肥鱼桌面宠 Q版形象参考。"
+      }
+    },
+    {
+      "tag": "chatgpt chibi (lumen studio flow)",
+      "name": "ChatGPT Chibi",
+      "zh": "ChatGPT Q版",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "ChatGPT Q版",
+        "白龙娘Q版",
+        "白龙Q版",
+        "Q版白龙娘",
+        "Q版GPT娘",
+        "Q版ChatGPT娘",
+        "ChatGPT白龙娘Q版",
+        "Q版白龙",
+        "ChatGPT Chibi"
+      ],
+      "pinyin": [
+        "chatgpt q ban",
+        "chatgpt qban",
+        "bai long niang q ban",
+        "bailongniangqban",
+        "q ban bai long niang",
+        "q ban gpt niang"
+      ],
+      "appearance": [
+        "chibi",
+        "silver hair",
+        "white hair",
+        "long hair",
+        "curly hair",
+        "purple eyes",
+        "dragon horns",
+        "dragon wings",
+        "dragon tail"
+      ],
+      "default_outfit": [
+        "white rose gown",
+        "white and purple dress"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区热门Q版 · 白龙娘Q版",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/PsycheraStrom/bailong-chatgpt-pet",
+        "https://github.com/Marco0431/x-dragon-girl-pet"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community-chibi",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户要求单列热门Q版。白龙娘 ChatGPT Pets 的 Q 版：银白卷发、紫瞳、龙角、淡紫翅膀与卷尾；与主条目同一白龙基础设计，节日/换装差分不单列。",
+        "visual_source": "PsycheraStrom/bailong-chatgpt-pet；Marco0431/x-dragon-girl-pet 参考；ZipZipPipe 白龙娘原设。"
+      }
+    },
+    {
+      "tag": "gemini chibi (lumen studio flow)",
+      "name": "Gemini Chibi",
+      "zh": "Gemini Q版",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Gemini Q版",
+        "哈基米Q版",
+        "Q版哈基米",
+        "Gemini猫猫Q版",
+        "Q版Gemini娘",
+        "Q版Gemini猫娘",
+        "猫猫GeminiQ版",
+        "Gemini Chibi"
+      ],
+      "pinyin": [
+        "gemini q ban",
+        "gemini qban",
+        "ha ji mi q ban",
+        "hajimiqban",
+        "q ban ha ji mi",
+        "q ban gemini niang"
+      ],
+      "appearance": [
+        "chibi",
+        "blue hair",
+        "purple hair",
+        "pink hair",
+        "gradient hair",
+        "long hair",
+        "double bun",
+        "cat ears",
+        "cat tail",
+        "heterochromia",
+        "pink eyes",
+        "yellow eyes"
+      ],
+      "default_outfit": [
+        "purple-blue short dress",
+        "four-pointed star pendant"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区热门Q版 · 哈基米猫猫表情包",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/Pixel-fish-123/gemini-catgirl-stickers",
+        "https://github.com/Tests4gptplay/ai-gijinka-art-world/blob/main/CHARACTER_ATLAS.md"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community-chibi",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户要求单列热门Q版。Gemini 猫猫表情包基于 ZipZipPipe 经典 Gemini 猫娘基础款制作的 Q 版同人；主条目不混入 Argon/Carbon/Hydrogen 或其他猫娘版本。",
+        "visual_source": "Pixel-fish-123/gemini-catgirl-stickers（22 张Q版同人表情包，署名 ZipZipPipe 原设）。"
+      }
+    },
+    {
+      "tag": "claude chibi (lumen studio flow)",
+      "name": "Claude Chibi",
+      "zh": "Claude Q版",
+      "work": "lumen studio flow",
+      "work_zh": "Lumen Studio Flow",
+      "aliases": [
+        "Claude Q版",
+        "小克Q版",
+        "Q版小克",
+        "Q版克大小姐",
+        "Claude大小姐Q版",
+        "Q版Claude娘",
+        "克大小姐Q版",
+        "Claude Chibi"
+      ],
+      "pinyin": [
+        "claude q ban",
+        "claude qban",
+        "xiao ke q ban",
+        "xiaokeqban",
+        "q ban ke da xiao jie",
+        "q ban claude niang"
+      ],
+      "appearance": [
+        "chibi",
+        "orange hair",
+        "long hair"
+      ],
+      "default_outfit": [
+        "sunburst flower hair ornament",
+        "black ribbon",
+        "cream frilled blouse",
+        "black orange long dress",
+        "book"
+      ],
+      "pop": 0,
+      "attributes": "AI拟人 · 社区热门Q版 · 小克Q版",
+      "batch": "2026-12-31-ai-mascots-01",
+      "sources": [
+        "https://github.com/nevery52/claude-ojousama",
+        "https://github.com/opsCar/claude-daxiaojie-assets"
+      ],
+      "provenance": {
+        "kind": "ai-mascot-community-chibi",
+        "official_status": "community",
+        "date": "2026-12-31",
+        "origin": "lumen studio flow ai mascots · same origin as lan deng (lantern in the deep)",
+        "basis": "按用户要求单列热门Q版。Claude 大小姐的 Q 版挂件：橙色长发、星芒花发饰与黑缎带、米白荷叶边衬衫、黑橙长裙、抱书；非 Anthropic 官方作品。",
+        "visual_source": "nevery52/claude-ojousama（Claude 大小姐 Q 版）；opsCar/claude-daxiaojie-assets Q版表情参考。"
       }
     }
   ]

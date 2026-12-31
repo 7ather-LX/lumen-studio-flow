@@ -1,4 +1,4 @@
-# Lumen Studio Flow 画风调参与验收表（v0.7.4）
+# Lumen Studio Flow 画风调参与验收表（v0.7.5）
 
 本文对应 `app/renderer/style-tuning.js` 的共享调参表。它是应用唯一的新画风提示词净化/收尾规则来源，主进程、普通创作页、故事画室和本地提示词编译都会读取它。**画风名代表画面介质，不只是一个可被其他提示词覆盖的标签。**
 
@@ -282,3 +282,25 @@ v0.7.4 新增 `isRealisticGroundedPose(text, styleId)`，只判定写实三风�
 - 仅写实三风格（`real-simulation`、`semi-real-simulation`、`ultrareal`）经过这两个函数；其他画风的媒介词、底模、LoRA、步数/CFG 完全不变。作品详情栏仍保存原始关键词。
 - 新增 `scripts/qa-realism-polish.cjs` 7 项：三种写实风格脸红颜色替换与保留表情词、light/heavy 分级、中文标签与句子、shy/embarrassed/bashful/flustered/ahegao 表情级触发、非脸红/非写实不变、普通落地姿势守卫、显式脚部姿势/低机位/多人保护与接线。`qa-realism-anatomy.cjs`、`qa-realism-fidelity.cjs` 同步适配新调用参数并通过。
 - 边界：这是最终 prompt 层的颜色/姿态约束与负向，不是像素级滤镜，不能保证所有 seed、所有模型的妆容强度或脚趾细节完全一致；高难姿势仍建议固定 seed 多抽择优。所有实际生成只为安全替代提示词（成人、完整着装、非性行为），没有生成性化、裸露或幼态化测试图；阿黑颜仅做提示词级单元验证。
+
+## 11. v0.7.5：AI 拟人角色库与可替换默认服饰（prompt 数据层）
+
+### 11.1 角色库条目
+
+- 2026-12-31 经用户审核后新增 21 条 AI 拟人角色到 `characters-curated-zh.json` 的 `newCharacters`；连同澜灯（lantern in the deep）共 22 条。所有 AI 条目 `work: lumen studio flow`、`work_zh: Lumen Studio Flow`，`provenance.origin` 均写明与澜灯同源。
+- 主条目 17 条：`deepseek`、`chatgpt`、`gemini`、`claude`、`qwen`、`minimax`（M4 章鱼娘）、`minimax conch`（经典海螺版）、`kimi`、`glm`、`grok`、`llama`、`doubao`、`seedance`、`hunyuan`、`wenxin`、`mistral`、`mimo`；Q版 4 条：`deepseek chibi`、`chatgpt chibi`、`gemini chibi`、`claude chibi`。canonical tag 均带 `(lumen studio flow)`。
+- 主昵称使用 AI 名称；每条的 `aliases`/`pinyin` 包含热门昵称、中英文写法与拼音，例如 DeepSeek → 大肥鱼/鲸鱼娘；ChatGPT → 白龙娘/GPT娘；Gemini → 哈基米/哈Gemi；Claude → 小克/克大小姐；Qwen → 千问大小姐；MiniMax → 章鱼娘/MiniMax M4，MiniMax 海螺版 → 海螺娘/经典海螺版；豆包与 Seedance 为两条独立条目。
+- `provenance.official_status` 区分 `official-adopted`（Qwen 官方千问大小姐）、`official-persona`（豆包官方拟人）、`official-certified`（MiniMax M4 章鱼娘，依据社区桌宠资料及官方账号公开互动）、`community`（其余二创）；不把同人写成官方，不把官方 Ani 混成社区 Grok 娘。
+- 新增 `qa-ai-mascots.cjs` 6 项与 `docs/AI_MASCOTS.md`；全量别名/拼音不得与 16,037 条带 tag 的既有角色精确冲突。
+
+### 11.2 稳定外观与默认服饰
+
+- `appearance` 只放长相/种族特征（发色、瞳色、发型、兽耳/尾、龙角/翼、羊驼耳/尾、鲸鳍/尾、Q版比例等），不混入衣服、配饰或道具。它照旧进入 facts 的 `tags:` 并在生成时强制保留。
+- `default_outfit` 为独立可覆盖字段（默认服饰/配饰/道具，如蓝白女仆装、白龙礼裙、四芒星坠饰、青花圆帽与折扇、M4 章鱼触手风衣、红围巾、轮椅、X巨斧、书等）。`characterFactsFor`/`characterFactsByTag` 以 `default_outfit:` 行输出，不混入 `tags:`。
+- 普通 AI 写词的确定性逻辑：
+  - `requestedOutfitOverride(userText)` 识别换装/服饰/配件/裸足等中文与英文意图（并排除“默认服装/原版服装/original outfit”等保留意图）。
+  - 无换装意图：`enforceCharacterFacts` 将 `default_outfit` 标签补入最终 prompt（≤12 个，去重/包含关系跳过），首轮与继承轮生效；
+  - 有换装意图：不加入默认服饰，并清理模型从旧事实继承的默认服饰标签；用户服装 tag 保留，`appearance` 的发色/瞳色/兽耳尾/角翼等特征仍保留；
+  - 角色有动物耳/尾/角/翼、或默认/用户要求含帽子头饰时，最终负向不再加入 `real cat ears` / `animal ears` / `hat`；模型自带负面中的这些词也会被过滤，避免与角色设定冲突。
+- 适用范围：普通 AI 写词/关键词助手；故事画室继续按每页 `costume` 字段，不自动注入默认服饰，避免覆盖用户分镜服装。
+- 实测（`qa-ai-mascots.cjs`）：DeepSeek 无换装时提示词含默认蓝白女仆装，负向无 hat/animal ears/real cat ears；用户说“换成黑色礼服”后默认服饰被清掉、`black evening gown` 保留，fin ears/whale tail 稳定特征仍保留。
