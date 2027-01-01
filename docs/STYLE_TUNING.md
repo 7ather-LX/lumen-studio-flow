@@ -40,7 +40,7 @@
 
 新画风统一使用 `sampler=er_sde`、`scheduler=simple`。提示词净化按“媒介组”（旧赛璐珞默认、2.5D厚油、照片、手绘、水墨、黑白、Q版、版画、90年代、粉彩、电影、赛博）移除其他组的技术词，再追加本画风收尾；内容标签（主体、动作、服装、场景）保留。重复角色锚点不会在这里被折叠。
 
-### 2.2 保留 legacy 分支的 11 个画风（真实三档在 v0.7.9 统一写实底模与自然语言核心）
+### 2.2 保留 legacy 分支的 11 个画风（v0.7.11 四档画风分路）
 
 | ID / 显示名 | 底模 | 画风 LoRA（强度） | 步数 / CFG | 推荐参考重绘 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -48,15 +48,15 @@
 | `2.5d-thick-soft` 2.5D 柔光 | `anima-base-v1.0` | 同上；v0.7.3 起界面可调，0 即不加载 | 30 / 4.5 | 78% | 已知在用的稳定系列；不改底模与默认参数 |
 | `painterly` 2.5D 半写实 | `anima-base-v1.0` | `25d_anima_v4`（0.55） | 30 / 4.5 | 50% | 保留旧流程 |
 | `fine-texture` 精细质感 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 4.5 | 45% | 保留旧流程 |
-| `real-simulation` 现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；v0.7.9 移除旧三层质感栈（新底模组合在 seed 20270923 复制），禁止继承全局/手动 LoRA | 30 / 6.0 | 85% | v0.7.9 改为自然单主体场景句 + 精简管线；默认普通平底鞋/裁头负向，真实人脸与全身构图回归 |
-| `semi-real-simulation` 半现实模拟 | `Anima_UltraReal_finetune_v3` | 三层质感 LoRA（`_40` 文件）0.75 / 0.70 / 0.75；保留以区分较柔和的材质收尾 | 30 / 6.0 | 50% | v0.7.9 切换 UltraReal 底模并共用自然句核心；已测 9 个 seed 未复制，保留独立风格质感 |
-| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；永不继承全局/手动 25D LoRA | 30 / 6.0 | 50% | `@2025 score_8` 固定在正向最末；v0.7.9 改为自然语言单主体句放前、删除旧手/脚/全身堆叠；默认自然真发，仅显式 wig 才用 cosplay 假发引导 |
+| `real-simulation` 现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；移除旧三层质感栈，禁止继承全局/手动 LoRA | 30 / 6.0 | 85% | v0.7.11 保留 coser 照片路线：不保留角色名，由角色库补标志特征；沿用 v0.7.9 自然单主体场景句、精简管线与默认平底鞋 |
+| `semi-real-simulation` 半现实模拟 | `Anima-2.9B-preview-v1` | 三层质感 LoRA（`_40` 文件）0.75 / 0.70 / 0.75；保留以区分较柔和的材质收尾 | 30 / 6.0 | 50% | v0.7.11 恢复原半写实直转：保留角色名与角色外观，不套 coser 去名；恢复 v0.7.8 旧 prompt guard 与旧流程，不共用现代写实精简管线 |
+| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；永不继承全局/手动 25D LoRA | 30 / 6.0 | 50% | v0.7.11 回滚到 v0.7.9 直转：保留角色名，不降低姓名权重、不套 coser 去名；继续使用自然语言主句、精简管线与默认平底鞋；`@2025 score_8` 固定在正向最末 |
 | `gal-3d` Galgame 3D | `MeinaMix-V10` Checkpoint | `make25d_type2_v100`（0.55，Checkpoint `LoraLoader`） | 30 / 5.0 | 50% | 保留旧流程 |
 | `bilibili-25d` B站精选2.5D | 当前 | `bilibili_2_5d_semi_anima_v1`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `25d-lora` 2.5D LoRA | `anima-base-v1.0` | `25d_anima_v4`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `target-25d` 目标2.5D | `anima-base-v1.0` | `25d_anima_v5`（0.45） | 30 / 4.5 | 55% | 保留旧流程 |
 
-这 11 个画风仍保留 `legacy` 标志。2.5D 厚涂/柔光、精细质感、Galgame、B站2.5D 等保留原参数；v0.7.9 只有真实三档做了底模与提示链路改造：现实模拟/半现实模拟/UltraReal 统一使用 `Anima_UltraReal_finetune_v3`，单主体走自然语言场景核心与精简管线，不再追加旧手部/脚部/全身正向堆叠和 `film still` 默认词。精细质感仍在 `anima-base` 上保留其原三层 LoRA 栈，未受本次更改影响。
+这 11 个画风仍保留 `legacy` 标志。2.5D 厚涂/柔光、Galgame、B站2.5D 等保留原参数；v0.7.11 按四档分开：UltraReal 回滚到 v0.7.9 保留角色名的直接转换，现实模拟保留 UltraReal 底模的 coser 照片路线，半现实模拟恢复「`Anima-2.9B-preview-v1` + `_40` 三层 LoRA」并保留角色名的原半写实直转，精细质感仍在 `anima-base` 上保留原三层 LoRA 与旧流程。UltraReal 与现实模拟继续使用 v0.7.9 的自然语言场景核心与单主体精简管线；半现实模拟不共用这套现代管线。
 
 ## 3. 名称与效果验收
 
@@ -375,7 +375,9 @@ v0.7.4 新增 `isRealisticGroundedPose(text, styleId)`，只判定写实三风�
 - **边界**：20 张打开书/站姿安全图在“真实脸、单人物、全身/四肢完整、未见复制、鞋子落地”这些已解决维度达到 20/20（超过 70% 目标）；它们的脚被鞋/袜覆盖，不能用来判定裸足足趾。该结果不等于任意 seed/高难姿势保证；部分半现实白床图的袜面纹理、裙长与手部细节仍会波动；`real-simulation` 下半身袜类细节也可能随 seed 变化。旧质感 LoRA 不再与当前底模自动组合，用户自行外挂 LoRA 需自行确认兼容性。
 
 
-## 16. v0.7.10：UltraReal 留名降权，现实/半现实按 coser 去姓名补细节
+## 16. v0.7.10（历史；UltraReal 与半现实部分已由 v0.7.11 回滚）：UltraReal 留名降权，现实/半现实按 coser 去姓名补细节
+
+> **历史说明**：本节的 UltraReal 留名降权与半现实模拟 coser 去名已在 v0.7.11 回滚；现实模拟保留 coser 路线。当前四档合同见第 17 节与 `RELEASE_NOTES_0.7.11.md`。
 
 - **复现**：`guardRealSimulationPrompt()` 曾用全局正则删除 `umamusume`，把 canonical `sakura chiyono o (umamusume)` 破坏成 `sakura chiyono o`；角色库精确匹配受影响，残留主角名又是强 2D/3D 先验。安全 A/B（成年、完整服装、非性化）：带原角色名的 2 个 seed 是动漫/人偶脸；去名保留相同发色/瞳色/兽耳/服装的 2 个 seed 是真实照片脸。
 - **渲染端**：只移除独立 `umamusume` 标签，保留 `角色名 (umamusume)` canonical；`horse girl` 仍转成 `a real young woman with real horse ears`；`matikane fukukitaru (umamusume)` 特例避免残留作品括号。
@@ -384,3 +386,15 @@ v0.7.4 新增 `isRealisticGroundedPose(text, styleId)`，只判定写实三风�
 - **辨识特征补齐**：所有真实系在角色库外观注入后补非服装标志特征：Sakura 的 `horse tail / hair flaps / hair flower`、Makima 的 `ringed eyes / braided ponytail / sidelocks` 等；只补外观，不把原设服装强加给用户换装。只给名字的 UltraReal 4 张、现实 1 张、半现实 1 张均保留标志外观且服装为用户指定。
 - **QA**：`qa-realism-fidelity.cjs` 23/23，新增 UltraReal 留名降权、coser 去名补细节、显式权重不覆盖、换装优先、动漫/多人不误改测试；全量 QA 与安装核验见 `REPORT-v0.7.10.md`。
 - **边界**：只对角色库能识别的 canonical 生效；UltraReal 留名降权是真实感与角色名先验的折中，提高权重可能重新动漫化；v0.7.9 的显式裸足足趾 6 趾限制仍在，未改变。
+
+## 17. v0.7.11：四档画风分路与 UltraReal 回滚
+
+- **回滚原因**：用户实测 v0.7.10 的 UltraReal 虽然更像真人，但角色辨识度明显下降；用户确认插件真实模拟要保留角色名直接转换，coser 去名逻辑只适合现实模拟，并要求插件真实模拟、现实模拟、半现实模拟、精细质感四档区分，不能一刀切。
+- **UltraReal / 插件真实模拟**：回滚到 v0.7.9 直转，保留角色名。`guardUltrarealPrompt()` 只清独立 `umamusume` 等二次元词，例如保留 `sakura chiyono o`；删除 v0.7.10 的 `ULTRAREAL_NAME_WEIGHT = 0.30` 与自动加权，不进入 coser 去名函数，不补 coser 标志特征。继续使用 v0.7.9 的自然语言主句、单主体精简管线、默认鞋、自然发丝/光影。底模 `Anima_UltraReal_finetune_v3`、无 LoRA。
+- **现实模拟**：保留 UltraReal 底模、无 LoRA 的 coser 照片路线。`prepareCoserCharacterPrompt()` 只对 `real-simulation` 生效，去角色名并由角色库补发色、瞳色、兽耳、尾巴、发饰等已知标志特征，用户指定服装优先；保留 v0.7.9 现代写实管线。
+- **半现实模拟**：恢复原半写实直转。STYLE_MODELS 底模改回 `Anima-2.9B-preview-v1`，保留 `_40` 三层 LoRA（0.75 / 0.70 / 0.75）；保留角色名与角色外观，不套 coser 去名；`guardLegacySemiPrompt()` / `simplifyLegacySemiPrompt()` 恢复 v0.7.8 行为，主进程不再把 `semi-real-simulation` 纳入现代真实系精简条件。
+- **精细质感**：`anima-base-v1.0` + 原三层精细质感 LoRA，旧流程不动。
+- **接线审计**：主进程 `prepareCoserCharacterPrompt` 仅 `real-simulation` 调用；`realisticMinimal` 仅 `ultrareal`/`real-simulation`；`addGroundedShoeDefault`、现代脚部抑制与自然写实收尾块也仅对这两档。半现实模拟恢复旧正向姿态句、旧脚部处理；动漫类与多人场景不变。
+- **端到端 smoke**：成年、完整日常服装、非性化提示词，低像素、30 步、CFG6、同 seed 20271111，四档各 1 张均成功。manifest 实际模型/LoRA：UltraReal `Anima_UltraReal_finetune_v3` 无 LoRA；现实模拟同底模无 LoRA；半现实 `Anima-2.9B-preview-v1` 加 `_40` 三层；精细质感 `anima-base-v1.0` 加原三层。最终提示词：UltraReal 含 `sakura chiyono o`、无 `umamusume`、无 `:0.3)`；现实模拟无 Sakura 名、含 `RAW photograph of a real human woman`；半现实保留 Sakura 名与 `detailed eyes`；精细质感保留姓名与 `umamusume`。四张画面分别呈现较风格化直转、coser 照片、半写实直转、原精细质感路线。
+- **QA**：`qa-realism-fidelity.cjs` 24/24，新增 UltraReal 不进入 coser 去名/加权函数、UltraReal 回滚清洗与 compose、半现实旧 guard、四档模型/LoRA 与精简管线接线测试；`qa-style-batch.cjs` 8/8。证据：`results/realism-v0711/20270101/exp1-ultra-rollback-v079`（2 张）与 `exp2-four-style-contracts`（4 张，含 manifest）。
+- **边界**：UltraReal 回到 v0.7.9 的“略动漫但角色正确”路线，不承诺真实照片脸；现实模拟 coser 只对角色库可识别的 canonical 补细节；v0.7.9 的显式裸足足趾 6 趾问题仍未解决，本版只处理画风分路与角色名。

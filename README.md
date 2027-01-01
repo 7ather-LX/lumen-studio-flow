@@ -2,7 +2,19 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
-## 0.7.10 主要更新 · 现实系两套角色转换：UltraReal 保留姓名降权，现实/半现实按 coser 去姓名补细节
+## 0.7.11 主要更新 · 四档画风分路：UltraReal 回滚直转，半现实恢复原半写实，现实保留 coser
+
+- **UltraReal 回滚到 v0.7.9 的直接转换路线**：用户实测 v0.7.10 虽然更接近真人，但角色辨识度下降，确认该档应保留角色名直接转换，不能套用 coser 去名/降权。v0.7.11 移除 `ULTRAREAL_NAME_WEIGHT`、0.30 权重与 coser 去名调用，恢复 v0.7.9 的 `guardUltrarealPrompt()`：只清独立 `umamusume` 等二次元词，保留 `sakura chiyono o` 姓名标签、兽耳/发色/服装与原有角色塑造；仍保留 v0.7.9 的自然语言主句、单主体精简管线与默认鞋。
+- **四档各走自己的流程，不再一刀切**：
+  - **插件现实模拟（ultrareal）**：`Anima_UltraReal_finetune_v3`、无 LoRA；v0.7.9 直接转换，保留角色名，不加姓名权重、不走 coser 去名，不继承全局 LoRA。
+  - **现实模拟（real-simulation）**：`Anima_UltraReal_finetune_v3`、无 LoRA；**coser 照片路线**，不保留角色姓名，由角色库补发色/瞳色/兽耳/尾巴/发饰等标志特征，用户指定服装优先；保留 v0.7.9 现代写实管线。
+  - **半现实模拟（semi-real-simulation）**：恢复原半写实直转——`Anima-2.9B-preview-v1` + `_40` 三层 LoRA；保留角色名与角色外观，恢复 v0.7.8 的 prompt guard 与旧流程，不套 coser 去名，也不共用 UltraReal/现实模拟的现代精简管线。
+  - **精细质感（fine-texture）**：`anima-base-v1.0` + 原三层精细质感 LoRA，旧流程与参数保持不动。
+- **接线与边界**：主进程 `prepareCoserCharacterPrompt()` 只对 `real-simulation` 生效；`guardUltrarealPrompt()` 只服务 UltraReal；`guardLegacySemiPrompt()` / `simplifyLegacySemiPrompt()` 只服务半现实。动漫类与多人场景保留逐人身份绑定。仅现实模拟的 coser 路线依赖角色库可识别 canonical；库外角色名不保证补细节。
+- **验证（成年、完整日常服装、非性化提示词，低像素、30 步、CFG6）**：同 seed 20271111 四档各生成 1 张，模型/LoRA 实际加载与最终提示词均符合上述合同：UltraReal 与 real 无 LoRA；semi 实际加载 `_40` 三层；fine 加载原三层。UltraReal 最终提示词含 `sakura chiyono o`、无 `umamusume`、无 `:0.3)`；real 无 Sakura 名并含 `RAW photograph of a real human woman`；semi 保留 Sakura 名；fine 保留姓名与 `umamusume`。四张画面呈现四条不同路线，证据见 `results/realism-v0711/20270101/exp1-ultra-rollback-v079` 与 `exp2-four-style-contracts`。`qa-realism-fidelity.cjs` 24/24、`qa-style-batch.cjs` 8/8；全量 32 套 QA 中 30 套通过，仅 `qa-appearance`（4/5）与 `qa-flow`（21/24）两个历史旧失败，无新增失败。安装版以同参数重跑四档，四张图与开发版哈希逐张一致（`results/realism-v0711/20270101/exp3-installed-four-style`）。
+- **回滚范围说明**：v0.7.10 中 UltraReal 的 0.30 留名降权、以及半现实模拟的 coser 去名补细节，已在 v0.7.11 回滚；现实模拟保留 coser 路线。旧发布说明与报告作为历史保留。v0.7.9 的显式裸足足趾 6 趾限制仍未解决、本版未改。
+
+## 0.7.10 主要更新（历史；UltraReal 与半现实模拟部分已由 0.7.11 回滚）· 现实系两套角色转换：UltraReal 保留姓名降权，现实/半现实按 coser 去姓名补细节
 
 - **根因**：旧清洗把 `umamusume` 连 canonical 括号里一起删除，`sakura chiyono o (umamusume)` 变成 `sakura chiyono o`，角色库无法精确匹配；残留主角名又是很强的 2D/3D 先验。即使前面写了真人描述与 `@dslr_photo`，未处理的角色名仍会把 UltraReal 拉回动漫/人偶脸。
 - **按画风分开，不混用两套逻辑**：

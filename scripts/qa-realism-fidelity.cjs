@@ -47,7 +47,7 @@ const rendererBlocks = [
   sliceBetween(app, "  function visionPovAnchors(context, prompt) {", "  const VISION_GENERIC_STYLE_TAGS", "visionPovAnchors"),
 ].join("\n");
 const renderer = new Function("$", "state", `${rendererBlocks}
-return { splitPastedPromptSections, promptSectionsFromInput, generationNegative, guardRealSimulationPrompt, simplifyRealSimulationUserPrompt, cleanUltrarealPrompt, withUltrarealTrigger, composeFreePrompt };`)(
+return { splitPastedPromptSections, promptSectionsFromInput, generationNegative, guardRealSimulationPrompt, guardUltrarealPrompt, guardLegacySemiPrompt, simplifyRealSimulationUserPrompt, cleanUltrarealPrompt, withUltrarealTrigger, composeFreePrompt };`)(
   (selector) => dom[selector],
   state,
 );
@@ -57,23 +57,18 @@ return { applyRealSimulationSafetyGuard, applyFootCloseupGuard, applyDigitAnatom
 
 const appearanceTagLine = main.split("\n").find((line) => line.startsWith("const APPEARANCE_TAG_RE ="));
 const signatureExtraLine = main.split("\n").find((line) => line.startsWith("const CHARACTER_SIGNATURE_EXTRA_RE ="));
-const nameStripLine = main.split("\n").find((line) => line.startsWith("const NAME_STRIPPING_REALISM_STYLES ="));
-const nameWeightLine = main.split("\n").find((line) => line.startsWith("const ULTRAREAL_NAME_WEIGHT ="));
-assert.ok(appearanceTagLine && signatureExtraLine && nameStripLine && nameWeightLine, "appearance signature constants missing");
+assert.ok(appearanceTagLine && signatureExtraLine, "appearance signature constants missing");
 const sakuraRow = { tag: "sakura chiyono o (umamusume)", name: "sakura chiyono o (umamusume)", zh: "樱花千代王", work: "umamusume", work_zh: "赛马娘", tags: ["1girl", "horse girl", "horse ears", "horse tail", "blue eyes", "hair between eyes", "medium hair", "brown hair", "hair flaps", "hair flower", "medium breasts", "detached sleeves"] };
 const makimaRow = { tag: "makima (chainsaw man)", name: "makima (chainsaw man)", zh: "玛奇玛", work: "chainsaw man", work_zh: "", tags: ["1girl", "ringed eyes", "yellow eyes", "red hair", "long hair", "medium hair", "braided ponytail", "sidelocks", "medium breasts", "white shirt", "collared shirt", "black necktie", "long sleeves", "formal"] };
 const identityStrip = new Function(
-  "analyzeCharacterTraits", "hasMultiPersonSubject", "REALISTIC_STYLE_IDS", "normalizeCharKey",
+  "analyzeCharacterTraits", "hasMultiPersonSubject", "normalizeCharKey",
   `${appearanceTagLine}
 ${signatureExtraLine}
-${nameStripLine}
-${nameWeightLine}
-${sliceBetween(main, "function prepareRealismCharacterPrompt", "// Legwear semantics (Danbooru)", "realism character prompt")}
-return prepareRealismCharacterPrompt;`,
+${sliceBetween(main, "function prepareCoserCharacterPrompt", "// Legwear semantics (Danbooru)", "coser character prompt")}
+return prepareCoserCharacterPrompt;`,
 )(
   (text) => ({ rows: /makima/i.test(String(text || "")) ? [makimaRow] : [sakuraRow] }),
   (text) => /\b(?:2girls|2boys|three women|group of women)\b/i.test(String(text || "")),
-  new Set(["real-simulation", "semi-real-simulation", "ultrareal"]),
   (text) => String(text || "").toLowerCase().replace(/_+/g, " ").replace(/\s+/g, " ").trim(),
 );
 
@@ -256,10 +251,11 @@ test("提示词拆分器仍支持中文负面标记且 UltraReal 触发词幂等
   assert.equal(twice, once);
 });
 
-test("现实系三画风统一 UltraReal 写实微调：real/ultra 无 LoRA，semi 保留校准栈，且都不继承全局 LoRA", () => {
+test("现实系分路：ultra/real 用 UltraReal 底模，semi 恢复 Anima-2.9B + _40，fine 保留 anima-base + 旧栈，且都不继承全局 LoRA", () => {
   assert.equal(STYLE_MODELS.ultrareal.unet, "Anima_UltraReal_finetune_v3.safetensors");
   assert.equal(STYLE_MODELS["real-simulation"].unet, "Anima_UltraReal_finetune_v3.safetensors");
-  assert.equal(STYLE_MODELS["semi-real-simulation"].unet, "Anima_UltraReal_finetune_v3.safetensors");
+  assert.equal(STYLE_MODELS["semi-real-simulation"].unet, "Anima-2.9B-preview-v1.safetensors");
+  assert.equal(STYLE_MODELS["fine-texture"].unet, "anima-base-v1.0.safetensors");
   assert.equal(STYLE_MODELS.ultrareal.loraStrength, 0);
   assert.equal(STYLES.ultrareal.loraStrength, 0);
   assert.equal(STYLES["real-simulation"].loraStack.length, 0);
@@ -267,6 +263,8 @@ test("现实系三画风统一 UltraReal 写实微调：real/ultra 无 LoRA，se
   assert.equal(STYLES["semi-real-simulation"].loraStack.length, 3);
   assert.deepEqual(Array.from(STYLES["semi-real-simulation"].loraStack, (x) => x.name), ["anima_context_detailer_base10_40.safetensors", "anima-base-1-light-concepts-v31_40.safetensors", "@skintextureV1_40.safetensors"]);
   assert.equal(STYLE_MODELS["semi-real-simulation"].loraStrength, 1);
+  assert.equal(STYLES["fine-texture"].loraStack.length, 3);
+  assert.equal(STYLES["fine-texture"].loraStrength, 1);
   for (const token of ["@dslr_photo", "@professional_photo", "@sfw", "@candid_photo", "@available_light"]) assert.ok(STYLES.ultrareal.tags.includes(token), token);
   assert.ok(!STYLES.ultrareal.tags.includes("young East Asian woman"));
   assert.ok(main.includes('const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal", "real-simulation", "semi-real-simulation"]);'));
@@ -274,6 +272,9 @@ test("现实系三画风统一 UltraReal 写实微调：real/ultra 无 LoRA，se
   assert.ok(main.includes('const loraPolicy = NO_GLOBAL_LORA_STYLES.has(styleId) ? "none"'));
   assert.ok(main.includes('const strictStyleUnet = ["ultrareal", "real-simulation", "semi-real-simulation"].includes(String(payload.style || ""));'));
   assert.ok(app.includes("function prepareRealSimulationPrompt(text)") && app.includes("prepareRealSimulationPrompt(base)") && app.includes("prepareRealSimulationPrompt(normalizedPrompt)"));
+  assert.ok(app.includes("function guardLegacySemiPrompt(text)") && app.includes('state.style === "semi-real-simulation" ? guardLegacySemiPrompt(base)'));
+  assert.ok(main.includes('if (styleId === "real-simulation") prompt = prepareCoserCharacterPrompt(prompt, styleId);'));
+  assert.ok(!main.includes('styleId === "real-simulation" || styleId === "semi-real-simulation") prompt = prepareCoserCharacterPrompt'));
 });
 
 test("主进程触发词归一：从负向移出并只追加一次到正向末尾", () => {
@@ -364,51 +365,66 @@ test("真实系自然场景句：保留动作、单主体与全身，默认平�
 });
 
 test("真实系单主体精简管线接线：跳过大段正向手/脚/全身锚点与旧默认风格词，保留负向和材质收尾", () => {
-  assert.ok(main.includes('const realisticMinimal = REALISTIC_STYLE_IDS.has(styleId) && !multiRequested;'));
+  assert.ok(main.includes('const realisticMinimal = (styleId === "ultrareal" || styleId === "real-simulation") && !multiRequested;'));
+  assert.ok(main.includes('const modernRealism = ["ultrareal", "real-simulation"].includes(String(styleId || ""));'));
   assert.ok(main.includes("skipHands: realisticMinimal"));
   assert.ok(main.includes("skipSubjectAnchor: realisticMinimal"));
   assert.ok(main.includes('? (realisticMinimal ? [] : ["film still", "detailed background"])'));
   assert.ok(main.includes("if (!realisticMinimal && ultrarealIncidentalFeet"));
-  assert.ok(main.includes('if (styleId === "real-simulation" || styleId === "semi-real-simulation") {'));
+  assert.ok(main.includes('if (styleId === "real-simulation") {'));
+  assert.ok(!main.includes('if (styleId === "real-simulation" || styleId === "semi-real-simulation") {'), "半现实模拟不应再共用现实模拟的写实收尾块");
   assert.ok(main.includes("promptRequestsFootFocus(prompt)") && main.includes("!explicitFootFocus"));
 });
 
-test("角色转换契约：UltraReal 保留姓名直接转换；现实/半现实按 coser 去姓名并补标志特征；动漫/多人不变", () => {
+test("角色转换契约：UltraReal 不套 coser 去名/加权；现实/半现实按 coser 去姓名并补标志特征；动漫/多人不变", () => {
   const source = "one adult woman, sakura chiyono o (umamusume), umamusume, horse girl, reddish-brown hair, blue eyes, horse ears, cream sweater, looking at viewer";
   const coser = identityStrip(source, "real-simulation");
   assert.ok(!coser.toLowerCase().includes("sakura chiyono") && !coser.toLowerCase().includes("umamusume"), "coser 路线残留 IP 名：" + coser);
   assert.ok(coser.includes("reddish-brown hair") && coser.includes("blue eyes") && coser.includes("horse ears") && coser.includes("cream sweater"), "外观/服装被误删：" + coser);
   const ultra = identityStrip(source, "ultrareal");
-  assert.ok(ultra.includes("sakura chiyono o (umamusume)"), "UltraReal 直接转换必须保留 canonical 姓名：" + ultra);
-  assert.ok(ultra.includes("(sakura chiyono o (umamusume):0.3)"), "UltraReal 姓名未降到默认真实化权重：" + ultra);
-  assert.ok(ultra.includes("reddish-brown hair") && ultra.includes("blue eyes") && ultra.includes("horse ears") && ultra.includes("cream sweater"), "UltraReal 外观/服装被误删：" + ultra);
+  assert.equal(ultra, source, "UltraReal 不应进入 coser 去名/加权函数：" + ultra);
+  const semi = identityStrip(source, "semi-real-simulation");
+  assert.equal(semi, source, "半现实模拟是保留角色名的半写实直转，不应进入 coser 去名函数：" + semi);
   assert.equal(identityStrip(source, "anime-cel"), source, "非现实画风不应改角色身份");
   const multi = "2girls, sakura chiyono o (umamusume), white shirt, blue sky";
   assert.equal(identityStrip(multi, "real-simulation"), multi, "多人场景应保留逐人身份绑定");
   // Name-only request: coser gets library signature features but not default
-  // clothing; UltraReal keeps its name and also gets the missing signatures.
+  // clothing and not IP names.
   const coserOnly = identityStrip("one adult woman, sakura chiyono o (umamusume), cream sweater", "real-simulation");
   for (const key of ["horse ears", "horse tail", "blue eyes", "brown hair", "hair flaps", "hair flower"]) assert.ok(coserOnly.includes(key), "coser 可识别特征缺失：" + key + " / " + coserOnly);
   assert.ok(!coserOnly.includes("detached sleeves") && coserOnly.includes("cream sweater"), "用户换装被原设服装覆盖：" + coserOnly);
-  const ultraOnly = identityStrip("one adult woman, sakura chiyono o (umamusume), cream sweater", "ultrareal");
-  assert.ok(ultraOnly.includes("sakura chiyono o (umamusume)") && ultraOnly.includes("horse tail") && ultraOnly.includes("hair flower"), "UltraReal 姓名或标志特征缺失：" + ultraOnly);
-  const explicitWeight = identityStrip("one adult woman, (sakura chiyono o (umamusume):0.7), cream sweater", "ultrareal");
-  assert.ok(explicitWeight.includes("(sakura chiyono o (umamusume):0.7)") && !explicitWeight.includes(":0.7):0.3"), "用户显式权重被二次包裹：" + explicitWeight);
-  const makima = identityStrip("one adult woman, makima (chainsaw man), grey coat", "semi-real-simulation");
+  const makima = identityStrip("one adult woman, makima (chainsaw man), grey coat", "real-simulation");
   for (const key of ["ringed eyes", "yellow eyes", "red hair", "braided ponytail", "sidelocks"]) assert.ok(makima.includes(key), "Makima 可识别特征缺失：" + key + " / " + makima);
   assert.ok(!/makima|chainsaw man|white shirt|black necktie/i.test(makima), "coser IP 名或原设服装残留：" + makima);
-  const makimaUltra = identityStrip("one adult woman, makima (chainsaw man), grey coat", "ultrareal");
-  assert.ok(makimaUltra.includes("makima (chainsaw man)") && makimaUltra.includes("(makima (chainsaw man):0.3)") && makimaUltra.includes("ringed eyes") && makimaUltra.includes("braided ponytail"), "UltraReal Makima 姓名/标志特征缺失：" + makimaUltra);
-  assert.ok(main.includes("if (REALISTIC_STYLE_IDS.has(styleId)) prompt = prepareRealismCharacterPrompt(prompt, styleId);"));
+  assert.ok(main.includes('if (styleId === "real-simulation") prompt = prepareCoserCharacterPrompt(prompt, styleId);'));
+  assert.ok(!main.includes('if (styleId === "real-simulation" || styleId === "semi-real-simulation") prompt = prepareCoserCharacterPrompt'));
+  assert.ok(!main.includes("ULTRAREAL_NAME_WEIGHT") && !main.includes("prepareRealismCharacterPrompt"), "v0.7.10 的 UltraReal 去名/降权代码应已移除");
 });
 
-test("现实系清洗保留 canonical 供角色库匹配，只删独立作品 tag；IP 标签不再触发动漫脸", () => {
+test("现实系清洗：coser 保留 canonical 供角色库匹配；UltraReal 回滚为 v0.7.9 的角色名清洗", () => {
   const guarded = renderer.guardRealSimulationPrompt("1girl, solo, sakura chiyono o (umamusume), umamusume, horse girl, blue eyes", true);
   assert.ok(guarded.includes("sakura chiyono o (umamusume)"), "canonical tag was broken before library matching: " + guarded);
   assert.ok(!/(^|,)\s*umamusume\s*(,|$)/i.test(guarded), "standalone work tag remained: " + guarded);
   assert.ok(!/horse girl/i.test(guarded), "horse girl anime tag remained: " + guarded);
   assert.ok(guarded.includes("a real young woman with real horse ears"));
+  const ultra = renderer.guardUltrarealPrompt("1girl, solo, sakura chiyono o (umamusume), umamusume, horse girl, detailed eyes, blue eyes");
+  assert.ok(ultra.includes("sakura chiyono o") && !ultra.includes("umamusume"), "UltraReal v0.7.9 name behavior missing: " + ultra);
+  assert.ok(!ultra.includes("detailed eyes") && !ultra.includes("horse girl"), "v0.7.9 anime-word cleanup missing: " + ultra);
+  const semi = renderer.guardLegacySemiPrompt("1girl, solo, sakura chiyono o (umamusume), umamusume, horse girl, detailed eyes, blue eyes");
+  assert.ok(semi.includes("sakura chiyono o") && !semi.includes("umamusume"), "semi v0.7.8 name behavior missing: " + semi);
+  assert.ok(semi.includes("detailed eyes") && !semi.includes("horse girl"), "semi v0.7.8 detailed/old cleanup mismatch: " + semi);
 });
 
-console.log(`\n${pass}/23 passed`);
-process.exit(pass === 23 ? 0 : 1);
+test("UltraReal 回滚到 v0.7.9：保留角色名、无 0.30 权重、无 coser 去名逻辑", () => {
+  state.style = "ultrareal";
+  dom["#negative"].value = "";
+  dom["#prompt"].value = "1girl, solo, sakura chiyono o (umamusume), umamusume, horse girl, reddish-brown hair, blue eyes, horse ears, cream cable-knit sweater, standing outdoors";
+  const prompt = renderer.composeFreePrompt(STYLES.ultrareal);
+  assert.ok(prompt.includes("sakura chiyono o"), "UltraReal character name was removed: " + prompt.slice(0, 400));
+  assert.ok(!prompt.includes("(sakura chiyono o (umamusume):0.3)") && !prompt.includes(":0.3)"), "UltraReal name weighting was not rolled back: " + prompt.slice(0, 400));
+  assert.ok(!prompt.includes("umamusume"), "UltraReal old work-tag cleanup missing");
+  assert.ok(prompt.includes("horse ears"), "UltraReal character traits were lost");
+});
+
+console.log(`\n${pass}/24 passed`);
+process.exit(pass === 24 ? 0 : 1);

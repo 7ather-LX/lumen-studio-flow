@@ -83,11 +83,17 @@ test("非脸红提示与非现实画风完全不变；重复调用幂等", () =>
   assert.equal(twice.negative, once.negative);
 });
 
-test("正常脚着地现实系单人：自然句承担姿态，不再叠加第二段正向，负向守护保留", () => {
+test("正常脚着地现实系单人：UltraReal/现实模拟自然句承担姿态，半现实/精细质感仍用旧姿态句", () => {
   for (const style of styles) {
     assert.equal(api.isRealisticGroundedPose(groundedInput, style), true, style + " should be recognized as grounded");
     const out = api.applyGroundedStanceGuidance(groundedInput, "blurry", style);
-    assert.equal(out.prompt, groundedInput, style + " gained duplicate posture prose");
+    if (style === "semi-real-simulation") {
+      // v0.7.11: semi-real-simulation is restored to its old semi-real flow,
+      // which uses the legacy grounded posture sentence.
+      assert(out.prompt.includes("natural grounded foot placement for the requested pose"), style + " legacy posture prose missing");
+    } else {
+      assert.equal(out.prompt, groundedInput, style + " gained duplicate posture prose");
+    }
     for (const term of ["(feet lifted toward the camera:1.3)", "(feet raised toward the viewer:1.3)", "(soles facing the camera:1.3)", "(soles presented to the viewer:1.25)", "(foot close-up:1.2)", "(foot in the foreground:1.25)", "(leg raised toward the camera:1.2)", "(floating feet:1.2)"]) assert(out.negative.includes(term), style + " missing " + term);
     const twice = api.applyGroundedStanceGuidance(out.prompt, out.negative, style);
     assert.equal(twice.prompt, out.prompt);
@@ -127,8 +133,8 @@ test("显式抬脚/脚部特写/低机位/多人/非现实画风不被地面守�
 });
 
 test("接线：普通地面现实系姿势跳过展示型脚部锚点，并在 UltraReal 尾部/触发词之前接入 blush 与 grounded 守卫", () => {
-  assert(main.includes("const realisticMinimal = REALISTIC_STYLE_IDS.has(styleId) && !multiRequested;"));
-  assert(main.includes("const suppressFootShowcase = (realisticMinimal && !singleFootCloseup && !explicitFootFocus) || isRealisticGroundedPose(prompt, styleId) || shouldSuppressOrdinaryFootShowcase(prompt, styleId);"));
+  assert(main.includes('const realisticMinimal = (styleId === "ultrareal" || styleId === "real-simulation") && !multiRequested;'));
+  assert(main.includes('const suppressFootShowcase = (realisticMinimal && !singleFootCloseup && !explicitFootFocus) || isRealisticGroundedPose(prompt, styleId) || (modernRealism && shouldSuppressOrdinaryFootShowcase(prompt, styleId));'));
   assert(main.includes("const explicitFootFocus = REALISTIC_STYLE_IDS.has(String(payload.style || \"\")) && promptRequestsFootFocus(prompt);"));
   assert(main.includes("if (suppressFootShowcase) {"));
   assert(main.includes("skipFeet: ultrarealIncidentalFeet || suppressFootShowcase"));

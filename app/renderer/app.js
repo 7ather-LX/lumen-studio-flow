@@ -102,7 +102,7 @@
     "fine-texture": { unet: "anima-base-v1.0.safetensors", loraStrength: 1 },
     "real-simulation": { unet: "Anima_UltraReal_finetune_v3.safetensors", loraStrength: 0 },
     "ultrareal": { unet: "Anima_UltraReal_finetune_v3.safetensors", loraStrength: 0 },
-    "semi-real-simulation": { unet: "Anima_UltraReal_finetune_v3.safetensors", loraStrength: 1 },
+    "semi-real-simulation": { unet: "Anima-2.9B-preview-v1.safetensors", loraStrength: 1 },
     "gal-3d": { modelMode: "checkpoint", checkpoint: "MeinaMix-V10.safetensors" },
     "ririko-cel": { unet: "anima-base-v1.0.safetensors" },
     "mushroom-moe": { unet: "anima-base-v1.0.safetensors" },
@@ -119,7 +119,7 @@
       label: "半现实模拟",
       artists: [],
       tags: "RAW photograph of a real human woman, real human woman, real human, photorealistic, documentary photo, 35mm film, candid photo, natural skin texture, visible pores, realistic eyelashes, real eyes, individual hair strands, realistic fabric texture, woven cloth, real interior, natural daylight, neutral white balance, natural color, sharp focus, unretouched photo",
-      hint: "半现实模拟：与 UltraReal 同用写实微调底模，保留 _40 质感 LoRA 栈；自然语言单主体场景、真实人脸，材质收尾比现实模拟更柔和",
+      hint: "半现实模拟：原半写实直转路线，Anima-2.9B + _40 三层 LoRA；保留角色名与角色外观，不套 coser 去名逻辑",
       negative: "anime, anime style, anime face, anime eyes, anime drawing, 2d, 2d anime, illustration, drawing, painting, digital painting, sketch, cel shading, cel-shaded, cartoon, comic, manga, 3D anime, 3D render, CGI, semi-realistic anime, stylized, figurine, doll, plastic skin, porcelain skin, waxy, overly smooth skin, oversized eyes, artificial, flat lighting, warm golden hour, sepia, oil painting, blurry, low quality, bad anatomy, extra fingers, deformed hands, headband, hairband, earmuffs, headphones, headset, costume ears, fake ears, plastic ears, plush ears, cosplay prop",
       // 0.7.9 audit: on the swapped UltraReal base, this stack did not duplicate
       // any of the 9 checked semi-real seeds and gives it a distinct softer
@@ -191,7 +191,7 @@
       label: "现实模拟",
       artists: [],
       tags: "RAW photograph of a real human woman, real human woman, real human, photorealistic, documentary photo, 35mm film, candid photo, natural skin texture, visible pores, realistic eyelashes, real eyes, individual hair strands, realistic fabric texture, woven cloth, real interior, natural daylight, neutral white balance, natural color, sharp focus, unretouched photo",
-      hint: "现实模拟：UltraReal 写实微调底模、无 LoRA；自然语言单主体场景与真实人脸，保留真实兽耳/尾巴等角色设定；不再加载旧质感栈",
+      hint: "现实模拟：coser 照片路线，UltraReal 写实底模、无 LoRA；不保留角色姓名，由角色库补角色标志细节，用户指定服装优先",
       negative: "anime, anime style, anime face, anime eyes, anime drawing, 2d, 2d anime, illustration, drawing, painting, digital painting, sketch, cel shading, cel-shaded, cartoon, comic, manga, 3D anime, 3D render, CGI, semi-realistic anime, stylized, figurine, doll, plastic skin, porcelain skin, waxy, overly smooth skin, oversized eyes, artificial, flat lighting, warm golden hour, sepia, oil painting, blurry, low quality, bad anatomy, extra fingers, deformed hands, headband, hairband, earmuffs, headphones, headset, costume ears, fake ears, plastic ears, plush ears, cosplay prop",
       // 0.7.9: the UltraReal finetune owns skin/material realism. This old
       // Anima-base stack duplicated a full-body figure on seed 20270923 with
@@ -204,7 +204,7 @@
       label: "插件现实模拟",
       artists: [],
       tags: "@dslr_photo @professional_photo @sfw @candid_photo @available_light",
-      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；自然语言单主体场景放前、默认自然发丝，不继承全局 LoRA；用 loli/petite/baby/tall 等词明确年龄体型",
+      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；保留角色名直接转换，不套 coser 去名/降权，不继承全局 LoRA；用 loli/petite/baby/tall 等词明确年龄体型",
       negative: "anime, anime style, anime face, anime eyes, 2d, illustration, drawing, painting, cartoony, cgi, low quality, blurry, bad anatomy, extra fingers, watermark, text, plastic skin, waxy skin, porcelain skin, overly smooth skin, synthetic skin, doll-like face, (anime hair:1.4), (cel-shaded hair:1.4), (smooth ribbon-like hair:1.3), (flat hair sheets:1.3), (solid hair chunks:1.3), (helmet hair:1.35), (solid hair mass:1.4), (hard plastic shine:1.25), (overly glossy hair:1.3), (overexposed:1.35), (blown-out highlights:1.35), (clipped white highlights:1.3), (washed-out skin:1.25), (inconsistent shadows:1.3), (floating shadow:1.25), (flat lighting:1.25), (ugly face:1.25), (deformed face:1.3), (grotesque facial distortion:1.25), (cross-eyed:1.25), (uncanny valley face:1.2), (bad teeth:1.2), asymmetrical eyes, distorted facial features",
       loraStack: [],
       loraStrength: 0,
@@ -786,6 +786,59 @@
       .trim();
   }
 
+  // v0.7.11: UltraReal is rolled back to its v0.7.9 prompt cleanup. That
+  // version removed the standalone work word globally (leaving the character
+  // name itself) and kept its detailed-eyes/hair cleanup. Do not use this
+  // helper for the coser presets; their canonical-preserving guard is above.
+  function guardUltrarealPrompt(text) {
+    const source = String(text || "");
+    const tuning = globalThis.LumenUltrarealTuning;
+    const neutralSubject = Boolean(tuning?.usesNeutralSubject?.(source));
+    const subjectWord = neutralSubject ? "one female character" : "one woman";
+    return source
+      .replace(/<lora:[^>]+>/gi, "")
+      .replace(/\bmatikane\s*fukukitaru\b/gi, "the cosplayer")
+      .replace(/\bmatikanefukukitaru\b/gi, "the cosplayer")
+      .replace(/\bumamusume\b/gi, "")
+      .replace(/\bhorse girl\b/gi, "a real young woman with real horse ears")
+      .replace(/\b1girl\b/gi, subjectWord)
+      .replace(/\bsolo\b/gi, "")
+      .replace(/\bPROMPT\s*[:：]\s*/gi, "")
+      .replace(/\b(?:masterpiece|best quality|high quality|highres|absurdres|ultra detailed|very aesthetic|score_\d+|safe)\b/gi, "")
+      .replace(/\bdetailed (?:eyes?|hair|hands?|fingers?|skin|face|toes?|feet|foot|eyelashes)\b/gi, "")
+      .replace(/\b(?:professional illustration|illustration|anime style|anime face|anime coloring|anime|2d anime|2d|cel[- ]shading|flat colors|superflat|cartoon|comic|manga|serafuku|thick paint|oil painting|watercolor|sketch|clean soft lineart|lineart|2\.5d|semi-realistic|pseudo-3d shading|soft airbrushed shading|glossy specular skin|glossy skin|clean soft|cinematic lighting|cinematic rendering|subtle gradients|soft gradients|animation key visual|3d render|cgi)\b/gi, "")
+      .replace(/,\s*,/g, ", ")
+      .replace(/\(\s*\)/g, "")
+      .replace(/^\s*,|,\s*$/g, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
+
+  // v0.7.11: semi-real-simulation is restored to its original direct
+  // semi-real conversion path (Anima-2.9B + _40 LoRA). Keep the v0.7.8
+  // prompt guard behavior for that preset: global work-word cleanup, no
+  // detailed-eyes/hair removal, no coser name stripping.
+  function guardLegacySemiPrompt(text) {
+    const source = String(text || "");
+    const subjectWord = "one woman";
+    return source
+      .replace(/<lora:[^>]+>/gi, "")
+      .replace(/\bmatikane\s*fukukitaru\b/gi, "the cosplayer")
+      .replace(/\bmatikanefukukitaru\b/gi, "the cosplayer")
+      .replace(/\bumamusume\b/gi, "")
+      .replace(/\bhorse girl\b/gi, "a real young woman with real horse ears")
+      .replace(/\b1girl\b/gi, subjectWord)
+      .replace(/\bsolo\b/gi, "")
+      .replace(/\bPROMPT\s*[:：]\s*/gi, "")
+      .replace(/\b(?:masterpiece|best quality|high quality|highres|absurdres|ultra detailed|very aesthetic|score_\d+|safe)\b/gi, "")
+      .replace(/\b(?:professional illustration|illustration|anime style|anime face|anime coloring|anime|2d anime|2d|cel[- ]shading|flat colors|superflat|cartoon|comic|manga|serafuku|thick paint|oil painting|watercolor|sketch|clean soft lineart|lineart|2\.5d|semi-realistic|pseudo-3d shading|soft airbrushed shading|glossy specular skin|glossy skin|clean soft|cinematic lighting|cinematic rendering|subtle gradients|soft gradients|animation key visual|3d render|cgi)\b/gi, "")
+      .replace(/,\s*,/g, ", ")
+      .replace(/\(\s*\)/g, "")
+      .replace(/^\s*,|,\s*$/g, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
+
   // Realism presets remove only medium/style wrappers. Character identity, outfit,
   // expression, camera and pose tags are user content and must stay intact. Dropping
   // short tags here used to erase collars/ribbons/pupils and produce the wrong outfit.
@@ -799,9 +852,19 @@
     return /\bhorse ears?\b/i.test(out) ? out + ", real biological horse ears growing naturally from her head, real horse tail, natural fur, seamless anatomy" : out;
   }
 
+  function simplifyLegacySemiPrompt(text) {
+    const cleaned = guardLegacySemiPrompt(text);
+    const out = cleaned
+      .replace(/\bhorse ears and tail\b/gi, "real horse ears growing from her head and a real horse tail")
+      .replace(/,\s*,/g, ", ")
+      .replace(/^,|,$/g, "")
+      .trim();
+    return /\bhorse ears?\b/i.test(out) ? out + ", real biological horse ears growing naturally from her head, real horse tail, natural fur, seamless anatomy" : out;
+  }
+
   function cleanUltrarealPrompt(text) {
     let out = String(text || "").split(",").map((piece) => piece.trim().toLowerCase() === "solo" ? "alone" : piece).join(", ");
-    out = guardRealSimulationPrompt(out, true);
+    out = guardUltrarealPrompt(out);
     const tuning = globalThis.LumenUltrarealTuning;
     if (tuning?.cleanPrompt) out = tuning.cleanPrompt(out);
     const noisy = new Set([
@@ -855,11 +918,15 @@
     const multi = options?.multiCharacter?.optimized ? options.multiCharacter : null;
     const rawUserText = promptSectionsFromInput().positive.trim();
     const inputText = multi ? String(multi.promptText || "").trim() : rawUserText;
-    const userText = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(inputText) : inputText;
+    const userText = state.style === "real-simulation"
+      ? simplifyRealSimulationUserPrompt(inputText)
+      : (state.style === "semi-real-simulation" ? simplifyLegacySemiPrompt(inputText) : inputText);
     const base = [styleSuffix(style), userText].filter(Boolean).join(", ");
     let composed = state.style === "ultrareal"
       ? prepareUltrarealPrompt(base)
-      : (["real-simulation", "semi-real-simulation"].includes(state.style) ? prepareRealSimulationPrompt(base) : base);
+      : (state.style === "real-simulation"
+        ? prepareRealSimulationPrompt(base)
+        : (state.style === "semi-real-simulation" ? guardLegacySemiPrompt(base) : base));
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
     const povAnchors = visionPovAnchors(state.visionContext, composed);
@@ -898,7 +965,9 @@
     const natural = String($("#animaNatural")?.value || "").trim();
     const rawFreePrompt = promptSectionsFromInput().positive;
     const freePromptRaw = multi ? String(multi.promptText || "").trim() : rawFreePrompt;
-    const freePrompt = ["real-simulation", "semi-real-simulation"].includes(state.style) ? simplifyRealSimulationUserPrompt(freePromptRaw) : freePromptRaw;
+    const freePrompt = state.style === "real-simulation"
+      ? simplifyRealSimulationUserPrompt(freePromptRaw)
+      : (state.style === "semi-real-simulation" ? simplifyLegacySemiPrompt(freePromptRaw) : freePromptRaw);
     const translatedPromptTags = translateChinesePrompt(rawFreePrompt, { skipCharacterAliases: Boolean(multi) });
     const textureNote = clean($("#textureNote")?.value);
     const artist = artistRaw ? (artistRaw.startsWith("@") ? artistRaw : `@${artistRaw}`) : "";
@@ -949,7 +1018,9 @@
       .join(", ");
     let composed = state.style === "ultrareal"
       ? prepareUltrarealPrompt(normalizedPrompt)
-      : (["real-simulation", "semi-real-simulation"].includes(state.style) ? prepareRealSimulationPrompt(normalizedPrompt) : normalizedPrompt);
+      : (state.style === "real-simulation"
+        ? prepareRealSimulationPrompt(normalizedPrompt)
+        : (state.style === "semi-real-simulation" ? guardLegacySemiPrompt(normalizedPrompt) : normalizedPrompt));
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
     const povAnchors = visionPovAnchors(state.visionContext, composed);
@@ -8086,7 +8157,8 @@ async function characterFactsByTag(tag) {
     sanitizeStoryPrompt(styleId, prompt) {
       const text = String(prompt || "");
       if (styleId === "ultrareal") return prepareUltrarealPrompt(text);
-      if (["real-simulation", "semi-real-simulation"].includes(styleId)) return prepareRealSimulationPrompt(text);
+      if (styleId === "real-simulation") return prepareRealSimulationPrompt(text);
+      if (styleId === "semi-real-simulation") return guardLegacySemiPrompt(text);
       return text;
     },
     async resolveCharacters(text) {

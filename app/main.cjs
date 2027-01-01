@@ -920,19 +920,15 @@ function injectAppearance(prompt, tags) {
 // historically skipped. These are not outfit tags: keeping them preserves
 // recognisability when the IP name itself has to be removed for realism.
 const CHARACTER_SIGNATURE_EXTRA_RE = /^(?:horse tail|cow tail|fox tail|wolf tail|rabbit tail|dragon tail|cat tail|hair flaps|hair flower|hair ornament|hair bow|ear bow|braided ponytail|sidelocks|ringed eyes|spiral eyes|slit pupils|heart-shaped pupils|mole under mouth|mole under eye|freckles|eyeshadow|eyeliner|lipstick|glasses|round eyewear|semi-rimless eyewear|rimless eyewear|earrings|ear piercing|animal ear fluff|fluffy tail|streaked hair|two-tone hair|multicolored hair|gradient hair|colored inner hair)$/i;
-// UltraReal is the direct anime-character → realistic-person conversion and
-// keeps the canonical name. The cosplay-style presets intentionally do not
-// carry IP names; they describe a look-alike cosplayer through appearance tags.
-const NAME_STRIPPING_REALISM_STYLES = new Set(["real-simulation", "semi-real-simulation"]);
-// UltraReal keeps the canonical name for direct character conversion, but an
-// unweighted anime tag overwhelms realistic rendering (tested 0.85/0.70/0.55
-// all stayed anime-like; 0.30 and 0.15 returned to photo faces). Keep the
-// name in the prompt at a reduced default weight; explicit user weights win.
-const ULTRAREAL_NAME_WEIGHT = 0.30;
-
-function prepareRealismCharacterPrompt(prompt, styleId = "") {
+// v0.7.11: UltraReal is a direct anime-character → realistic-person
+// conversion and keeps its v0.7.9 character-name behavior. Semi-real is also
+// a direct semi-real conversion (Anima-2.9B + _40 LoRA). Only real-simulation
+// uses the coser path: strip IP names and use library appearance details to
+// describe a look-alike cosplayer.
+function prepareCoserCharacterPrompt(prompt, styleId = "") {
   const text = String(prompt || "");
-  if (!text || !REALISTIC_STYLE_IDS.has(String(styleId || "")) || hasMultiPersonSubject(text)) return text;
+  const id = String(styleId || "");
+  if (!text || id !== "real-simulation" || hasMultiPersonSubject(text)) return text;
   const matched = analyzeCharacterTraits(text).rows || [];
   if (!matched.length) return text;
   const remove = new Set();
@@ -940,18 +936,15 @@ function prepareRealismCharacterPrompt(prompt, styleId = "") {
     const key = normalizeCharKey(value);
     if (key) remove.add(key);
   };
-  const stripName = NAME_STRIPPING_REALISM_STYLES.has(String(styleId || ""));
-  if (stripName) {
-    for (const row of matched) {
-      add(row.tag);
-      add(row.name);
-      add(row.zh);
-      add(row.work);
-      add(row.work_zh);
-    }
-    for (const value of ["umamusume", "horse girl", "1girl", "1boy", "solo"]) add(value);
+  for (const row of matched) {
+    add(row.tag);
+    add(row.name);
+    add(row.zh);
+    add(row.work);
+    add(row.work_zh);
   }
-  const kept = stripName ? text.split(",").filter((piece) => !remove.has(normalizeCharKey(piece))) : text.split(",");
+  for (const value of ["umamusume", "horse girl", "1girl", "1boy", "solo"]) add(value);
+  const kept = text.split(",").filter((piece) => !remove.has(normalizeCharKey(piece)));
   const cleaned = kept.join(", ").replace(/,\s*,/g, ", ").replace(/^,\s*|,\s*$/g, "").trim();
   // Re-state distinctive library features after the identity strip. They are
   // non-clothing markers only, so alternate outfits requested by the user win.
@@ -967,24 +960,7 @@ function prepareRealismCharacterPrompt(prompt, styleId = "") {
       additions.push(tag);
     }
   }
-  let result = [cleaned, ...additions].filter(Boolean).join(", ");
-  if (!stripName) {
-    const names = new Set();
-    for (const row of matched) {
-      for (const value of [row.tag, row.name, row.zh]) {
-        const key = normalizeCharKey(value);
-        if (key) names.add(key);
-      }
-    }
-    result = result.split(",").map((piece) => {
-      const trimmed = piece.trim();
-      if (!names.has(normalizeCharKey(trimmed))) return piece;
-      // Already weighted by the user? Do not override an explicit choice.
-      if (/^\(.+:\s*\d+(?:\.\d+)?\)$/.test(trimmed)) return piece;
-      return `(${trimmed}:${ULTRAREAL_NAME_WEIGHT})`;
-    }).join(", ");
-  }
-  return result;
+  return [cleaned, ...additions].filter(Boolean).join(", ");
 }
 
 // Legwear semantics (Danbooru): barefoot means the feet are completely uncovered;
@@ -1356,7 +1332,10 @@ function shouldSuppressOrdinaryFootShowcase(prompt, styleId = "") {
 // without adding any toe/anatomy showcase or overriding explicit foot requests.
 function addGroundedShoeDefault(prompt, styleId = "", multiRequested = false) {
   const id = String(styleId || ""), text = String(prompt || "");
-  if (multiRequested || !REALISTIC_STYLE_IDS.has(id) || !text) return text;
+  // Only v0.7.9+ modern realism paths use this default. Semi-real-simulation
+  // is rolled back to its original direct semi-real flow and keeps its old
+  // behavior; UltraReal and real-simulation use the modern default.
+  if (multiRequested || !["ultrareal", "real-simulation"].includes(id) || !text) return text;
   if (GROUNDED_FOOT_TOPIC_RE.test(text) || GROUNDED_NO_DEFAULT_SHOES_RE.test(text)) return text;
   if (!/\bfull[- ]?body\b|全身/i.test(text)) return text;
   if (!/\b(?:standing|sitting|seated|walking|stepping|waiting)\b|站立|站着|坐着|坐在|坐着|行走|走路/i.test(text)) return text;
@@ -1382,7 +1361,8 @@ function applyGroundedStanceGuidance(prompt, negative, styleId = "") {
   // UltraReal's renderer now writes a natural-language scene that already
   // contains the requested grip/foot placement. Do not append another
   // paragraph of posture prose on top of it; keep only the negative guards.
-  const realisticMinimal = REALISTIC_STYLE_IDS.has(String(styleId || "")) && !hasMultiPersonSubject(raw);
+  const modernRealism = ["ultrareal", "real-simulation"].includes(String(styleId || ""));
+  const realisticMinimal = modernRealism && !hasMultiPersonSubject(raw);
   const moving = /\b(?:walking|steps?|stepping|striding)\b|行走|走路/i.test(raw);
   const defaultShoes = /wearing simple closed-toe shoes with both feet flat on the floor/i.test(raw);
   const phrase = moving
@@ -1392,7 +1372,7 @@ function applyGroundedStanceGuidance(prompt, negative, styleId = "") {
   const defaultExtras = defaultShoes
     ? ", (one bare foot:1.4), (single visible bare foot:1.4), (mismatched shoes:1.35), (one shoe missing:1.4), (one foot shod and one foot bare:1.4), (asymmetrical footwear:1.3)"
     : "";
-  const frameExtras = fullBody
+  const frameExtras = modernRealism && fullBody
     ? ", (cropped head:1.45), (cut off head:1.45), (head out of frame:1.4), (face out of frame:1.4), (top of head cropped:1.35), (feet cut off:1.3)"
     : "";
   return {
@@ -1432,7 +1412,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     || /(?:^|,\s*)(?:group|couple|duo|trio)(?=\s*(?:,|$))/i.test(prompt);
   // Realism single-person policy (0.7.9): trust the natural-language scene
   // instead of piling legacy anchors onto it.
-  const realisticMinimal = REALISTIC_STYLE_IDS.has(styleId) && !multiRequested;
+  const realisticMinimal = (styleId === "ultrareal" || styleId === "real-simulation") && !multiRequested;
 
 // 单人硬约束：声明 solo/1girl 时把「多人」负面前置
   // （负面太长会被编码器截断，放末尾等于没写）
@@ -1559,7 +1539,8 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   // was standing/sitting with feet down.
   const singleFootCloseup = REALISTIC_STYLE_IDS.has(String(payload.style || "")) && promptRequestsSingleFootCloseup(prompt);
   const explicitFootFocus = REALISTIC_STYLE_IDS.has(String(payload.style || "")) && promptRequestsFootFocus(prompt);
-  const suppressFootShowcase = (realisticMinimal && !singleFootCloseup && !explicitFootFocus) || isRealisticGroundedPose(prompt, styleId) || shouldSuppressOrdinaryFootShowcase(prompt, styleId);
+  const modernRealism = styleId === "ultrareal" || styleId === "real-simulation";
+  const suppressFootShowcase = (realisticMinimal && !singleFootCloseup && !explicitFootFocus) || isRealisticGroundedPose(prompt, styleId) || (modernRealism && shouldSuppressOrdinaryFootShowcase(prompt, styleId));
   // A full-body UltraReal prompt such as "full body, barefoot, detailed feet"
   // asks for ordinary feet inside the whole-body composition, not a foot
   // close-up. The legacy multi-hundred-token toe/hand anchor stack used to pull
@@ -1768,10 +1749,11 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     prompt = blushGuide.prompt;
     negative = blushGuide.negative;
   }
-  // 0.7.10: realistic presets must not receive the anime character identity
-  // tag after appearance injection. Keep the generic human appearance/outfit
-  // and drop only canonical/work names that force an anime-face prior.
-  if (REALISTIC_STYLE_IDS.has(styleId)) prompt = prepareRealismCharacterPrompt(prompt, styleId);
+  // v0.7.11: only real-simulation uses the coser path. UltraReal is rolled
+  // back to its v0.7.9 direct-conversion behavior; semi-real-simulation is
+  // restored to its original Anima-2.9B direct semi-real path. Both keep their
+  // character-name tags.
+  if (styleId === "real-simulation") prompt = prepareCoserCharacterPrompt(prompt, styleId);
   if (styleId === "ultrareal") {
     // UltraReal keeps its own legacy finetune path. Before the trigger is
     // normalized, remove foreign Fine-Texture triggers, resolve copied
@@ -1802,12 +1784,11 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     prompt = trigger.prompt;
     negative = trigger.negative;
   }
-  if (styleId === "real-simulation" || styleId === "semi-real-simulation") {
-    // These two presets now share the UltraReal natural-scene core. The renderer
-    // already added it in normal UI flows; keep this tail call idempotent for
-    // API/direct callers, then add only the material/hair/light finish. All of
-    // the old foot/hand/anchor stacks above are already skipped for single
-    // subjects via realisticMinimal (0.7.9).
+  if (styleId === "real-simulation") {
+    // The coser preset uses the v0.7.9 natural-scene core plus v0.7.10
+    // appearance-signature details. The renderer already added it in normal UI
+    // flows; keep this tail call idempotent for API/direct callers, then add
+    // only the material/hair/light finish.
     prompt = UltrarealTuning.addRealismGuidance(UltrarealTuning.cleanPrompt(prompt));
     prompt = UltrarealTuning.addHairGuidance(prompt);
     prompt = UltrarealTuning.addLightingGuidance(prompt);

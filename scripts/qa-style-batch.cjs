@@ -35,7 +35,7 @@ test("28 画风目录：依赖解析同时考虑 STYLE_MODELS 覆盖、style-lor
   assert.deepEqual(availability.resolveRequirements("fine-texture", opts(fresh)).map((x) => x.name), ["anima-base-v1.0.safetensors", "anima_context_detailer_base10.safetensors", "anima-base-1-light-concepts-v31.safetensors", "@skintextureV1.safetensors"]);
   assert.deepEqual(availability.resolveRequirements("gal-3d", opts(fresh)).map((x) => x.name), ["MeinaMix-V10.safetensors", "make25d_type2_v100.safetensors"]);
   assert.deepEqual(availability.resolveRequirements("ultrareal", opts(fresh)).map((x) => x.name), ["Anima_UltraReal_finetune_v3.safetensors"]);
-  assert.deepEqual(availability.resolveRequirements("semi-real-simulation", opts(fresh)).map((x) => x.name), ["Anima_UltraReal_finetune_v3.safetensors", "anima_context_detailer_base10_40.safetensors", "anima-base-1-light-concepts-v31_40.safetensors", "@skintextureV1_40.safetensors"]);
+  assert.deepEqual(availability.resolveRequirements("semi-real-simulation", opts(fresh)).map((x) => x.name), ["Anima-2.9B-preview-v1.safetensors", "anima_context_detailer_base10_40.safetensors", "anima-base-1-light-concepts-v31_40.safetensors", "@skintextureV1_40.safetensors"]);
   assert.deepEqual(availability.resolveRequirements("real-simulation", opts(fresh)).map((x) => x.name), ["Anima_UltraReal_finetune_v3.safetensors"]);
   assert.deepEqual(availability.resolveRequirements("anima-base", opts(fresh)).map((x) => x.name), ["anima-base-v1.0.safetensors"]);
   assert.deepEqual(availability.resolveRequirements("anime-cel", opts(fresh)), []);
