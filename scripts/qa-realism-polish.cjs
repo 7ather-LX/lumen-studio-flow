@@ -83,19 +83,18 @@ test("非脸红提示与非现实画风完全不变；重复调用幂等", () =>
   assert.equal(twice.negative, once.negative);
 });
 
-test("正常脚着地现实系单人：锚定双脚在身下、不朝镜头抬脚，并加定向负向", () => {
+test("正常脚着地现实系单人：自然句承担姿态，不再叠加第二段正向，负向守护保留", () => {
   for (const style of styles) {
     assert.equal(api.isRealisticGroundedPose(groundedInput, style), true, style + " should be recognized as grounded");
     const out = api.applyGroundedStanceGuidance(groundedInput, "blurry", style);
-    assert(out.prompt.includes("natural grounded foot placement for the requested pose"));
-    assert(out.prompt.includes("both feet rest naturally in their normal position"));
-    assert(out.prompt.includes("feet stay down and are never lifted toward the camera"));
+    assert.equal(out.prompt, groundedInput, style + " gained duplicate posture prose");
     for (const term of ["(feet lifted toward the camera:1.3)", "(feet raised toward the viewer:1.3)", "(soles facing the camera:1.3)", "(soles presented to the viewer:1.25)", "(foot close-up:1.2)", "(foot in the foreground:1.25)", "(leg raised toward the camera:1.2)", "(floating feet:1.2)"]) assert(out.negative.includes(term), style + " missing " + term);
     const twice = api.applyGroundedStanceGuidance(out.prompt, out.negative, style);
     assert.equal(twice.prompt, out.prompt);
     assert.equal(twice.negative, out.negative);
   }
-  const walking = api.applyGroundedStanceGuidance("1girl, solo, adult woman, walking, feet on the floor, full body", "blurry", "semi-real-simulation");
+  // Fine Texture still uses the legacy stance prose (not a realistic photo preset).
+  const walking = api.applyGroundedStanceGuidance("1girl, solo, adult woman, walking, feet on the floor, full body", "blurry", "fine-texture");
   assert(walking.prompt.includes("natural grounded foot placement for the requested action"));
   assert(walking.prompt.includes("normal stepping contact with the supporting surface"));
 });
@@ -128,10 +127,12 @@ test("显式抬脚/脚部特写/低机位/多人/非现实画风不被地面守�
 });
 
 test("接线：普通地面现实系姿势跳过展示型脚部锚点，并在 UltraReal 尾部/触发词之前接入 blush 与 grounded 守卫", () => {
-  assert(main.includes("const suppressFootShowcase = isRealisticGroundedPose(prompt, styleId);"));
+  assert(main.includes("const realisticMinimal = REALISTIC_STYLE_IDS.has(styleId) && !multiRequested;"));
+  assert(main.includes("const suppressFootShowcase = (realisticMinimal && !singleFootCloseup && !explicitFootFocus) || isRealisticGroundedPose(prompt, styleId) || shouldSuppressOrdinaryFootShowcase(prompt, styleId);"));
+  assert(main.includes("const explicitFootFocus = REALISTIC_STYLE_IDS.has(String(payload.style || \"\")) && promptRequestsFootFocus(prompt);"));
   assert(main.includes("if (suppressFootShowcase) {"));
   assert(main.includes("skipFeet: ultrarealIncidentalFeet || suppressFootShowcase"));
-  assert(main.includes('applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle, { skipFootShowcase: suppressFootShowcase })'));
+  assert(main.includes('applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle, { skipFootShowcase: suppressFootShowcase, skipSubjectAnchor: realisticMinimal })'));
   assert(main.includes("const groundedGuide = applyGroundedStanceGuidance(prompt, negative, styleId);"));
   assert(main.includes("const blushGuide = applyRealisticBlushGuidance(prompt, negative, styleId);"));
   const groundedCall = main.indexOf("const groundedGuide = applyGroundedStanceGuidance");
@@ -140,5 +141,13 @@ test("接线：普通地面现实系姿势跳过展示型脚部锚点，并在 U
   assert(groundedCall > 0 && blushCall > groundedCall && ultraBlock > blushCall, "guard call order wrong");
 });
 
-console.log(`\n${pass}/7 passed`);
-process.exit(pass === 7 ? 0 : 1);
+test("默认平底鞋全身：追加单脚裸足/鞋不一致/裁头负向，且不再追加正向姿态长句", () => {
+  const p = "one adult woman, wearing simple closed-toe shoes with both feet flat on the floor, full body, standing, feet on the floor, looking at viewer";
+  const out = api.applyGroundedStanceGuidance(p, "blurry", "ultrareal");
+  assert.equal(out.prompt, p);
+  for (const term of ["(one bare foot:1.4)", "(single visible bare foot:1.4)", "(mismatched shoes:1.35)", "(one foot shod and one foot bare:1.4)"]) assert(out.negative.includes(term), "missing " + term);
+  for (const term of ["(cropped head:1.45)", "(cut off head:1.45)", "(head out of frame:1.4)", "(face out of frame:1.4)"]) assert(out.negative.includes(term), "missing " + term);
+});
+
+console.log(`\n${pass}/8 passed`);
+process.exit(pass === 8 ? 0 : 1);

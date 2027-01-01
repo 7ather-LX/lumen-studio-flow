@@ -974,6 +974,12 @@ function promptRequestsSingleFootCloseup(text) {
   const plural = /\b(?:both feet|two feet|ten toes|two soles|soles facing (?:the )?viewer|feet together|both soles)\b/i.test(value);
   return closeup && !plural;
 }
+// Explicit foot-focus / sole-display requests are an intentional anatomy
+// study, not an ordinary grounded pose. Keep their toe structure guidance
+// even when the rest of the realism pipeline is minimized.
+function promptRequestsFootFocus(text) {
+  return /\b(?:foot focus|feet focus|toe focus|foot close[- ]?up|feet close[- ]?up|close-up on feet|soles? (?:facing|toward) (?:the )?(?:viewer|camera)|feet raised toward (?:the )?(?:viewer|camera)|plantar view|foot anatomy study)\b/i.test(String(text || ""));
+}
 const HAND_FINGER_ANATOMY_POS = "anatomically correct hands, five distinct fingers on each visible hand, one thumb and four fingers on each hand, naturally separated fingers, clear knuckles, individual fingers with natural proportions, (detailed hands:1.25), (five fingers on each hand:1.25), well-formed fingers";
 const HAND_FINGER_ANATOMY_NEG = "(extra fingers:1.35), (missing fingers:1.35), (fused fingers:1.35), (fewer fingers:1.25), (more than five fingers:1.25), (extra digits:1.25), (missing digits:1.25), (fused digits:1.25), (polydactyly:1.3), (webbed fingers:1.2), (extra thumbs:1.2), (extra hands:1.25), (deformed hands:1.3), (twisted fingers:1.25), (extra finger on one hand:1.2), (monkey hands:1.15)";
 const ASYM_HOSIERY_POS = "mismatched stockings, two different stockings, one leg wearing one stocking and the other leg wearing a different stocking, only one stocking on each leg, different colored stockings on each leg, asymmetric hosiery on the two legs";
@@ -1006,13 +1012,14 @@ function applyDigitAnatomyGuidance(prompt, negative, options = {}) {
     }
   }
   if (explicitHands && !p.includes("five distinct fingers on each visible hand")) {
-    p += ", " + HAND_FINGER_ANATOMY_POS;
+    if (!options.skipHands) p += ", " + HAND_FINGER_ANATOMY_POS;
     if (!n.includes("(extra fingers:1.35)")) n = HAND_FINGER_ANATOMY_NEG + ", " + n;
   }
   // Only apply the mismatched-hosiery relation anchors when the prompt explicitly
   // asks for different stockings and at least one foot-covering garment is present.
   const askedMismatch = /\b(?:mismatched|asymmetrical|asymmetric|different|mismatch)\s+(?:legwear|stockings?|hosiery|tights?|thighhighs?|pantyhose)|\b(?:one|left)\s+(?:leg|foot).{0,80}\b(?:other|right)\s+(?:leg|foot)|\b(?:one leg|left leg).{0,50}(?:other leg|right leg)|鸳鸯袜|不同(?:的)?丝袜/i.test(p);
-  if (hosiery.length && askedMismatch && !options.multiSubject && !p.includes("asymmetric hosiery on the two legs")) {
+  const explicitPerLegHosiery = /\b(?:on|for|with|to)\s+(?:her |his |the )?(?:left|right)\s+(?:leg|thigh|foot)\b|\b(?:left|right)\s+(?:leg|thigh|foot)\s+(?:wears?|has|with)\b/i.test(p);
+  if (hosiery.length && askedMismatch && !explicitPerLegHosiery && !options.multiSubject && !p.includes("asymmetric hosiery on the two legs")) {
     const whiteFishnet = /\bwhite\s+(?:lace\s+)?thighhighs?\b/i.test(p) && /\bfishnet\s+(?:pantyhose|thighhighs?|stockings?|tights)\b/i.test(p);
     p += ", " + (whiteFishnet ? ASYM_HOSIERY_WHITE_FISHNET_POS : ASYM_HOSIERY_POS);
     if (!n.includes("(matching legwear:1.25)")) n = ASYM_HOSIERY_NEG + (whiteFishnet ? ", " + ASYM_HOSIERY_WHITE_FISHNET_NEG : "") + ", " + n;
@@ -1055,7 +1062,7 @@ function applyRealismFootGuidance(prompt, negative, style, singleSubject = false
   // present, so a loli/child/baby request is not turned into "one woman".
   // A tail-position natural sentence plus immediately-prefixed weighted negative
   // was the combination that held single-subject on the hard seed.
-  if (singleSubject && !p.includes("only one woman in frame") && !p.includes("only one person in frame")) {
+  if (singleSubject && !options.skipSubjectAnchor && !p.includes("only one woman in frame") && !p.includes("only one person in frame")) {
     const ultraAnchor = UltrarealTuning.usesNeutralSubject(p) ? ULTRAREAL_NEUTRAL_SUBJECT_POS : ULTRAREAL_SINGLE_SUBJECT_POS;
     p += ", " + (id === "ultrareal" ? ultraAnchor : REALISM_SINGLE_SUBJECT_POS);
   }
@@ -1086,7 +1093,7 @@ const REALISTIC_STYLE_IDS = new Set(["real-simulation", "semi-real-simulation", 
 const ORDINARY_FOOT_GUARD_STYLE_IDS = new Set([...REALISTIC_STYLE_IDS, "fine-texture"]);
 // UltraReal is a standalone finetune. The old global 25D/手动 LoRA fallback
 // contaminated it (and made its metadata lie), so it must never inherit it.
-const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal"]);
+const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal", "real-simulation", "semi-real-simulation"]);
 const REAL_ANATOMY_POS = "anatomically correct human body, natural human anatomy, exactly two arms, exactly two legs, exactly two hands, exactly two feet, five fingers per hand, five toes per foot, accurate limb count, coherent joints, natural joint articulation";
 const REAL_ANATOMY_NEG = "bad anatomy, bad hands, bad feet, extra fingers, missing fingers, fused fingers, extra toes, missing toes, fused toes, deformed hands, deformed feet, deformed limbs, extra limbs, extra hands, extra arms, extra legs, extra feet, multiple limbs, twisted limbs, fused limbs, missing limbs, malformed hands, malformed feet, polydactyly, duplicate feet, duplicate limbs";
 
@@ -1244,24 +1251,73 @@ const GROUNDED_EXCEPTION_RE = /\b(?:foot\s*focus|toe\s*focus|feet\s*focus|foot c
 const GROUNDED_EXCEPTION_ZH_RE = /低角度|低机位|仰拍|俯拍|鱼眼|广角|特写|脚底朝|脚掌朝|脚底对|脚尖朝(?:着)?镜头|抬脚|举脚|翘脚|跺脚|展示(?:脚|足)|脚底(?:特写|可见)|单脚站|踮脚|跳跃|蹲|跪/;
 const GROUNDED_CAMERA_RE = /\b(?:low[- ]angle|high[- ]angle|dutch(?: angle)?|tilt(?:ed)?(?: angle)?|fisheye|wide[- ]angle|worm'?s[- ]eye|bird'?s[- ]eye|overhead|top[- ]down|bottom[- ]up|from below|from above|from behind|foreshorten\w*|extreme perspective|extreme angle|close[- ]?up)\b/i;
 const GROUNDED_NEG = "(feet lifted toward the camera:1.3), (feet raised toward the viewer:1.3), (soles facing the camera:1.3), (soles presented to the viewer:1.25), (foot close-up:1.2), (foot in the foreground:1.25), (leg raised toward the camera:1.2), (floating feet:1.2)";
+const GROUNDED_FOOT_TOPIC_RE = /\b(?:feet?|toes?|soles?|barefoot|footwear|shoes?|boots?|socks?|stockings?|thigh[-_ ]?highs?|pantyhose|tights?|hosiery|legwear)\b|脚|足|裸足|鞋|袜/i;
+const GROUNDED_NO_DEFAULT_SHOES_RE = /\b(?:bed|bedroom|bath|bathroom|shower|pool|swim(?:ming)?|beach|ocean|seaside|sand|yoga|massage|spa)\b|床|卧室|浴室|浴缸|淋浴|泳池|游泳|海滩|海边|沙滩|瑜伽|按摩/i;
+// 0.7.9: lying/sitting/bed scenes that merely include the feet are NOT foot
+// close-ups. They still must not receive the old ten-toes/detailed-feet stack,
+// but they must not get the "feet planted beneath the body" stance sentence
+// either. Suppression and stance are therefore separate decisions.
+const FOOT_SHOWCASE_EXCEPTION_RE = /\b(?:foot\s*focus|toe\s*focus|feet\s*focus|foot close[- ]?up|feet close[- ]?up|close-up on feet|foot worship|licking (?:her |his |the )?(?:foot|feet|toes)|soles?\s+(?:facing|toward|to|at|visible|shown|presented)|showing (?:the )?soles|presenting (?:her |his )?(?:foot|feet)|foot in (?:the )?foreground|feet? (?:toward|at|near) (?:the )?(?:viewer|camera|screen)|toes? (?:toward|at|near|in) (?:the )?(?:viewer|camera|screen|foreground))\b/i;
+const FOOT_SHOWCASE_EXCEPTION_ZH_RE = /脚趾?特写|足部特写|脚底朝|脚掌朝|脚底对|脚尖朝(?:着)?镜头|展示(?:脚|足)|脚底(?:特写|可见)|脚在(?:前景|最前)/;
+function shouldSuppressOrdinaryFootShowcase(prompt, styleId = "") {
+  const id = String(styleId || ""), text = String(prompt || "");
+  if (!ORDINARY_FOOT_GUARD_STYLE_IDS.has(id) || !text) return false;
+  if (hasMultiPersonSubject(text)) return false;
+  // Do not inject foot-related prose into a prompt that never mentioned feet,
+  // footwear, hosiery or legwear. Doing so primes the model to make feet/soles
+  // prominent even when the user asked only for a seated/standing portrait.
+  if (!GROUNDED_FOOT_TOPIC_RE.test(text) || !GROUNDED_FRAME_RE.test(text)) return false;
+  if (FOOT_SHOWCASE_EXCEPTION_RE.test(text) || FOOT_SHOWCASE_EXCEPTION_ZH_RE.test(text)) return false;
+  return true;
+}
+// When a realistic full-body scene never mentions feet, footwear or hosiery,
+// UltraReal/Anima defaults to bare feet and can even put them on furniture.
+// A small, early, ordinary-clothing default fixes the observed composition
+// without adding any toe/anatomy showcase or overriding explicit foot requests.
+function addGroundedShoeDefault(prompt, styleId = "", multiRequested = false) {
+  const id = String(styleId || ""), text = String(prompt || "");
+  if (multiRequested || !REALISTIC_STYLE_IDS.has(id) || !text) return text;
+  if (GROUNDED_FOOT_TOPIC_RE.test(text) || GROUNDED_NO_DEFAULT_SHOES_RE.test(text)) return text;
+  if (!/\bfull[- ]?body\b|全身/i.test(text)) return text;
+  if (!/\b(?:standing|sitting|seated|walking|stepping|waiting)\b|站立|站着|坐着|坐在|坐着|行走|走路/i.test(text)) return text;
+  if (GROUNDED_EXCEPTION_RE.test(text) || GROUNDED_EXCEPTION_ZH_RE.test(text) || GROUNDED_CAMERA_RE.test(text)) return text;
+  const subject = /\b(?:one|1)\s+(?:adult\s+)?(?:woman|female character)\b/i;
+  if (!subject.test(text)) return text;
+  return text.replace(subject, (match) => `${match}, wearing simple closed-toe shoes with both feet flat on the floor,`);
+}
 function isRealisticGroundedPose(prompt, styleId = "") {
   const id = String(styleId || ""), text = String(prompt || "");
   if (!ORDINARY_FOOT_GUARD_STYLE_IDS.has(id) || !text) return false;
   if (hasMultiPersonSubject(text)) return false;
-  if (!GROUNDED_FRAME_RE.test(text)) return false;
+  if (!GROUNDED_FOOT_TOPIC_RE.test(text) || !GROUNDED_FRAME_RE.test(text)) return false;
   if (GROUNDED_EXCEPTION_RE.test(text) || GROUNDED_EXCEPTION_ZH_RE.test(text) || GROUNDED_CAMERA_RE.test(text)) return false;
   return true;
 }
 function applyGroundedStanceGuidance(prompt, negative, styleId = "") {
   const raw = String(prompt || ""), neg = String(negative || "");
   if (!isRealisticGroundedPose(raw, styleId) || raw.includes("natural grounded foot placement")) return { prompt: raw, negative: neg };
+  // Idempotent even when the positive posture prose is intentionally omitted
+  // (minimal realistic path): a second call must not duplicate the negative.
+  if (neg.includes("(feet lifted toward the camera:1.3)")) return { prompt: raw, negative: neg };
+  // UltraReal's renderer now writes a natural-language scene that already
+  // contains the requested grip/foot placement. Do not append another
+  // paragraph of posture prose on top of it; keep only the negative guards.
+  const realisticMinimal = REALISTIC_STYLE_IDS.has(String(styleId || "")) && !hasMultiPersonSubject(raw);
   const moving = /\b(?:walking|steps?|stepping|striding)\b|行走|走路/i.test(raw);
+  const defaultShoes = /wearing simple closed-toe shoes with both feet flat on the floor/i.test(raw);
   const phrase = moving
     ? "natural grounded foot placement for the requested action, feet stay beneath the body in normal stepping contact with the supporting surface and are never lifted toward the camera; no foot is presented sole-first to the viewer."
     : "natural grounded foot placement for the requested pose, both feet rest naturally in their normal position on the supporting surface beneath the body, feet stay down and are never lifted toward the camera; no foot is presented sole-first to the viewer.";
+  const fullBody = /\bfull[- ]?body\b|全身/i.test(raw);
+  const defaultExtras = defaultShoes
+    ? ", (one bare foot:1.4), (single visible bare foot:1.4), (mismatched shoes:1.35), (one shoe missing:1.4), (one foot shod and one foot bare:1.4), (asymmetrical footwear:1.3)"
+    : "";
+  const frameExtras = fullBody
+    ? ", (cropped head:1.45), (cut off head:1.45), (head out of frame:1.4), (face out of frame:1.4), (top of head cropped:1.35), (feet cut off:1.3)"
+    : "";
   return {
-    prompt: `${raw.replace(/,\s*$/, "")}, ${phrase}`,
-    negative: neg ? `${GROUNDED_NEG}, ${neg}` : GROUNDED_NEG,
+    prompt: realisticMinimal ? raw : `${raw.replace(/,\s*$/, "")}, ${phrase}`,
+    negative: `${GROUNDED_NEG}${defaultShoes ? ", (barefoot:1.45), (bare feet:1.45), (bare toes:1.35), (shoes off:1.3), (removed shoes:1.3), (feet in the foreground:1.4), (soles facing the viewer:1.4), (feet on furniture:1.35), (legs crossed:1.3), (cross-legged:1.3)" : ""}${defaultExtras}${frameExtras}${neg ? ", " + neg : ""}`,
   };
 }
 
@@ -1294,6 +1350,9 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   const multiRequested = Math.max(0, Number(payload.multiCharacterCount) || 0) >= 2
     || /\b(?:[2-9]\d*\s*(?:girls?|boys?|women|men|people|characters?)|multiple\s+(?:girls|boys|women|men|people)|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:adult\s+)?(?:women|girls|men|boys|people|characters?))\b/i.test(prompt)
     || /(?:^|,\s*)(?:group|couple|duo|trio)(?=\s*(?:,|$))/i.test(prompt);
+  // Realism single-person policy (0.7.9): trust the natural-language scene
+  // instead of piling legacy anchors onto it.
+  const realisticMinimal = REALISTIC_STYLE_IDS.has(styleId) && !multiRequested;
 
 // 单人硬约束：声明 solo/1girl 时把「多人」负面前置
   // （负面太长会被编码器截断，放末尾等于没写）
@@ -1338,6 +1397,11 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
       try { send("flow:progress", { stage: `单人请求：已移除多余角色 ${cleaned.droppedCharacters.join(", ")}`, progress: 0.03 }); } catch {}
     }
   } catch {}
+
+  // ⓪a A grounded full-body request that says nothing about feet/footwear/hosiery
+  // used to get bare feet placed on furniture by the finetune. Default ordinary
+  // shoes early (not at the tail) and keep every explicit foot request untouched.
+  if (!multiRequested) prompt = addGroundedShoeDefault(prompt, styleId, multiRequested);
 
   // ⓪b "barefoot + thighhighs/pantyhose/stockings" means no shoes with hosiery-covered
   // toes, never stocking legs ending in naked feet. Normalize before anatomy guards
@@ -1413,8 +1477,9 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
   // detailed-feet/toes/sole showcase stack below: it made the subject lift a
   // foot toward the camera to satisfy the anchor even though the requested pose
   // was standing/sitting with feet down.
-  const suppressFootShowcase = isRealisticGroundedPose(prompt, styleId);
   const singleFootCloseup = REALISTIC_STYLE_IDS.has(String(payload.style || "")) && promptRequestsSingleFootCloseup(prompt);
+  const explicitFootFocus = REALISTIC_STYLE_IDS.has(String(payload.style || "")) && promptRequestsFootFocus(prompt);
+  const suppressFootShowcase = (realisticMinimal && !singleFootCloseup && !explicitFootFocus) || isRealisticGroundedPose(prompt, styleId) || shouldSuppressOrdinaryFootShowcase(prompt, styleId);
   // A full-body UltraReal prompt such as "full body, barefoot, detailed feet"
   // asks for ordinary feet inside the whole-body composition, not a foot
   // close-up. The legacy multi-hundred-token toe/hand anchor stack used to pull
@@ -1486,7 +1551,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     }
   }
   {
-    const digitGuide = applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet || suppressFootShowcase, multiSubject: multiRequested, styleId });
+    const digitGuide = applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet || suppressFootShowcase, skipHands: realisticMinimal, multiSubject: multiRequested, styleId });
     prompt = digitGuide.prompt;
     negative = digitGuide.negative;
   }
@@ -1546,7 +1611,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     const isRealSimulation = String(payload.style || "") === "real-simulation" || String(payload.style || "") === "semi-real-simulation" || String(payload.style || "") === "ultrareal";
     const wantsSharpAnatomyFocus = isRealSimulation && /\b(?:sharp focus on (?:the )?(?:hands? and feet|hands?|feet|foot)|deep focus|entire body in focus)\b/i.test(prompt);
     let DEFAULT_STYLE = isRealSimulation
-      ? ["film still", "detailed background", "shallow depth of field", "dynamic composition", "detailed eyes"]
+      ? (realisticMinimal ? [] : ["film still", "detailed background"])
       : isFineTexture
       ? ["film still", "detailed background", "anamorphic", "professional illustration", "dynamic composition", "depth of field", "detailed eyes"]
       : ["film still", "detailed background", "anamorphic", "anime cel shading", "flat colors", "clean lineart", "2D animation key visual", "professional illustration", "dynamic composition", "depth of field", "detailed eyes"];
@@ -1609,7 +1674,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     // controlled realism candidates. Earlier insertion diluted the single-subject
     // sentence and let ultrareal/semi split back into two women on the same seed.
     const realismSingle = !multiRequested && promptRequestsSingleHuman(prompt);
-    const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle, { skipFootShowcase: suppressFootShowcase });
+    const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle, { skipFootShowcase: suppressFootShowcase, skipSubjectAnchor: realisticMinimal });
     prompt = realismGuide.prompt;
     negative = realismGuide.negative;
   }
@@ -1641,7 +1706,7 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
       prompt = multiGuide.prompt;
       negative = multiGuide.negative;
     }
-    if (ultrarealIncidentalFeet && promptRequestsSingleHuman(prompt) && !prompt.includes("single continuous full-body frame")) {
+    if (!realisticMinimal && ultrarealIncidentalFeet && promptRequestsSingleHuman(prompt) && !prompt.includes("single continuous full-body frame")) {
       prompt += ", " + ULTRAREAL_FULL_BODY_POS;
     }
     prompt = UltrarealTuning.addHairGuidance(prompt);
@@ -1652,6 +1717,16 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     const trigger = normalizeUltrarealTrigger(prompt, negative);
     prompt = trigger.prompt;
     negative = trigger.negative;
+  }
+  if (styleId === "real-simulation" || styleId === "semi-real-simulation") {
+    // These two presets now share the UltraReal natural-scene core. The renderer
+    // already added it in normal UI flows; keep this tail call idempotent for
+    // API/direct callers, then add only the material/hair/light finish. All of
+    // the old foot/hand/anchor stacks above are already skipped for single
+    // subjects via realisticMinimal (0.7.9).
+    prompt = UltrarealTuning.addRealismGuidance(UltrarealTuning.cleanPrompt(prompt));
+    prompt = UltrarealTuning.addHairGuidance(prompt);
+    prompt = UltrarealTuning.addLightingGuidance(prompt);
   }
 
   // 反向词：压掉白边/重影/贴纸描边
@@ -2601,7 +2676,7 @@ async function runComfy(payload) {
     if (payload.modelMode === "checkpoint" && payload.checkpoint && Array.isArray(caps.checkpoints) && !caps.checkpoints.includes(payload.checkpoint)) {
       throw new Error(`当前画风需要 Checkpoint：${payload.checkpoint}，但运行环境没有列出这个文件。请改用基础 Anima 画风，或把该 Checkpoint 放入 ComfyUI 的 models\\checkpoints 目录并重启引擎。`);
     }
-    const strictStyleUnet = ["ultrareal", "semi-real-simulation"].includes(String(payload.style || ""));
+    const strictStyleUnet = ["ultrareal", "real-simulation", "semi-real-simulation"].includes(String(payload.style || ""));
     if (strictStyleUnet && payload.unet && Array.isArray(caps.unets) && !caps.unets.includes(payload.unet)) {
       throw new Error(`当前画风需要专用底模：${payload.unet}，但运行环境没有列出这个文件。请改用“Anima 基础 / 平面赛璐珞 / 2.5D 厚涂”等基础画风，或先安装该底模并重启引擎。`);
     }

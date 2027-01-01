@@ -100,9 +100,9 @@
     "2.5d-thick": { unet: "anima-base-v1.0.safetensors" },
     "2.5d-thick-soft": { unet: "anima-base-v1.0.safetensors" },
     "fine-texture": { unet: "anima-base-v1.0.safetensors", loraStrength: 1 },
-    "real-simulation": { unet: "anima-base-v1.0.safetensors", loraStrength: 1 },
+    "real-simulation": { unet: "Anima_UltraReal_finetune_v3.safetensors", loraStrength: 0 },
     "ultrareal": { unet: "Anima_UltraReal_finetune_v3.safetensors", loraStrength: 0 },
-    "semi-real-simulation": { unet: "Anima-2.9B-preview-v1.safetensors", loraStrength: 1 },
+    "semi-real-simulation": { unet: "Anima_UltraReal_finetune_v3.safetensors", loraStrength: 1 },
     "gal-3d": { modelMode: "checkpoint", checkpoint: "MeinaMix-V10.safetensors" },
     "ririko-cel": { unet: "anima-base-v1.0.safetensors" },
     "mushroom-moe": { unet: "anima-base-v1.0.safetensors" },
@@ -119,8 +119,12 @@
       label: "半现实模拟",
       artists: [],
       tags: "RAW photograph of a real human woman, real human woman, real human, photorealistic, documentary photo, 35mm film, candid photo, natural skin texture, visible pores, realistic eyelashes, real eyes, individual hair strands, realistic fabric texture, woven cloth, real interior, natural daylight, neutral white balance, natural color, sharp focus, unretouched photo",
-      hint: "半现实模拟：真兽耳/尾巴等角色设定的半写实真实质感摄影（不是穿戴道具）",
+      hint: "半现实模拟：与 UltraReal 同用写实微调底模，保留 _40 质感 LoRA 栈；自然语言单主体场景、真实人脸，材质收尾比现实模拟更柔和",
       negative: "anime, anime style, anime face, anime eyes, anime drawing, 2d, 2d anime, illustration, drawing, painting, digital painting, sketch, cel shading, cel-shaded, cartoon, comic, manga, 3D anime, 3D render, CGI, semi-realistic anime, stylized, figurine, doll, plastic skin, porcelain skin, waxy, overly smooth skin, oversized eyes, artificial, flat lighting, warm golden hour, sepia, oil painting, blurry, low quality, bad anatomy, extra fingers, deformed hands, headband, hairband, earmuffs, headphones, headset, costume ears, fake ears, plastic ears, plush ears, cosplay prop",
+      // 0.7.9 audit: on the swapped UltraReal base, this stack did not duplicate
+      // any of the 9 checked semi-real seeds and gives it a distinct softer
+      // material/finish from real-simulation. Keep it for semi only; real-sim
+      // dropped the stack after seed 20270923 duplicated with the combination.
       loraStack: [
         { name: "anima_context_detailer_base10_40.safetensors", strength: 0.75 },
         { name: "anima-base-1-light-concepts-v31_40.safetensors", strength: 0.70 },
@@ -187,20 +191,20 @@
       label: "现实模拟",
       artists: [],
       tags: "RAW photograph of a real human woman, real human woman, real human, photorealistic, documentary photo, 35mm film, candid photo, natural skin texture, visible pores, realistic eyelashes, real eyes, individual hair strands, realistic fabric texture, woven cloth, real interior, natural daylight, neutral white balance, natural color, sharp focus, unretouched photo",
-      hint: "现实模拟：把二次元角色还原为真实质感的真人化角色摄影（保留真实兽耳/尾巴等角色设定，不是穿戴道具）",
+      hint: "现实模拟：UltraReal 写实微调底模、无 LoRA；自然语言单主体场景与真实人脸，保留真实兽耳/尾巴等角色设定；不再加载旧质感栈",
       negative: "anime, anime style, anime face, anime eyes, anime drawing, 2d, 2d anime, illustration, drawing, painting, digital painting, sketch, cel shading, cel-shaded, cartoon, comic, manga, 3D anime, 3D render, CGI, semi-realistic anime, stylized, figurine, doll, plastic skin, porcelain skin, waxy, overly smooth skin, oversized eyes, artificial, flat lighting, warm golden hour, sepia, oil painting, blurry, low quality, bad anatomy, extra fingers, deformed hands, headband, hairband, earmuffs, headphones, headset, costume ears, fake ears, plastic ears, plush ears, cosplay prop",
-      loraStack: [
-        { name: "anima_context_detailer_base10.safetensors", strength: 0.75 },
-        { name: "anima-base-1-light-concepts-v31.safetensors", strength: 0.70 },
-        { name: "@skintextureV1.safetensors", strength: 0.75 },
-      ],
-      loraStrength: 1,
+      // 0.7.9: the UltraReal finetune owns skin/material realism. This old
+      // Anima-base stack duplicated a full-body figure on seed 20270923 with
+      // the new base, so real-simulation is LoRA-free and never inherits the
+      // configured global LoRA.
+      loraStack: [],
+      loraStrength: 0,
     },
     "ultrareal": {
       label: "插件现实模拟",
       artists: [],
       tags: "@dslr_photo @professional_photo @sfw @candid_photo @available_light",
-      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；不继承全局 LoRA；用 loli/petite/baby/tall 等词明确年龄体型，已内置材质/发丝引导",
+      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；自然语言单主体场景放前、默认自然发丝，不继承全局 LoRA；用 loli/petite/baby/tall 等词明确年龄体型",
       negative: "anime, anime style, anime face, anime eyes, 2d, illustration, drawing, painting, cartoony, cgi, low quality, blurry, bad anatomy, extra fingers, watermark, text, plastic skin, waxy skin, porcelain skin, overly smooth skin, synthetic skin, doll-like face, (anime hair:1.4), (cel-shaded hair:1.4), (smooth ribbon-like hair:1.3), (flat hair sheets:1.3), (solid hair chunks:1.3), (helmet hair:1.35), (solid hair mass:1.4), (hard plastic shine:1.25), (overly glossy hair:1.3), (overexposed:1.35), (blown-out highlights:1.35), (clipped white highlights:1.3), (washed-out skin:1.25), (inconsistent shadows:1.3), (floating shadow:1.25), (flat lighting:1.25), (ugly face:1.25), (deformed face:1.3), (grotesque facial distortion:1.25), (cross-eyed:1.25), (uncanny valley face:1.2), (bad teeth:1.2), asymmetrical eyes, distorted facial features",
       loraStack: [],
       loraStrength: 0,
@@ -765,6 +769,12 @@
       .replace(/\bsolo\b/gi, "")
       .replace(/\bPROMPT\s*[:：]\s*/gi, "")
       .replace(/\b(?:masterpiece|best quality|high quality|highres|absurdres|ultra detailed|very aesthetic|score_\d+|safe)\b/gi, "")
+      // Booru detail words inflate realism prompts and bias Anima toward
+      // anime/anatomy-count priors. Skin, eyes, hair and hands are already
+      // described by the realism style and the actual scene; keep the
+      // content-specific details such as "detailed scar" but drop these
+      // generic quality tags.
+      .replace(/\bdetailed (?:eyes?|hair|hands?|fingers?|skin|face|toes?|feet|foot|eyelashes)\b/gi, "")
       .replace(/\b(?:professional illustration|illustration|anime style|anime face|anime coloring|anime|2d anime|2d|cel[- ]shading|flat colors|superflat|cartoon|comic|manga|serafuku|thick paint|oil painting|watercolor|sketch|clean soft lineart|lineart|2\.5d|semi-realistic|pseudo-3d shading|soft airbrushed shading|glossy specular skin|glossy skin|clean soft|cinematic lighting|cinematic rendering|subtle gradients|soft gradients|animation key visual|3d render|cgi)\b/gi, "")
       .replace(/,\s*,/g, ", ")
       .replace(/\(\s*\)/g, "")
@@ -827,6 +837,17 @@
     return withUltrarealTrigger(out);
   }
 
+  // The two built-in realistic presets now use the same model-card structure as
+  // UltraReal: photographic style prefix, a natural single-subject scene
+  // sentence, then the user's own scene content. This avoids tag-soup creating
+  // duplicated figures or cropping the face on full-body requests.
+  function prepareRealSimulationPrompt(text) {
+    let out = guardRealSimulationPrompt(text);
+    const tuning = globalThis.LumenUltrarealTuning;
+    if (tuning?.addRealismGuidance) out = tuning.addRealismGuidance(out);
+    return out;
+  }
+
   function composeFreePrompt(style, options = {}) {
     const multi = options?.multiCharacter?.optimized ? options.multiCharacter : null;
     const rawUserText = promptSectionsFromInput().positive.trim();
@@ -835,7 +856,7 @@
     const base = [styleSuffix(style), userText].filter(Boolean).join(", ");
     let composed = state.style === "ultrareal"
       ? prepareUltrarealPrompt(base)
-      : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(base) : base);
+      : (["real-simulation", "semi-real-simulation"].includes(state.style) ? prepareRealSimulationPrompt(base) : base);
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
     const povAnchors = visionPovAnchors(state.visionContext, composed);
@@ -925,7 +946,7 @@
       .join(", ");
     let composed = state.style === "ultrareal"
       ? prepareUltrarealPrompt(normalizedPrompt)
-      : (["real-simulation", "semi-real-simulation"].includes(state.style) ? guardRealSimulationPrompt(normalizedPrompt) : normalizedPrompt);
+      : (["real-simulation", "semi-real-simulation"].includes(state.style) ? prepareRealSimulationPrompt(normalizedPrompt) : normalizedPrompt);
     const anchors = visionFootCloseupAnchors(state.visionContext, composed);
     if (anchors) composed += ", " + anchors;
     const povAnchors = visionPovAnchors(state.visionContext, composed);
@@ -1483,7 +1504,7 @@
     renderStyleAvailability();
   }
 
-  const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal"]);
+  const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal", "real-simulation", "semi-real-simulation"]);
   // Single source of truth for the renderer's effective style LoRA:
   // - explicit style/model LoRA or stack (all modern styles own their LoRA),
   // - legacy 2.5D thick/soft may inherit the configured global LoRA,
@@ -8062,7 +8083,7 @@ async function characterFactsByTag(tag) {
     sanitizeStoryPrompt(styleId, prompt) {
       const text = String(prompt || "");
       if (styleId === "ultrareal") return prepareUltrarealPrompt(text);
-      if (["real-simulation", "semi-real-simulation"].includes(styleId)) return guardRealSimulationPrompt(text);
+      if (["real-simulation", "semi-real-simulation"].includes(styleId)) return prepareRealSimulationPrompt(text);
       return text;
     },
     async resolveCharacters(text) {

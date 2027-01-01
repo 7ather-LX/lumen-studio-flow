@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.7.8；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.7.8", "package version");
-  assert(tut.includes("v0.7.8") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.7.9；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.7.9", "package version");
+  assert(tut.includes("v0.7.9") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.7.8") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.7.9") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -207,8 +207,6 @@ add("v0.7.8 group/couple of objects 误判修复：帮助与教程同步说明�
     "group/couple of objects 误判多人修复（v0.7.8）",
     "group of books 与 couple of lamps 不再误判",
     "qa-foot-regression.cjs 扩到 9 项",
-    "GUIDE · v0.7.8",
-    "本页是 v0.7.8 的界面速查",
     "RELEASE_NOTES_0.7.8.md",
     "REPORT-v0.7.8.md",
   ]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.8 advice: ${s}`);
@@ -219,6 +217,42 @@ add("v0.7.8 group/couple of objects 误判修复：帮助与教程同步说明�
     "docs/STYLE_TUNING.md 第 14 节",
     "RELEASE_NOTES_0.7.8.md",
   ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.8 advice: ${s}`);
+});
+
+add("v0.7.9 真实系自然语言核心：帮助与教程同步说明删改、底模切换、默认鞋、发丝与安全实测", () => {
+  for (const s of [
+    "真实系三画风自然语言核心与精简管线（v0.7.9）",
+    "A natural single-subject photograph of ...",
+    "主进程对真实系单人跳过旧手部/脚部/全身正向堆叠",
+    "wearing simple closed-toe shoes with both feet flat on the floor",
+    "real-simulation 移除旧三层质感 LoRA（避免 seed 20270923 复制）",
+    "semi-real-simulation 保留 _40 三层栈做柔和收尾",
+    "natural human hair",
+    "20/20",
+    "promptRequestsFootFocus",
+    "裸足足趾结构未解决",
+    "每只脚 6 趾",
+    "GUIDE · v0.7.9",
+    "本页是 v0.7.9 的界面速查",
+    "RELEASE_NOTES_0.7.9.md",
+    "REPORT-v0.7.9.md",
+  ]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.9 advice: ${s}`);
+  for (const s of [
+    "20.25 v0.7.9",
+    "realisticMinimal",
+    "Anima_UltraReal_finetune_v3",
+    "wearing simple closed-toe shoes with both feet flat on the floor",
+    "seed 20270923 复制两个相同女人",
+    "20/20",
+    "promptRequestsFootFocus",
+    "foot_anima_v4",
+    "裸足足趾结构未达标、未解决",
+    "每只脚均为 6 趾",
+    "临时 foot LoRA 试验已回滚",
+    "docs/STYLE_TUNING.md 第 15 节",
+    "RELEASE_NOTES_0.7.9.md",
+    "REPORT-v0.7.9.md",
+  ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.9 advice: ${s}`);
 });
 
 let pass=0;

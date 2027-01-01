@@ -68,7 +68,7 @@ test("主进程接线：新画风在构建前净化提示词并追加专属收�
   assert(main.includes("if (legacyStyle) {\n    const askedWatercolor") || main.includes("if (legacyStyle) {"));
   assert(main.includes('const configFallback = loraPolicy === "legacy" && payload.storyStudio !== true;'));
   assert(main.includes('const loraName = loraPolicy === "none" ? "" : String(payload.lora || (configFallback ? config.lora : "") || "").trim();'));
-  assert(main.includes('const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal"]);'));
+  assert(main.includes('const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal", "real-simulation", "semi-real-simulation"]);'));
   assert(main.includes('const loraPolicy = NO_GLOBAL_LORA_STYLES.has(styleId) ? "none"'));
   assert(main.includes("if (strength > 0) {\n        appliedLora = loraName;") && main.includes("lora: appliedLora,\n    loraStrength: appliedLoraStrength,"));
   assert(main.includes('if (styleId === "chibi" && soloRequested)') && main.includes("extra head, duplicate head"));

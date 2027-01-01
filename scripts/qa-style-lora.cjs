@@ -19,12 +19,12 @@ function loraApi(config) {
 let pass = 0;
 const test = (name, fn) => { try { fn(); pass += 1; console.log("PASS ", name); } catch (error) { console.log("FAIL ", name, "::", error?.stack || error); process.exitCode = 1; } };
 
-test("画风 LoRA 能力矩阵：2.5D 厚涂/柔光可继承全局 LoRA；无 LoRA 画风与 UltraReal 保持 0/禁用", () => {
+test("画风 LoRA 能力矩阵：2.5D 厚涂/柔光可继承全局 LoRA；real/ultra 无 LoRA，semi 保留自己的校准栈", () => {
   const info = loraApi({ lora: "25d_anima_v1.safetensors", loraStrength: 1 });
   const active = Object.keys(STYLES).filter((id) => info(id).usesLora);
   assert.deepEqual(active.sort(), [
     "2.5d-thick", "2.5d-thick-soft", "25d-lora", "bilibili-25d", "bilibili-cel", "bilibili-moe",
-    "fine-texture", "gal-3d", "mushroom-moe", "painterly", "real-simulation", "ririko-cel",
+    "fine-texture", "gal-3d", "mushroom-moe", "painterly", "ririko-cel",
     "semi-real-simulation", "target-25d",
   ].sort());
   const globalStyles = active.filter((id) => info(id).source === "global").sort();
@@ -41,6 +41,8 @@ test("画风 LoRA 能力矩阵：2.5D 厚涂/柔光可继承全局 LoRA；无 Lo
   }
   assert.equal(info("painterly").source, "style"); assert.equal(info("painterly").defaultStrength, 0.55);
   assert.equal(info("fine-texture").source, "stack"); assert.equal(info("fine-texture").defaultStrength, 1);
+  assert.equal(info("real-simulation").usesLora, false, "real-simulation dropped its old incompatible stack");
+  assert.equal(info("semi-real-simulation").source, "stack"); assert.equal(info("semi-real-simulation").defaultStrength, 1);
   const noGlobal = loraApi({ lora: "", loraStrength: 1 });
   assert.equal(noGlobal("2.5d-thick").usesLora, false, "without a configured global LoRA nothing is loaded or adjustable");
   assert.equal(noGlobal("fine-texture").usesLora, true, "explicit stacks remain adjustable");
@@ -49,7 +51,7 @@ test("画风 LoRA 能力矩阵：2.5D 厚涂/柔光可继承全局 LoRA；无 Lo
 
 test("渲染端：LoRA 解析、强度滑杆与预览/生成 payload 使用同一个强度", () => {
   for (const s of [
-    "function styleLoraInfo(styleId)", "function syncStyleStrengthUI(styleId)", "NO_GLOBAL_LORA_STYLES = new Set([\"ultrareal\"])",
+    "function styleLoraInfo(styleId)", "function syncStyleStrengthUI(styleId)", "NO_GLOBAL_LORA_STYLES = new Set([\"ultrareal\", \"real-simulation\", \"semi-real-simulation\"])",
     "state.config?.lora", "state.config?.loraStrength", "control.disabled = !info.usesLora",
     'syncStyleStrengthUI(state.style)', "loraStrength: Number($(\"#styleStrength\")?.value",
   ]) assert(app.includes(s), s);

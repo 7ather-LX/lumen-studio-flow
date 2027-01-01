@@ -133,17 +133,19 @@ test("UltraReal 专用负向：剔除跨画风反照片词、去重，不按服�
   assert.ok(noGarment.includes("portrait"), "多词负向标签被误删");
 });
 
-test("UltraReal 引导：全身用短材质标签、中近景用自然语言，按机位与明确材质内容条件启用", () => {
+test("UltraReal 引导：自然单主体句 + 紧凑材质标签，保留动作/材质且不全局成人化", () => {
   const full = UltrarealTuning.addRealismGuidance("one woman, long hair, white shirt, full body, beach");
+  assert.ok(full.startsWith("A natural single-subject photograph of one woman, alone in one continuous scene, full body, entire figure fully visible."), "全身缺自然单主体主句：" + full.slice(0, 180));
   assert.ok(full.includes("naturally pretty face") && full.includes("balanced harmonious facial features") && full.includes("clear expressive eyes"), "全身缺美观/协调面部引导");
   assert.ok(full.includes("healthy realistic skin") && full.includes("fine natural skin texture") && full.includes("subtle natural pores"), "全身缺皮肤真实材质");
   assert.ok(full.includes("realistic fabric texture") && full.includes("natural fabric folds") && full.includes("white shirt"), "全身缺服装布料描述");
   assert.ok(!/adult figure|long graceful legs|long legs/i.test(full), "不应全局强制成人化/长腿体型");
   assert.ok(!/head-to-body ratio|torso-to-leg proportions/i.test(full), "全身使用易触发双联参考图的比例表术语");
   assert.equal(UltrarealTuning.addRealismGuidance(full), full, "全身引导不幂等");
-  assert.ok(full.length < 420, "全身引导过长，易稀释主体约束");
+  assert.ok(full.length < 700, "全身引导过长，易稀释主体约束");
   const medium = UltrarealTuning.addRealismGuidance("one woman, white shirt, medium shot, bedroom");
-  assert.ok(medium.includes("natural candid photograph of the requested subject") && medium.includes("healthy realistic skin"), "中近景缺自然语言材质描述");
+  assert.ok(medium.startsWith("A natural single-subject photograph of one woman,"), "中近景缺自然单主体主句");
+  assert.ok(medium.includes("healthy realistic skin") && medium.includes("naturally pretty face"), "中近景缺自然材质/面部标签");
   assert.ok(!medium.includes("naturally long legs") && !medium.includes("long graceful legs"), "中景被强塞腿长");
   assert.equal(UltrarealTuning.addRealismGuidance(medium), medium, "中近景引导不幂等");
   const jelly = UltrarealTuning.addRealismGuidance("one woman, white shirt, full body, semi-transparent jelly-like skin texture");
@@ -163,10 +165,13 @@ test("娇小角色保留：玛丽/星野用娇小体型词，其他角色不全�
   assert.ok(!/petite|short stature/i.test(UltrarealTuning.addRealismGuidance("one woman, takanashi hoshino (blue archive), tall woman, white shirt, full body")), "用户明确高挑时仍强加娇小");
 });
 
-test("UltraReal 发丝真实化：尾端自然语言发丝细节、幂等，跳过光头/无人", () => {
+test("UltraReal 发丝真实化：默认走自然发丝，显式假发才用 cosplay wig 引导，幂等且跳过光头/无人", () => {
   const base = "one female character, takanashi hoshino (blue archive), pink hair, very long hair, white shirt, full body";
   const hair = UltrarealTuning.addHairGuidance(base);
-  for (const key of ["(realistic cosplay wig worn on the head:1.25)", "(fine synthetic wig fibers:1.3)", "wispy flyaway fibers", "loose stray fibers crossing the main locks", "slightly frizzy wig ends", "layered cut wig ends", "realistic wig hairline and part"]) assert.ok(hair.includes(key), `头发细节缺失：${key}`);
+  for (const key of ["natural human hair", "fine individual hair strands", "natural hairline", "soft varied highlights", "slight flyaways"]) assert.ok(hair.includes(key), `自然发丝细节缺失：${key}`);
+  assert.ok(!hair.includes("cosplay wig"), "未请求假发却被强加假发材质");
+  const wig = UltrarealTuning.addHairGuidance(base + ", cosplay wig");
+  for (const key of ["(realistic cosplay wig worn on the head:1.25)", "(fine synthetic wig fibers:1.3)", "wispy flyaway fibers", "loose stray fibers crossing the main locks", "slightly frizzy wig ends", "layered cut wig ends", "realistic wig hairline and part"]) assert.ok(wig.includes(key), `显式假发细节缺失：${key}`);
   assert.equal(UltrarealTuning.addHairGuidance(hair), hair, "头发引导不幂等");
   assert.equal(UltrarealTuning.addHairGuidance("one woman, bald, short beard, white shirt"), "one woman, bald, short beard, white shirt", "光头被强加头丝");
   assert.equal(UltrarealTuning.addHairGuidance("empty beach, blue sky, no people"), "empty beach, blue sky, no people", "无人场景被强加头发");
@@ -229,14 +234,24 @@ test("提示词拆分器仍支持中文负面标记且 UltraReal 触发词幂等
   assert.equal(twice, once);
 });
 
-test("UltraReal 不再继承全局 25D LoRA，UI 强度为 0，画风触发词保留", () => {
+test("现实系三画风统一 UltraReal 写实微调：real/ultra 无 LoRA，semi 保留校准栈，且都不继承全局 LoRA", () => {
   assert.equal(STYLE_MODELS.ultrareal.unet, "Anima_UltraReal_finetune_v3.safetensors");
+  assert.equal(STYLE_MODELS["real-simulation"].unet, "Anima_UltraReal_finetune_v3.safetensors");
+  assert.equal(STYLE_MODELS["semi-real-simulation"].unet, "Anima_UltraReal_finetune_v3.safetensors");
   assert.equal(STYLE_MODELS.ultrareal.loraStrength, 0);
   assert.equal(STYLES.ultrareal.loraStrength, 0);
+  assert.equal(STYLES["real-simulation"].loraStack.length, 0);
+  assert.equal(STYLE_MODELS["real-simulation"].loraStrength, 0);
+  assert.equal(STYLES["semi-real-simulation"].loraStack.length, 3);
+  assert.deepEqual(Array.from(STYLES["semi-real-simulation"].loraStack, (x) => x.name), ["anima_context_detailer_base10_40.safetensors", "anima-base-1-light-concepts-v31_40.safetensors", "@skintextureV1_40.safetensors"]);
+  assert.equal(STYLE_MODELS["semi-real-simulation"].loraStrength, 1);
   for (const token of ["@dslr_photo", "@professional_photo", "@sfw", "@candid_photo", "@available_light"]) assert.ok(STYLES.ultrareal.tags.includes(token), token);
   assert.ok(!STYLES.ultrareal.tags.includes("young East Asian woman"));
-  assert.ok(main.includes('const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal"]);'));
+  assert.ok(main.includes('const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal", "real-simulation", "semi-real-simulation"]);'));
+  assert.ok(app.includes('const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal", "real-simulation", "semi-real-simulation"]);'));
   assert.ok(main.includes('const loraPolicy = NO_GLOBAL_LORA_STYLES.has(styleId) ? "none"'));
+  assert.ok(main.includes('const strictStyleUnet = ["ultrareal", "real-simulation", "semi-real-simulation"].includes(String(payload.style || ""));'));
+  assert.ok(app.includes("function prepareRealSimulationPrompt(text)") && app.includes("prepareRealSimulationPrompt(base)") && app.includes("prepareRealSimulationPrompt(normalizedPrompt)"));
 });
 
 test("主进程触发词归一：从负向移出并只追加一次到正向末尾", () => {
@@ -303,7 +318,7 @@ test("真实系脸部+脚近景只约束一只可见脚，不再强塞双脚十�
   assert.ok(general.prompt.includes("two feet, ten toes"), "普通双脚场景被误伤");
   assert.equal(mainApi.promptRequestsSingleFootCloseup("1girl, foot focus, tongue out, both feet, two soles"), false);
   assert.ok(main.includes("REALISTIC_STYLE_IDS.has(String(payload.style || \"\")) && promptRequestsSingleFootCloseup(prompt)"));
-  assert.ok(main.includes("applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet || suppressFootShowcase, multiSubject: multiRequested, styleId })"));
+  assert.ok(main.includes("applyDigitAnatomyGuidance(prompt, negative, { singleVisibleFoot: singleFootCloseup, skipFeet: ultrarealIncidentalFeet || suppressFootShowcase, skipHands: realisticMinimal, multiSubject: multiRequested, styleId })"));
 });
 
 test("渲染器生成入口已用合并负向，真实系不再按词数丢弃短 tag", () => {
@@ -317,5 +332,24 @@ test("渲染器生成入口已用合并负向，真实系不再按词数丢弃�
   assert.ok(main.includes("...(Array.isArray(built.loraStack) && built.loraStack.length ? { loraStack: built.loraStack } : {}),"));
 });
 
-console.log(`\n${pass}/19 passed`);
-process.exit(pass === 19 ? 0 : 1);
+test("真实系自然场景句：保留动作、单主体与全身，默认平底鞋只在无脚/鞋/袜且非床浴等场景注入", () => {
+  const lead = UltrarealTuning.addRealismGuidance("one adult woman sitting upright on a wooden chair reading an open red book, full body, navy cardigan");
+  assert.ok(lead.startsWith("A natural single-subject photograph of one adult woman sitting upright on a wooden chair reading an open red book, alone in one continuous scene, full body, entire figure fully visible, wearing simple closed-toe shoes with both feet flat on the floor."), lead.slice(0, 280));
+  const bed = UltrarealTuning.addRealismGuidance("one adult woman lying on a white bed, white lace thighhighs, full body");
+  assert.ok(bed.includes("lying on a white bed") && !bed.includes("wearing simple closed-toe shoes"), "有床/袜类上下文仍被默认平底鞋覆盖");
+  const socks = UltrarealTuning.addRealismGuidance("one adult woman sitting on a chair, white thighhighs, full body");
+  assert.ok(!socks.includes("wearing simple closed-toe shoes"), "显式袜类请求被默认鞋覆盖");
+});
+
+test("真实系单主体精简管线接线：跳过大段正向手/脚/全身锚点与旧默认风格词，保留负向和材质收尾", () => {
+  assert.ok(main.includes('const realisticMinimal = REALISTIC_STYLE_IDS.has(styleId) && !multiRequested;'));
+  assert.ok(main.includes("skipHands: realisticMinimal"));
+  assert.ok(main.includes("skipSubjectAnchor: realisticMinimal"));
+  assert.ok(main.includes('? (realisticMinimal ? [] : ["film still", "detailed background"])'));
+  assert.ok(main.includes("if (!realisticMinimal && ultrarealIncidentalFeet"));
+  assert.ok(main.includes('if (styleId === "real-simulation" || styleId === "semi-real-simulation") {'));
+  assert.ok(main.includes("promptRequestsFootFocus(prompt)") && main.includes("!explicitFootFocus"));
+});
+
+console.log(`\n${pass}/21 passed`);
+process.exit(pass === 21 ? 0 : 1);

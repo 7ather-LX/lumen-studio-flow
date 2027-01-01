@@ -166,7 +166,7 @@ add("真实/半现实简写保留 one woman/alone，主进程可恢复反群像�
   const plain = applyRealismFootGuidance("one adult woman, black sweater, portrait", "blurry", "ultrareal");
   if (plain.prompt !== "one adult woman, black sweater, portrait" || plain.negative !== "blurry") throw new Error("普通不计脚部的人像被注入足部锚点");
   const tailGuard = main.indexOf("const realismSingle = !multiRequested && promptRequestsSingleHuman(prompt);");
-  const tailCall = main.indexOf('const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle, { skipFootShowcase: suppressFootShowcase });');
+  const tailCall = main.indexOf('const realismGuide = applyRealismFootGuidance(prompt, negative, String(payload.style || ""), realismSingle, { skipFootShowcase: suppressFootShowcase, skipSubjectAnchor: realisticMinimal });');
   const footGuardAt = main.indexOf("const footGuard = applyFootCloseupGuard(prompt, negative, styleId);");
   const styleAppendAt = main.indexOf("if (missing.length) prompt = prompt + \", \" + missing.join(\", \");");
   if (!(tailGuard > 0 && tailCall > tailGuard && footGuardAt > styleAppendAt && tailCall > footGuardAt)) throw new Error("真实系最终锚点必须在样例/去重/footGuard之后注入");

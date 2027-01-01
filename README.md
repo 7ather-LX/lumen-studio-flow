@@ -2,6 +2,19 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.7.9 主要更新 · 真实系三画风改为自然语言场景核心，删掉重复堆叠
+
+- **根因不是“负面词不够”**：UltraReal 模型卡要求 `[Prefix Tags] + [Natural Language Description] + [Suffix Tags & Score]`，旧链路却先喂标签汤，再在尾部堆手部大段、全身/单人多组加权锚点与旧 `film still` 默认词。打开书/站姿的最终提示词因此膨胀到 1844/1564 字符，并出现双人复制、裁脸、没提脚却脚底朝前。v0.7.9 在渲染端生成“单主体 + 具体动作 + 单人一连续场景 + 全身”的自然英语主句，动作从标签中恢复（含主语与动作同 tag 的写法）；主进程对真实系单主体跳过旧手部大段正向、脚部数趾/展示正向、全身加权块、重复单人锚点和 `film still`，只保留定向负向、材质/发丝/自然光影收尾。打开书/站姿分别缩到 1161/1146 字符。
+- **默认普通平底鞋，只用于完全没提脚的普通全身场景**：单人、真实系、含 full body、有坐/站/走等动作、没有脚/鞋/袜词、且不是床/浴/泳池/海滩/瑜伽等场景时，在人物主语后提前写 `wearing simple closed-toe shoes with both feet flat on the floor`；负向补 `(one bare foot:1.4)`、`(mismatched shoes:1.35)`、`(one foot shod and one foot bare:1.4)`、`(cropped head:1.45)`、`(head out of frame:1.4)` 等。显式裸足、袜类、脚姿、脚部特写与床浴场景完全不套，不改用户要求。
+- **现实模拟/半现实模拟换到底模**：两者从 `anima-base` / `Anima-2.9B` 切换到已在本机验证的 `Anima_UltraReal_finetune_v3`。`real-simulation` 清空旧三层质感 LoRA（该组合在 seed 20270923 复制出两个相同女人）；`semi-real-simulation` 保留 `_40` 三层 LoRA 栈以维持与其他现实系不同的柔和材质收尾（9 个已测 seed 未复制）。三个真实系预设都禁止继承设置里的全局/手动 25D LoRA；`real-simulation` 也加入专用底模严格校验。
+- **发丝默认改为自然真发**：只有显式写 `wig / cosplay wig / synthetic wig / 假发` 才用真实 cosplay 假发引导；默认是 `natural human hair, fine individual hair strands, natural hairline, soft varied highlights, slight flyaways`，不再把所有人强制成合成假发。
+- **安全成人回归（全部低像素 1024×768/768×1024、30 步、CFG6、完整日常服装、非性化提示词）**：
+  - UltraReal 打开书/站姿各 10 个 seed：20/20 单人物、脸部与全身完整入镜、双脚穿鞋落地、未见复制；其中 6 张高风险手部 3 倍放大抽查未见明显多指/融合。按人工目检口径，这组样本的核心结构验收 20/20 通过（超过 70% 目标；不是任意 seed/姿势的保证）。
+  - UltraReal 用户原场景的安全等价版（成年、白床、藏蓝短发青绿发梢、呆毛、金边眼镜、黑色高领长裙、白蕾丝过膝袜+深色渔网袜错配、双脚可见、卧室自然光）3/3 为真实人像、单人物、袜类错配与双脚可见，未见复制或动漫大眼。
+  - `real-simulation` 最终无 LoRA 版 9 张（白床 3、打开书 3、站姿 3）全部单人物/全身/真实照片脸；`semi-real-simulation` 保留校准栈 9 张（白床 3、打开书 3、站姿 3）全部真实人像且无复制。
+- **验证与边界**：`qa-foot-regression` 11/11、`qa-realism-fidelity` 21/21、`qa-realism-polish` 8/8、`qa-realism-anatomy` 16/16、`qa-style-batch` 8/8、`qa-style-lora` 3/3 通过。`real-simulation` 的下半身袜类细节、人物手部仍随 seed 变化；本版解决的是已复现的构图/重复/裁切/动漫底模/假发与堆叠问题，不能承诺任意高难姿势每 seed 解剖完美。
+- **明确未解决：显式裸足足趾结构**：UltraReal 的 20 张打开书/站姿图中脚被鞋或袜覆盖，**不能用来判定裸足足趾**。另做安全专项（成年、完整棉裤、非性化、双脚脚底/脚趾朝镜头特写）：无 LoRA 的 3 个 seed 放大核对每只脚均为 6 趾；`foot_anima_v4` 0.55 + `foot_study_style` 的 3 张、再叠加 CFG9 与更强多趾负向的 3 张仍见多趾。因此“裸足足趾结构正确”**未达标、未解决**；本版只恢复了显式脚部特写的专项结构引导，不再把它误当普通场景抑制。完整证据与剩余边界见 `REPORT-v0.7.9.md`。
+
 ## 0.7.8 主要更新 · 修正 group / couple of objects 被误判为多人
 
 - **v0.7.7 后发现的复发旁路**：主进程与渲染端有多处 `multiSubject / MULTIPLE_RE` 检查把任意 `group / couple / duo / trio` 都当成多人。单人提示只要出现 `a group of old books`、`a couple of lamps` 等普通场景词，就会被误判为多人，从而跳过单人“裸足+白袜 → 不穿鞋+袜包脚”归一，也跳过精细质感/真实模拟的普通脚部守卫，重新落入旧数趾堆叠。这可以解释为什么某些普通单人请求在 v0.7.7 之后仍像旧问题复发。

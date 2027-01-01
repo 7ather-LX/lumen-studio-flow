@@ -44,6 +44,8 @@
   const INFANT_RE = /\b(?:baby|babies|infant|infants|toddler|toddlers)\b|婴儿|幼儿|幼童/i;
   const NO_HUMAN_RE = /\b(?:no (?:people|person|humans?|women|men|girls|boys)|empty (?:room|beach|landscape|scene|street)|without (?:any )?(?:people|person|humans?))\b/i;
   const FULL_BODY_RE = /\b(?:full[- ]?body|fullbody|entire body|head[- ]to[- ]toe|from head to toe|whole body)\b/i;
+  const FOOT_TOPIC_RE = /\b(?:feet?|toes?|soles?|barefoot|footwear|shoes?|boots?|socks?|stockings?|thigh[-_ ]?highs?|pantyhose|tights?|hosiery|legwear)\b|脚|足|裸足|鞋|袜/i;
+  const NO_DEFAULT_SHOES_CONTEXT_RE = /\b(?:bed|bedroom|bath|bathroom|shower|pool|swim(?:ming)?|beach|ocean|seaside|sand|yoga|massage|spa)\b|床|卧室|浴室|浴缸|淋浴|泳池|游泳|海滩|海边|沙滩|瑜伽|按摩/i;
   const NON_NATURAL_SKIN_RE = /\b(?:jelly[- ]?like skin|slime skin|plastic skin|doll skin|porcelain skin|latex skin|rubber skin|metallic skin|glowing skin)\b/i;
   const BALD_RE = /\b(?:bald|baldness|shaved head|no hair|hairless head)\b/i;
   // UltraReal's finetune tends to adultify every full-body subject. Never apply
@@ -58,9 +60,9 @@
   const EXPLICIT_PETITE_RE = /\b(?:petite|small body|small frame|short stature|short height|small stature|loli|childlike body)\b|娇小|萝莉|小个子|矮小/i;
   const TALL_OR_MATURE_BODY_RE = /\b(?:tall|tall woman|adult woman|adult female|mature woman|mature female|older woman|leggy|long legs|mature body|curvy|hourglass|muscular|amazon|milf|large breasts|huge breasts)\b|高挑|长腿|大胸|丰满|成女|成熟女性/i;
   const NEUTRAL_AGE_OR_BUILD_RE = /\b(?:loli|petite|small body|small frame|short stature|short height|small stature|childlike|baby|babies|infant|infants|toddler|toddlers|child|children|kid|kids|little girl|little boy|teen|teenager|underage|adult woman|adult female|mature woman|mature female|older woman|elderly|milf|tall|tall woman|leggy|long legs|curvy|hourglass|muscular|amazon|large breasts|huge breasts)\b|娇小|萝莉|小个子|矮小|成女|成熟女性|高挑|长腿|大胸|丰满|婴儿|幼儿|幼童|儿童|少女/i;
-  const REALISM_MARKER = "natural candid photograph of the requested";
-  const FULLBODY_MARKER = "naturally pretty face";
-  const HAIR_GUIDANCE = "(realistic cosplay wig worn on the head:1.25), (fine synthetic wig fibers:1.3), (visible individual matte fibers:1.25), (soft sheen on synthetic fibers:1.15), (wispy flyaway fibers:1.25), (loose stray fibers crossing the main locks:1.2), (slightly frizzy wig ends:1.15), (layered cut wig ends:1.15), (subtle variation in fiber thickness:1.1), (realistic wig hairline and part:1.1)";
+  const NATURAL_LEAD_MARKER = "A natural single-subject photograph";
+  const COSPLAY_WIG_GUIDANCE = "(realistic cosplay wig worn on the head:1.25), (fine synthetic wig fibers:1.3), (visible individual matte fibers:1.25), (soft sheen on synthetic fibers:1.15), (wispy flyaway fibers:1.25), (loose stray fibers crossing the main locks:1.2), (slightly frizzy wig ends:1.15), (layered cut wig ends:1.15), (subtle variation in fiber thickness:1.1), (realistic wig hairline and part:1.1)";
+  const NATURAL_HAIR_GUIDANCE = "natural human hair, fine individual hair strands, natural hairline, soft varied highlights, slight flyaways";
   const DAYLIGHT_GUIDANCE = "Natural physically plausible daylight with one consistent sun direction, grounded contact shadows and cast shadows aligned to that direction, soft sky and ground bounce light in shaded areas, balanced exposure with unclipped highlights and readable shadow detail, natural color.";
   const LOWLIGHT_GUIDANCE = "Natural physically plausible lighting with one consistent light direction, grounded contact shadows and cast shadows aligned to that source, soft ambient bounce light in shaded skin and hair, balanced exposure with unclipped highlights and readable shadow detail, natural color.";
 
@@ -110,51 +112,64 @@
   // The finetune's model card asks for a natural-language core description.
   // Keep it non-ethnic and non-age-specific, and do not fight an explicitly
   // requested unusual skin material (jelly/metal/latex) or a child/group scene.
+  function naturalLead(original) {
+    const ageSensitive = EXPLICIT_PETITE_RE.test(original) || usesInfantSubject(original)
+      || /\b(?:child|children|kid|kids|teen|teenager|underage|little girl|little boy)\b/i.test(original)
+      || (PETITE_BUILD_HINTS.some((re) => re.test(original)) && !TALL_OR_MATURE_BODY_RE.test(original));
+    const subject = ageSensitive
+      ? "one female character"
+      : /\badult woman\b/i.test(original)
+        ? "one adult woman"
+        : ((/\b(?:one|1|single)\s+(?:adult\s+)?(?:woman|man|girl|boy|person|female character|male character)\b/i.exec(original) || ["one woman"])[0]);
+    const actionRe = /^(?:standing|sitting|seated|lying|walking|kneeling|running|leaning|reclining|squatting|crouching|jumping|floating|swimming|dancing)\b/i;
+    const subjectRe = /\b(?:one|1|single)\s+(?:adult\s+)?(?:woman|man|girl|boy|person|female character|male character)\b|\badult woman\b|\bone woman\b/i;
+    let pose = "";
+    for (const piece of pieces(original)) {
+      if (actionRe.test(piece)) { pose = piece; break; }
+      const match = subjectRe.exec(piece);
+      if (!match) continue;
+      const tail = piece.slice(match.index + match[0].length).replace(/^[\s,;:]+/, "");
+      if (actionRe.test(tail)) { pose = tail; break; }
+    }
+    pose = pose.slice(0, 180).trim();
+    const fullBody = FULL_BODY_RE.test(original);
+    const shoeClause = fullBody && !FOOT_TOPIC_RE.test(original) && !NO_DEFAULT_SHOES_CONTEXT_RE.test(original)
+      ? ", wearing simple closed-toe shoes with both feet flat on the floor"
+      : "";
+    return `A natural single-subject photograph of ${subject}${pose ? ` ${pose}` : ""}, alone in one continuous scene${fullBody ? ", full body, entire figure fully visible" : ""}${shoeClause}.`;
+  }
+
   function addRealismGuidance(text) {
     const original = String(text || "");
-    const lower = original.toLowerCase();
-    if (lower.includes(REALISM_MARKER)) return original;
-    if (lower.includes(FULLBODY_MARKER)) return original;
+    if (!original) return original;
     if (NO_HUMAN_RE.test(original) || !HUMAN_RE.test(original) || MULTIPLE_RE.test(original)) return original;
+    if (original.includes(NATURAL_LEAD_MARKER)) return original;
 
-    const unusualSkin = NON_NATURAL_SKIN_RE.test(original);
-    const fullBody = FULL_BODY_RE.test(original);
-    const hasGarment = pieces(original).some((piece) => GARMENT_RE.test(piece));
-    const explicitPetite = EXPLICIT_PETITE_RE.test(original);
-    const petite = explicitPetite || (PETITE_BUILD_HINTS.some((re) => re.test(original)) && !TALL_OR_MATURE_BODY_RE.test(original));
-    const buildTags = petite ? ["petite", "small frame", "short stature", "youthful facial features"] : [];
-
-    // Full-body prompts are especially sensitive to paragraph-length
-    // "proportion" prose on Anima: wording such as "head-to-body ratio" or
-    // "torso-to-leg proportions" can be read as a character reference sheet and
-    // split the figure into two panels. Use compact material tags for the
-    // full-body case; reserve the model-card-style natural-language paragraph
-    // for medium/close framing, where it cannot trigger a layout chart.
-    if (fullBody) {
-      const tags = ["naturally pretty face", "balanced harmonious facial features", "clear expressive eyes"];
-      if (unusualSkin) tags.push("photographic detail in the requested skin material");
-      else tags.push("healthy realistic skin", "fine natural skin texture", "subtle natural pores");
-      if (hasGarment) tags.push("realistic fabric texture", "natural fabric folds");
-      if (buildTags.length) tags.push(...buildTags);
-      return `${joinClean(pieces(original))}, ${tags.join(", ")}`;
-    }
-
-    const solo = /\b(?:one|single|1)\s+(?:adult\s+)?(?:woman|man|girl|boy|person|female|male)\b|\b(?:alone|solo female|single person|only one woman)\b/i.test(original);
-    const subject = "requested subject";
-    const facial = unusualSkin
-      ? "naturally pretty face, balanced harmonious facial features, clear expressive eyes, and photographic detail in the explicitly requested skin material"
-      : "naturally pretty face, balanced harmonious facial features, clear expressive eyes, and healthy realistic skin with fine natural texture and subtle pores";
-    const sentences = [
-      `A natural candid photograph of the ${subject}${solo ? ", alone in one continuous scene" : ""}, with ${facial}.`,
-    ];
-    if (solo) sentences.push("This is a single-subject portrait with one person in frame.");
-    if (hasGarment) {
-      sentences.push("The clothing keeps its requested design and color, with realistic woven fabric, seams, and natural folds.");
-    }
-    if (buildTags.length) sentences.push("The subject keeps a petite, small-framed, youthful appearance.");
-    sentences.push("Authentic candid photography, natural light, lifelike textures.");
-    const clean = joinClean(pieces(original));
-    return `${clean}, ${sentences.join(" ")}`.replace(/,\s*,/g, ", ").trim();
+    const parts = pieces(original);
+    // UltraReal's model card expects camera prefix tags first, then a natural
+    // language scene description, then the suffix. Keep the leading @ style
+    // prefix intact and put a single-subject scene sentence ahead of the tags.
+    let prefix = "";
+    if (parts[0] && /^@/.test(parts[0])) prefix = parts.shift();
+    const rest = joinClean(parts);
+    // A style header such as "RAW photograph of a real human woman" is not a
+    // scene sentence. Only skip the generated lead when the early text already
+    // names a concrete action (pure natural-language prompts) so the built-in
+    // realistic presets still receive a subject + pose sentence.
+    const early = rest.slice(0, 320);
+    const alreadyNatural = /\b(?:photograph|photo|portrait)\s+of\b/i.test(early)
+      && /\b(?:standing|sitting|seated|lying|lying down|walking|kneeling|running|leaning|reclining|squatting|crouching|jumping|floating|swimming|dancing|reading|holding|looking)\b/i.test(early);
+    const lead = alreadyNatural ? "" : naturalLead(rest);
+    const unusualSkin = NON_NATURAL_SKIN_RE.test(rest);
+    const hasGarment = pieces(rest).some((piece) => GARMENT_RE.test(piece));
+    const explicitPetite = EXPLICIT_PETITE_RE.test(rest);
+    const petite = explicitPetite || (PETITE_BUILD_HINTS.some((re) => re.test(rest)) && !TALL_OR_MATURE_BODY_RE.test(rest));
+    const tags = ["naturally pretty face", "balanced harmonious facial features", "clear expressive eyes"];
+    if (unusualSkin) tags.push("photographic detail in the requested skin material");
+    else tags.push("healthy realistic skin", "fine natural skin texture", "subtle natural pores");
+    if (hasGarment) tags.push("realistic fabric texture", "natural fabric folds");
+    if (petite) tags.push("petite", "small frame", "short stature", "youthful facial features");
+    return joinClean([prefix, lead, rest, ...tags].filter(Boolean));
   }
 
   function sanitizeNegative(text) {
@@ -321,8 +336,11 @@
   // previews intentionally do not call this; the final generation always does.
   function addHairGuidance(text) {
     const original = String(text || "");
-    if (!original || NO_HUMAN_RE.test(original) || BALD_RE.test(original) || !HUMAN_RE.test(original) || /fine synthetic wig fibers/i.test(original)) return original;
-    return `${original}, ${HAIR_GUIDANCE}`;
+    if (!original || NO_HUMAN_RE.test(original) || BALD_RE.test(original) || !HUMAN_RE.test(original)) return original;
+    const wantsWig = /\b(?:cosplay wig|synthetic wig|wig)\b|假发/i.test(original);
+    const guidance = wantsWig ? COSPLAY_WIG_GUIDANCE : NATURAL_HAIR_GUIDANCE;
+    if (original.includes(guidance)) return original;
+    return `${original}, ${guidance}`;
   }
 
   // Match the user's scene instead of forcing studio/daylight everywhere:
