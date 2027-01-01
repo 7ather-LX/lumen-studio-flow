@@ -373,3 +373,14 @@ v0.7.4 新增 `isRealisticGroundedPose(text, styleId)`，只判定写实三风�
 - **QA**：`qa-foot-regression` 11/11、`qa-realism-fidelity` 21/21、`qa-realism-polish` 8/8、`qa-realism-anatomy` 16/16、`qa-style-batch` 8/8、`qa-style-lora` 3/3。全量 QA、构建、发布与本机安装见任务报告 `REPORT-v0.7.9.md`。
 - **显式脚部专项与未解决边界**：普通拿鞋/袜包脚样本通过不等于裸足足趾正确。另做显式双脚脚底/脚趾朝镜头专项（成年、完整棉裤、非性化，1024×768、30 步）：无 LoRA 的 seed 20270931–933 放大核对每脚 6 趾；临时挂载 `foot_anima_v4.safetensors` 0.55 + `foot_study_style` 的 3 张（已确认实际加载）仍 6 趾；同一 LoRA + CFG9 + 更强 `six toes / sixth toe / polydactyly` 负向的 3 张仍多趾。新增 `promptRequestsFootFocus()` 恢复显式脚部特写的专项正/负向（不再被 `realisticMinimal` 误抑制），但**裸足足趾结构未达标、未解决**；临时 foot LoRA 已回滚，UltraReal 默认仍无 LoRA。
 - **边界**：20 张打开书/站姿安全图在“真实脸、单人物、全身/四肢完整、未见复制、鞋子落地”这些已解决维度达到 20/20（超过 70% 目标）；它们的脚被鞋/袜覆盖，不能用来判定裸足足趾。该结果不等于任意 seed/高难姿势保证；部分半现实白床图的袜面纹理、裙长与手部细节仍会波动；`real-simulation` 下半身袜类细节也可能随 seed 变化。旧质感 LoRA 不再与当前底模自动组合，用户自行外挂 LoRA 需自行确认兼容性。
+
+
+## 16. v0.7.10：UltraReal 留名降权，现实/半现实按 coser 去姓名补细节
+
+- **复现**：`guardRealSimulationPrompt()` 曾用全局正则删除 `umamusume`，把 canonical `sakura chiyono o (umamusume)` 破坏成 `sakura chiyono o`；角色库精确匹配受影响，残留主角名又是强 2D/3D 先验。安全 A/B（成年、完整服装、非性化）：带原角色名的 2 个 seed 是动漫/人偶脸；去名保留相同发色/瞳色/兽耳/服装的 2 个 seed 是真实照片脸。
+- **渲染端**：只移除独立 `umamusume` 标签，保留 `角色名 (umamusume)` canonical；`horse girl` 仍转成 `a real young woman with real horse ears`；`matikane fukukitaru (umamusume)` 特例避免残留作品括号。
+- **UltraReal 直接转换**：保留 canonical 姓名，但自动给未加权 canonical 加 0.30 权重：`(sakura chiyono o (umamusume):0.30)`。实测未加权/0.85/0.70/0.55 是动漫脸，0.30/0.15 回到真实照片；用户显式权重不覆盖。最终 UltraReal Sakura 5/5、Makima 2/2 为真实人脸，姓名仍在提示词中。
+- **现实/半现实 coser 路线**：`prepareRealismCharacterPrompt()` 只在这两个单主体画风删除 canonical、中文名、`work`、`work_zh` 与 `1girl / 1boy / solo / umamusume / horse girl` 等身份标签；动漫类画风与多人场景不改。
+- **辨识特征补齐**：所有真实系在角色库外观注入后补非服装标志特征：Sakura 的 `horse tail / hair flaps / hair flower`、Makima 的 `ringed eyes / braided ponytail / sidelocks` 等；只补外观，不把原设服装强加给用户换装。只给名字的 UltraReal 4 张、现实 1 张、半现实 1 张均保留标志外观且服装为用户指定。
+- **QA**：`qa-realism-fidelity.cjs` 23/23，新增 UltraReal 留名降权、coser 去名补细节、显式权重不覆盖、换装优先、动漫/多人不误改测试；全量 QA 与安装核验见 `REPORT-v0.7.10.md`。
+- **边界**：只对角色库能识别的 canonical 生效；UltraReal 留名降权是真实感与角色名先验的折中，提高权重可能重新动漫化；v0.7.9 的显式裸足足趾 6 趾限制仍在，未改变。

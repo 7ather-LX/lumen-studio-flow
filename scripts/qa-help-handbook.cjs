@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.7.9；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.7.9", "package version");
-  assert(tut.includes("v0.7.9") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.7.10；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.7.10", "package version");
+  assert(tut.includes("v0.7.10") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.7.9") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.7.10") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -232,8 +232,6 @@ add("v0.7.9 真实系自然语言核心：帮助与教程同步说明删改、�
     "promptRequestsFootFocus",
     "裸足足趾结构未解决",
     "每只脚 6 趾",
-    "GUIDE · v0.7.9",
-    "本页是 v0.7.9 的界面速查",
     "RELEASE_NOTES_0.7.9.md",
     "REPORT-v0.7.9.md",
   ]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.9 advice: ${s}`);
@@ -253,6 +251,42 @@ add("v0.7.9 真实系自然语言核心：帮助与教程同步说明删改、�
     "RELEASE_NOTES_0.7.9.md",
     "REPORT-v0.7.9.md",
   ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.9 advice: ${s}`);
+});
+
+add("v0.7.10 现实系两套转换：UltraReal 留名降权、现实/半现实 coser 去名补细节", () => {
+  for (const s of [
+    "现实系两套角色转换与姓名权重（v0.7.10）",
+    "prepareRealismCharacterPrompt",
+    "UltraReal 保留 canonical 角色名并自动降权到 0.30",
+    "未加权/0.85/0.70/0.55 仍是动漫脸，0.30/0.15 回到真实照片",
+    "最终 UltraReal Sakura 5/5、Makima 2/2",
+    "现实模拟 / 半现实模拟不保留角色姓名、按 coser 逻辑补细节",
+    "horse tail / hair flaps / hair flower",
+    "ringed eyes / braided ponytail / sidelocks",
+    "只给角色名的 4 张 UltraReal 与 2 张 coser 验证",
+    "qa-realism-fidelity 扩到 23/23",
+    "GUIDE · v0.7.10",
+    "本页是 v0.7.10 的界面速查",
+    "裸足足趾 6 趾问题仍在",
+    "RELEASE_NOTES_0.7.10.md",
+    "REPORT-v0.7.10.md",
+  ]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.10 advice: ${s}`);
+  for (const s of [
+    "20.26 v0.7.10",
+    "UltraReal 留名降权，现实/半现实按 coser 去姓名补细节",
+    "prepareRealismCharacterPrompt()",
+    "未加权和 0.85/0.70/0.55",
+    "0.30/0.15",
+    "horse tail / hair flaps / hair flower",
+    "ringed eyes / braided ponytail / sidelocks",
+    "UltraReal 带 Sakura 姓名（默认 0.30）5/5",
+    "UltraReal Makima 2/2",
+    "现实模拟只给 Sakura 名字 1/1、半现实模拟只给 Makima 名字 1/1",
+    "docs/STYLE_TUNING.md 第 16 节",
+    "v0.7.9 的显式裸足足趾问题",
+    "RELEASE_NOTES_0.7.10.md",
+    "REPORT-v0.7.10.md",
+  ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.10 advice: ${s}`);
 });
 
 let pass=0;

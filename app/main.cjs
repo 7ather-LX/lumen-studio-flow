@@ -907,6 +907,86 @@ function injectAppearance(prompt, tags) {
   return { prompt: parts.join(", "), added: missing };
 }
 
+// Realism presets share library appearance injection but have two different
+// character-conversion contracts:
+//   * UltraReal (plugin realism): direct conversion, canonical name stays.
+//   * real / semi-real simulation: coser-style look-alike, no IP name; the
+//     library supplies the character's distinctive non-outfit features.
+// A canonical tag such as "sakura chiyono o (umamusume)" is a strong 2D/3D
+// prior, so only coser-style presets strip it. Hair/eyes/ears and the user's
+// outfit are always preserved; anime presets and multi-person scenes are not
+// touched.
+// Character-defining appearance features that the basic appearance injector
+// historically skipped. These are not outfit tags: keeping them preserves
+// recognisability when the IP name itself has to be removed for realism.
+const CHARACTER_SIGNATURE_EXTRA_RE = /^(?:horse tail|cow tail|fox tail|wolf tail|rabbit tail|dragon tail|cat tail|hair flaps|hair flower|hair ornament|hair bow|ear bow|braided ponytail|sidelocks|ringed eyes|spiral eyes|slit pupils|heart-shaped pupils|mole under mouth|mole under eye|freckles|eyeshadow|eyeliner|lipstick|glasses|round eyewear|semi-rimless eyewear|rimless eyewear|earrings|ear piercing|animal ear fluff|fluffy tail|streaked hair|two-tone hair|multicolored hair|gradient hair|colored inner hair)$/i;
+// UltraReal is the direct anime-character → realistic-person conversion and
+// keeps the canonical name. The cosplay-style presets intentionally do not
+// carry IP names; they describe a look-alike cosplayer through appearance tags.
+const NAME_STRIPPING_REALISM_STYLES = new Set(["real-simulation", "semi-real-simulation"]);
+// UltraReal keeps the canonical name for direct character conversion, but an
+// unweighted anime tag overwhelms realistic rendering (tested 0.85/0.70/0.55
+// all stayed anime-like; 0.30 and 0.15 returned to photo faces). Keep the
+// name in the prompt at a reduced default weight; explicit user weights win.
+const ULTRAREAL_NAME_WEIGHT = 0.30;
+
+function prepareRealismCharacterPrompt(prompt, styleId = "") {
+  const text = String(prompt || "");
+  if (!text || !REALISTIC_STYLE_IDS.has(String(styleId || "")) || hasMultiPersonSubject(text)) return text;
+  const matched = analyzeCharacterTraits(text).rows || [];
+  if (!matched.length) return text;
+  const remove = new Set();
+  const add = (value) => {
+    const key = normalizeCharKey(value);
+    if (key) remove.add(key);
+  };
+  const stripName = NAME_STRIPPING_REALISM_STYLES.has(String(styleId || ""));
+  if (stripName) {
+    for (const row of matched) {
+      add(row.tag);
+      add(row.name);
+      add(row.zh);
+      add(row.work);
+      add(row.work_zh);
+    }
+    for (const value of ["umamusume", "horse girl", "1girl", "1boy", "solo"]) add(value);
+  }
+  const kept = stripName ? text.split(",").filter((piece) => !remove.has(normalizeCharKey(piece))) : text.split(",");
+  const cleaned = kept.join(", ").replace(/,\s*,/g, ", ").replace(/^,\s*|,\s*$/g, "").trim();
+  // Re-state distinctive library features after the identity strip. They are
+  // non-clothing markers only, so alternate outfits requested by the user win.
+  const present = new Set(cleaned.split(",").map((piece) => normalizeCharKey(piece)));
+  const additions = [];
+  for (const row of matched) {
+    for (const rawTag of Array.isArray(row.tags) ? row.tags : []) {
+      const tag = String(rawTag || "").trim();
+      if (!tag) continue;
+      if (remove.has(normalizeCharKey(tag))) continue;
+      if (!APPEARANCE_TAG_RE.test(tag) && !CHARACTER_SIGNATURE_EXTRA_RE.test(tag)) continue;
+      if (present.has(normalizeCharKey(tag)) || additions.some((item) => normalizeCharKey(item) === normalizeCharKey(tag))) continue;
+      additions.push(tag);
+    }
+  }
+  let result = [cleaned, ...additions].filter(Boolean).join(", ");
+  if (!stripName) {
+    const names = new Set();
+    for (const row of matched) {
+      for (const value of [row.tag, row.name, row.zh]) {
+        const key = normalizeCharKey(value);
+        if (key) names.add(key);
+      }
+    }
+    result = result.split(",").map((piece) => {
+      const trimmed = piece.trim();
+      if (!names.has(normalizeCharKey(trimmed))) return piece;
+      // Already weighted by the user? Do not override an explicit choice.
+      if (/^\(.+:\s*\d+(?:\.\d+)?\)$/.test(trimmed)) return piece;
+      return `(${trimmed}:${ULTRAREAL_NAME_WEIGHT})`;
+    }).join(", ");
+  }
+  return result;
+}
+
 // Legwear semantics (Danbooru): barefoot means the feet are completely uncovered;
 // "no shoes" means socks/thighhighs/pantyhose/tights are worn without shoes.
 // Barefoot + foot-covering legwear is therefore a real tag contradiction, not a
@@ -1688,6 +1768,10 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     prompt = blushGuide.prompt;
     negative = blushGuide.negative;
   }
+  // 0.7.10: realistic presets must not receive the anime character identity
+  // tag after appearance injection. Keep the generic human appearance/outfit
+  // and drop only canonical/work names that force an anime-face prior.
+  if (REALISTIC_STYLE_IDS.has(styleId)) prompt = prepareRealismCharacterPrompt(prompt, styleId);
   if (styleId === "ultrareal") {
     // UltraReal keeps its own legacy finetune path. Before the trigger is
     // normalized, remove foreign Fine-Texture triggers, resolve copied

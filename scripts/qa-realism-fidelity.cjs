@@ -55,6 +55,28 @@ return { splitPastedPromptSections, promptSectionsFromInput, generationNegative,
 const mainApi = new Function(`${sliceBetween(main, "const FOOT_COVERING_LEGWEAR_RE", "function buildWorkflow(", "realism helpers")}
 return { applyRealSimulationSafetyGuard, applyFootCloseupGuard, applyDigitAnatomyGuidance, promptRequestsSingleFootCloseup, normalizeUltrarealTrigger, NO_GLOBAL_LORA_STYLES };`)();
 
+const appearanceTagLine = main.split("\n").find((line) => line.startsWith("const APPEARANCE_TAG_RE ="));
+const signatureExtraLine = main.split("\n").find((line) => line.startsWith("const CHARACTER_SIGNATURE_EXTRA_RE ="));
+const nameStripLine = main.split("\n").find((line) => line.startsWith("const NAME_STRIPPING_REALISM_STYLES ="));
+const nameWeightLine = main.split("\n").find((line) => line.startsWith("const ULTRAREAL_NAME_WEIGHT ="));
+assert.ok(appearanceTagLine && signatureExtraLine && nameStripLine && nameWeightLine, "appearance signature constants missing");
+const sakuraRow = { tag: "sakura chiyono o (umamusume)", name: "sakura chiyono o (umamusume)", zh: "樱花千代王", work: "umamusume", work_zh: "赛马娘", tags: ["1girl", "horse girl", "horse ears", "horse tail", "blue eyes", "hair between eyes", "medium hair", "brown hair", "hair flaps", "hair flower", "medium breasts", "detached sleeves"] };
+const makimaRow = { tag: "makima (chainsaw man)", name: "makima (chainsaw man)", zh: "玛奇玛", work: "chainsaw man", work_zh: "", tags: ["1girl", "ringed eyes", "yellow eyes", "red hair", "long hair", "medium hair", "braided ponytail", "sidelocks", "medium breasts", "white shirt", "collared shirt", "black necktie", "long sleeves", "formal"] };
+const identityStrip = new Function(
+  "analyzeCharacterTraits", "hasMultiPersonSubject", "REALISTIC_STYLE_IDS", "normalizeCharKey",
+  `${appearanceTagLine}
+${signatureExtraLine}
+${nameStripLine}
+${nameWeightLine}
+${sliceBetween(main, "function prepareRealismCharacterPrompt", "// Legwear semantics (Danbooru)", "realism character prompt")}
+return prepareRealismCharacterPrompt;`,
+)(
+  (text) => ({ rows: /makima/i.test(String(text || "")) ? [makimaRow] : [sakuraRow] }),
+  (text) => /\b(?:2girls|2boys|three women|group of women)\b/i.test(String(text || "")),
+  new Set(["real-simulation", "semi-real-simulation", "ultrareal"]),
+  (text) => String(text || "").toLowerCase().replace(/_+/g, " ").replace(/\s+/g, " ").trim(),
+);
+
 const USER_INPUT = "masterpiece, best quality, score_7, safe, PROMPT: 1girl, solo, tingyun (honkai: star rail), honkai: star rail, foxian, fox girl, brown hair, medium-length hair, bangs, hair between eyes, brown fox ears, white-tipped fox ears, brown bushy fox tail, green eyes, heart-shaped pupils, blush, tongue out, licking foot, toes near mouth, purple fingernails, light blue collar, red ribbon, bare shoulders, holding black hair styling tool, one hand raised, close-up, face focus, vertical composition, slightly from below, looking at viewer, indoor, blurred bright window background, soft bokeh, soft natural light, backlight, warm ambient glow, 2.5D anime, semi-realistic anime, soft airbrushed shading, glossy skin, detailed eyes, detailed hair, detailed hands, clean soft lineart, cinematic lighting, subtle gradients NEGATIVE: worst quality, low quality, blurry, jpeg artifacts, text, watermark, bad anatomy, wrong character, wrong hair color, wrong eye color, blonde hair, blue eyes, black hair, long hair, ponytail, from below, extreme low angle, 2.5D, 3D anime figure render, smooth surfaces, physically based rendering look";
 const CONTENT = ["tingyun (honkai: star rail)", "foxian", "fox girl", "brown hair", "medium-length hair", "heart-shaped pupils", "tongue out", "licking foot", "toes near mouth", "purple fingernails", "light blue collar", "red ribbon", "holding black hair styling tool", "one hand raised", "close-up", "face focus", "vertical composition", "slightly from below", "looking at viewer"];
 const STYLE_WRAPPERS = ["masterpiece", "score_7", "soft airbrushed shading", "glossy skin", "clean soft lineart", "cinematic lighting", "subtle gradients", "2.5d anime", "semi-realistic anime"];
@@ -351,5 +373,42 @@ test("真实系单主体精简管线接线：跳过大段正向手/脚/全身锚
   assert.ok(main.includes("promptRequestsFootFocus(prompt)") && main.includes("!explicitFootFocus"));
 });
 
-console.log(`\n${pass}/21 passed`);
-process.exit(pass === 21 ? 0 : 1);
+test("角色转换契约：UltraReal 保留姓名直接转换；现实/半现实按 coser 去姓名并补标志特征；动漫/多人不变", () => {
+  const source = "one adult woman, sakura chiyono o (umamusume), umamusume, horse girl, reddish-brown hair, blue eyes, horse ears, cream sweater, looking at viewer";
+  const coser = identityStrip(source, "real-simulation");
+  assert.ok(!coser.toLowerCase().includes("sakura chiyono") && !coser.toLowerCase().includes("umamusume"), "coser 路线残留 IP 名：" + coser);
+  assert.ok(coser.includes("reddish-brown hair") && coser.includes("blue eyes") && coser.includes("horse ears") && coser.includes("cream sweater"), "外观/服装被误删：" + coser);
+  const ultra = identityStrip(source, "ultrareal");
+  assert.ok(ultra.includes("sakura chiyono o (umamusume)"), "UltraReal 直接转换必须保留 canonical 姓名：" + ultra);
+  assert.ok(ultra.includes("(sakura chiyono o (umamusume):0.3)"), "UltraReal 姓名未降到默认真实化权重：" + ultra);
+  assert.ok(ultra.includes("reddish-brown hair") && ultra.includes("blue eyes") && ultra.includes("horse ears") && ultra.includes("cream sweater"), "UltraReal 外观/服装被误删：" + ultra);
+  assert.equal(identityStrip(source, "anime-cel"), source, "非现实画风不应改角色身份");
+  const multi = "2girls, sakura chiyono o (umamusume), white shirt, blue sky";
+  assert.equal(identityStrip(multi, "real-simulation"), multi, "多人场景应保留逐人身份绑定");
+  // Name-only request: coser gets library signature features but not default
+  // clothing; UltraReal keeps its name and also gets the missing signatures.
+  const coserOnly = identityStrip("one adult woman, sakura chiyono o (umamusume), cream sweater", "real-simulation");
+  for (const key of ["horse ears", "horse tail", "blue eyes", "brown hair", "hair flaps", "hair flower"]) assert.ok(coserOnly.includes(key), "coser 可识别特征缺失：" + key + " / " + coserOnly);
+  assert.ok(!coserOnly.includes("detached sleeves") && coserOnly.includes("cream sweater"), "用户换装被原设服装覆盖：" + coserOnly);
+  const ultraOnly = identityStrip("one adult woman, sakura chiyono o (umamusume), cream sweater", "ultrareal");
+  assert.ok(ultraOnly.includes("sakura chiyono o (umamusume)") && ultraOnly.includes("horse tail") && ultraOnly.includes("hair flower"), "UltraReal 姓名或标志特征缺失：" + ultraOnly);
+  const explicitWeight = identityStrip("one adult woman, (sakura chiyono o (umamusume):0.7), cream sweater", "ultrareal");
+  assert.ok(explicitWeight.includes("(sakura chiyono o (umamusume):0.7)") && !explicitWeight.includes(":0.7):0.3"), "用户显式权重被二次包裹：" + explicitWeight);
+  const makima = identityStrip("one adult woman, makima (chainsaw man), grey coat", "semi-real-simulation");
+  for (const key of ["ringed eyes", "yellow eyes", "red hair", "braided ponytail", "sidelocks"]) assert.ok(makima.includes(key), "Makima 可识别特征缺失：" + key + " / " + makima);
+  assert.ok(!/makima|chainsaw man|white shirt|black necktie/i.test(makima), "coser IP 名或原设服装残留：" + makima);
+  const makimaUltra = identityStrip("one adult woman, makima (chainsaw man), grey coat", "ultrareal");
+  assert.ok(makimaUltra.includes("makima (chainsaw man)") && makimaUltra.includes("(makima (chainsaw man):0.3)") && makimaUltra.includes("ringed eyes") && makimaUltra.includes("braided ponytail"), "UltraReal Makima 姓名/标志特征缺失：" + makimaUltra);
+  assert.ok(main.includes("if (REALISTIC_STYLE_IDS.has(styleId)) prompt = prepareRealismCharacterPrompt(prompt, styleId);"));
+});
+
+test("现实系清洗保留 canonical 供角色库匹配，只删独立作品 tag；IP 标签不再触发动漫脸", () => {
+  const guarded = renderer.guardRealSimulationPrompt("1girl, solo, sakura chiyono o (umamusume), umamusume, horse girl, blue eyes", true);
+  assert.ok(guarded.includes("sakura chiyono o (umamusume)"), "canonical tag was broken before library matching: " + guarded);
+  assert.ok(!/(^|,)\s*umamusume\s*(,|$)/i.test(guarded), "standalone work tag remained: " + guarded);
+  assert.ok(!/horse girl/i.test(guarded), "horse girl anime tag remained: " + guarded);
+  assert.ok(guarded.includes("a real young woman with real horse ears"));
+});
+
+console.log(`\n${pass}/23 passed`);
+process.exit(pass === 23 ? 0 : 1);

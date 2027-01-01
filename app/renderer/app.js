@@ -761,9 +761,12 @@
     const subjectWord = neutralSubject ? "one female character" : "one woman";
     return source
       .replace(/<lora:[^>]+>/gi, "")
-      .replace(/\bmatikane\s*fukukitaru\b/gi, "the cosplayer")
-      .replace(/\bmatikanefukukitaru\b/gi, "the cosplayer")
-      .replace(/\bumamusume\b/gi, "")
+      .replace(/\bmatikane\s*fukukitaru(?:\s*\(umamusume\))?/gi, "the cosplayer")
+      .replace(/\bmatikanefukukitaru(?:\s*\(umamusume\))?/gi, "the cosplayer")
+      // Remove only a standalone franchise tag. A canonical character tag such
+      // as "sakura chiyono o (umamusume)" must stay intact until the main
+      // process can match the character library and inject its appearance.
+      .replace(/(^|,\s*)umamusume(?=\s*(?:,|$))/gi, "$1")
       .replace(/\bhorse girl\b/gi, "a real young woman with real horse ears")
       .replace(/\b1girl\b/gi, subjectWord)
       .replace(/\bsolo\b/gi, "")
