@@ -2,6 +2,18 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.7.7 主要更新 · 脚趾/袜包脚复发修复与 AI 关键词要求覆盖
+
+- **脚部不是 v0.7.4 补丁被回退**：v0.7.4 的普通姿势守卫只覆盖 `real-simulation / semi-real-simulation / ultrareal`，并且要求提示词含明确站/坐/走动作词；精细质感始终被排除。没有姿势词的“全身、白丝、裸足”在真实模拟等风格也会落回旧的 `two feet, ten toes / five distinct toes / (detailed toes:1.3)` 与 `FOOT_TOE_ANATOMY_POS` 正向堆叠，这就是旧问题再次出现的代码原因。v0.7.6 没有改动脚部逻辑本体。
+- **普通脚部去“数趾堆叠”**：v0.7.7 把精细质感纳入普通守卫，并移除站姿动词门槛。普通全身/脚袜类请求不再追加任何数趾、detailed toes、two feet/ten toes 展示锚点；袜类明确写 `hosiery covering both feet and toes / stocking-covered feet / covered toes` 并把 `barefoot / bare toes / exposed toes / toeless legwear` 放入负面；纯裸足只保留 `natural bare feet, clean foot anatomy`。改以适度加权负向 `(extra toes:1.25)` 等压住多趾，不逼模型用正向数数。
+- **裸足+丝袜的单人语义**：`barefoot + white thighhighs` 继续归一为 `no shoes` + 袜包脚 + 露出脚趾负向。多人仍保留 v0.7.3 的“一裸足一穿袜”保护；若多人全部都要袜包脚，请明确写“两个人都穿白色过膝袜、不穿鞋”，避免全画面同时写 `barefoot + stockings` 的歧义。
+- **安全检查与证据**：普通请求修复后最终 prompt 明确缩短、无脚趾大块（精细质感 1038→841 字符；真实模拟无动作词 1765→1172 字符）。安全 A/B 中，白丝场景的裸趾问题未见再发，精细质感整体构图从只拍下半身/脚转为完整人物；真实模拟无动作词的单 seed 仍可能选择脚底朝镜头的坐姿，但丝袜已完整包覆脚部。**多趾在本机这组单 seed 基线中未稳定复现**，确定存在的是已移除的高危数趾堆叠；模型级多趾仍可能随 seed/分辨率出现，不能承诺任何 seed 零多趾。证据见任务目录 `results/foot-v077/20270101/`。
+- **AI 助手为什么长输入也短**：真正来源不是故事画室。固定 45–60 标签规则自 v0.3.53（2026-12-19）、notes 四段模板自 v0.2.63（2026-11-25）、76 标签硬截断自 v0.3.71（2026-12-25）；故事画室 v0.4.0 是 2026-12-26。长输入时模型生成更多细节，却先在 `enforceCharacterFacts` / `aiNormalizeDataObject` 被 `.slice(0, 76)` 静默砍掉；notes 允许 1200 字又鼓励写“识别依据/防错点/一致性检查”。
+- **要求驱动而非盲目加词**：取消 45–60 固定目标，要求用户每个明确要求都转成具体英文标签/关系短语或明确排除项，不得只留 notes；预算改为单人 180、多人 240、同角色多实例 160 标签。notes 提示“最多 2 条/≤120 字”，渲染端硬上限 120 字，只写真正未确认/库内未收录；未指定背景/光线/镜头可合理默认，但不得改变明确要求。
+- **negative_prompt 真正可执行**：本地 LLM schema 不再强制 `negative_prompt` 为空；渲染端最多吸收 10 个用户明确排除项，质量/解剖/画风负面仍自动生成。新增字段串写拆回、`no/without/not` 正向标签转负面、冲突景别按全身优先收口。
+- **真实 LLM 对比（1368 字超密请求）**：v0.7.6 为 **76 标签 / 2090 字符 / notes 818 字**，截断在 “height 172cm”，后面纽扣、木梯、七本书、秋雨、时钟、地毯、吊灯等丢失；v0.7.7 为 **83 标签 / 3513 字符 / notes 42 字**，上述细节均已进入 prompt，文字/水印/其他人/橙色滤镜等进入 negative。短请求仍保持短（21 标签 / notes 1 字），不是无脑膨胀。边界：9B 模型仍可能在超长左右手关系中偶尔写反；多轮抽测中有一轮如此，不能把语义理解包装成保证。
+- **验证与资料**：新增 `qa-foot-regression.cjs` 7 项、`qa-ai-requirements.cjs` 8 项；`qa-legwear` 12/12、`qa-realism-anatomy` 16/16、`qa-realism-fidelity` 19/19、`qa-multi-character` 18/18 继续通过。公开依据包含 Danbooru barefoot/no_shoes、Anima Prompt Guide、Anima foot LoRA 与 Anima 文本编码结构；详见 `RELEASE_NOTES_0.7.7.md`、`docs/AI_KEYWORDS.md`、`docs/STYLE_TUNING.md` 第 13 节和任务 `REPORT-v0.7.7.md`。版本继续按 v0.7.x 递增。
+
 ## 0.7.6 主要更新 · 多角色同框优化（2–6 人，按 Anima 社区指南重做提示词链路）
 
 - **修复四个人为根因**：① 直填提示词的全局逗号去重会删掉后面角色的 `long hair`、`blue eyes`、`dragon wings` 和 Q 版特征；② 主进程 `buildWorkflow` 只取第一个命中的库内角色做外观/forbidden 注入，多人时把第一人的发色衣服套给全图；③ 旧合影提示用“She has… She wears…”代词且有大量无主 tag，社区指南明确指出多人时不要用代词；④ `multiple girls` 不携带精确人数。v0.7.6 分别修复为“多角色去重保护 + 跳过单角色外观注入 + 一人一句显式姓名锚定 + 精确 `2girls`…`6girls` 且不写 `multiple girls`”。

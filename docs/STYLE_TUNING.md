@@ -312,3 +312,37 @@ v0.7.4 新增 `isRealisticGroundedPose(text, styleId)`，只判定写实三风�
 - `composeAnimaPrompt` 对明确的多角色提示保留重复外观/服装 tag（每项最多 6 次）；旧全局去重仅对单人保留。主进程 `buildWorkflow` 对多角色跳过单角色首行外观与 forbidden 注入。
 - 实际生成（Anima-2.9B-preview-v1、anime-cel、高像素质量档、无 LoRA）：2 人（21:9）恰好 2 人；4 人（21:9）恰好 4 人但相似蓝白角色 ChatGPT/Qwen 出现服装串位；6 人（16:9）恰好 6 人、画面干净，但 Qwen 发色、ChatGPT 龙翼/服装、Grok 武器形状仍有偏差。证据及提示词清单：任务目录 `results/multi-character-v076/20261231/direct-2-4-6/`。
 - 边界：>6 人仅尽力生成，不做逐人精准保证；原生 `ConditioningSetArea` 区域条件在 Anima 上不可靠且仍会串道具，未纳入生产路径。5–6 人建议 16:9、选用主色/服装差异大的角色并多抽 seed；更高稳定的逐人还原应评估第三方多人采样器或 Anima 3.8B。
+
+## 13. v0.7.7：普通脚部去“数趾堆叠”与 AI 关键词要求驱动
+
+### 13.1 脚部复发根因
+
+- v0.3.61 已定义 `barefoot`（脚完全裸露）与 `no shoes`（穿袜/丝袜但不穿鞋）的语义冲突；v0.3.59–0.3.63 的脚趾修复与 v0.6.1–0.6.3 的写实精简都只改了部分风格。
+- v0.7.4 的 `isRealisticGroundedPose` 只覆盖 `real-simulation`、`semi-real-simulation`、`ultrareal`，且要求明确站/坐/走等动作词。精细质感从未进入该守卫；真实模拟、半现实在没有姿势词的“全身、白丝、裸足”等普通请求下也会落回旧脚部大块。v0.7.6 未修改脚部逻辑本体，故不是该版本新引入的回退。
+- 旧大块会向普通全身追加 `two feet, ten toes, five distinct toes on each foot`、`(detailed toes:1.3)`、`(five toes on each foot:1.3)`、`(detailed feet)`，随后 `applyDigitAnatomyGuidance` 再追加 `FOOT_TOE_ANATOMY_POS` 与加权多趾负面。正向“数趾”既会把镜头拉向脚，也容易让模型为满足数量硬造脚趾；这是可确认的提示词风险，不应作为普通站姿默认值。
+- 多人提示为保护“一裸足一穿袜”继续跳过单人全局改写；若多人里所有人实际都穿袜，请明确写成“两个人都穿白色过膝袜、不穿鞋”或用逐人句，不要全画面同时写 `barefoot + stockings`。
+
+### 13.2 修复规则
+
+- `ORDINARY_FOOT_GUARD_STYLE_IDS = REALISTIC_STYLE_IDS + fine-texture`；守卫不再要求必须出现站/坐动词，只要有全身或脚/袜/鞋词并排除显式脚部展示即可。
+- 普通分支删除所有数趾/展示型正向，纯裸足只留 `natural bare feet, clean foot anatomy`；袜类明确写 `hosiery covering both feet and toes, stocking-covered feet, hosiery fabric fully enclosing the feet, covered toes` 并加裸趾/无趾袜负向。
+- 不靠正向数趾，改用适度加权负向 `(extra toes:1.25)`、`(more than five toes:1.2)`、`(fused toes:1.25)`、`(polydactyly:1.2)` 等。
+- 脚部特写、脚底展示、脚+脸近景、抬腿/低机位/深蹲/多人等仍保留原保护；摄影专属的 `applyRealismFootGuidance` 仍只限三种写实风格，不给精细质感加写实脸或摄影长句。
+- 实测边界：危险提示词堆叠在 v0.7.6 最终 prompt 中确定存在（精细质感同一请求 1038→修复后 841 字符）；但视觉多趾在本机这组单 seed A/B 中未稳定复现，不能宣称已消除模型级多趾。白丝场景里部分 seed 仍会选择脚底朝镜头的坐姿，但 v0.7.7 已使脚部被袜完整包覆而非裸露。详见 `RELEASE_NOTES_0.7.7.md` 与任务 `results/foot-v077/20270101/`。
+
+### 13.3 AI 关键词助手
+
+- 根因不是故事画室：固定 45–60 命令从 v0.3.53（2026-12-19）就有，notes 四段模板自 v0.2.63（2026-11-25），76 标签硬截断自 v0.3.71（2026-12-25）；故事画室 v0.4.0 是 2026-12-26，晚于这些约束。
+- 单人的真实截断点是 `enforceCharacterFacts` 与 `aiNormalizeDataObject` 的 `.slice(0, 76)`；notes 允许 1200 字；系统还要求写「识别依据/防错点/未确认项/一致性检查」。因此长输入越详细，越容易“标签仍 76、notes 很长”。
+- v0.7.7 改为要求驱动：每个明确要求都要落成英文标签/简短关系短语，排除项落进 `negative_prompt`，notes 只留 ≤120 字的未确认/未收录警告；标签预算为单人 180、多人 240、同角色实例 160。移除固定 45–60 目标，但保留不堆同义词、不无依据补角色的底线。
+- 本地 LLM schema 放开 `negative_prompt`（最多 480 字符），渲染端只保留至多 10 个用户明确排除项，质量/解剖/画风负面仍自动生成。另对字段串写、`no/without/not` 正向标签、冲突景别做了确定性清理。
+- 真实复测（Qwen3.5-9B）：1368 字超密请求从 v0.7.6 的 76 标签/2090 字符/notes 818 字，变为 v0.7.7 的 83 标签/3513 字符/notes 42 字；尾部的三颗纽扣、木梯、七本书、秋雨、4:10 时钟、地毯金边等细节重新进入 prompt。详见 `docs/AI_KEYWORDS.md` 与任务 `results/ai-keywords-v077/20270101/`。
+- 边界：9B 模型仍可能在超长左右手关系中写反（多轮抽测有一轮把“右手放桌沿、左手抱书”写反）。本轮修复的是固定长度、静默截断、notes 承载关键词、负面字段不可执行等产品层缺陷，不把模型语义理解包装成保证。
+
+### 13.4 公开参考
+
+- Danbooru/Barefoot：脚完全没被鞋、袜、过膝袜等覆盖；穿袜不穿鞋用 `no shoes`。<https://safebooru.donmai.us/wiki_page_versions/diff?thispage=423715&type=previous>
+- Danbooru 论坛“Toeless legwear =/= barefoot?”，讨论袜类覆盖脚底时应与 barefoot 区分。<https://safebooru.donmai.us/forum_topics/17973>
+- Anima Prompt Guide：手脚崩坏时使用 `bad hands / extra fingers / missing fingers / bad feet / extra limbs` 等负面；不要把冲突镜头/景别堆在一起。<https://github.com/mg-org-1/comfyui/blob/4c12ef69f0b7affe21ca2860b4716735b8c5e4e0/mg_custom_nodes/Moeblack_ComfyUI-AnimaTool_20261008/wiki/Prompt-Guide.md>
+- Anima 社区脚部 LoRA 说明：裸足、袜类/脚趾是模型弱项，社区专门训练了 Anime Foot Repair / toe-separated legwear 类 LoRA。<https://pixai.art/model/2048152897893634369>、<https://www.seaart.ai/models/detail/3216d46fe9755ed89eb6825e2882f62a>
+- Anima 文本编码结构：Qwen3-0.6B + T5 tokenizer + LLMAdapter（用于理解为何它可以吃较长内容，但仍有上下文与后处理预算）。<https://github.com/sorryhyun/anima_lora/blob/dcea7d0a1dd612fe8ba00285c2d21fe08fcfd0b4/docs/structure/anima.md>

@@ -58,9 +58,12 @@ const LLM_RESPONSE_FORMAT = {
         style: { type: "string" },
         artist: { type: "string" },
         prompt: { type: "string" },
-        // 负面词由 renderer 的 enforceCharacterFacts 确定性补齐；不让 9B 模型
-        // 自由发挥负面清单（曾生成 250 个化学/颜色近义词并耗尽 token）。
-        negative_prompt: { type: "string", enum: [""] },
+        // 0.7.7: allow only the user's explicit exclusions here. The renderer
+        // still limits them to 10 tags and deterministically generates all
+        // quality/anatomy/style negatives, so the old 250-synonym explosion
+        // cannot return. Keeping the enum empty made every "no text / no other
+        // people / no orange filter" request impossible to execute.
+        negative_prompt: { type: "string", maxLength: 480 },
         notes: { type: "string" },
       },
       required: ["character", "work", "style", "artist", "prompt", "negative_prompt", "notes"],
@@ -1064,6 +1067,11 @@ function applyRealismFootGuidance(prompt, negative, style, singleSubject = false
 }
 
 const REALISTIC_STYLE_IDS = new Set(["real-simulation", "semi-real-simulation", "ultrareal"]);
+// 0.7.7: fine-texture shares the realistic model family (Anima + skin/material
+// LoRAs) and also suffered from the old toe-showcase stack. Keep this set
+// separate from REALISTIC_STYLE_IDS so photography-only realism prose, blush
+// replacement and single-subject photography anchors are not added to it.
+const ORDINARY_FOOT_GUARD_STYLE_IDS = new Set([...REALISTIC_STYLE_IDS, "fine-texture"]);
 // UltraReal is a standalone finetune. The old global 25D/手动 LoRA fallback
 // contaminated it (and made its metadata lie), so it must never inherit it.
 const NO_GLOBAL_LORA_STYLES = new Set(["ultrareal"]);
@@ -1213,24 +1221,22 @@ function applyRealisticBlushGuidance(prompt, negative, styleId = "") {
   };
 }
 
-// 0.7.4: in ordinary grounded poses the realistic styles were being told to
-// emphasize "detailed feet/toes/soles". The model obeyed by lifting a foot to
-// present it to the camera, even when the requested action was standing or
-// sitting with feet down. Suppress foot-showcase anchors for normal grounded
-// single-subject poses, then add an explicit "feet stay down" guard. Explicit
-// foot focus, soles toward viewer, raised/crossed legs, low-angle close-ups and
-// acrobatic poses keep their dedicated foot treatment (and are not touched here).
-const GROUNDED_ACTION_RE = /\b(?:standing(?: naturally| upright| still| relaxed)?|stands?|walking|steps?|stepping|sitting(?:\s+[^,]+)?|seated|feet\s+(?:flat\s+|firmly\s+|resting\s+)?(?:on|upon)\s+(?:the\s+)?(?:floor|ground)|foot\s+(?:flat\s+)?on\s+(?:the\s+)?(?:floor|ground)|both feet\s+(?:on|planted on)\s+(?:the\s+)?(?:floor|ground)|feet planted|weight\s+(?:rests?\s+|is\s+)?on\s+(?:both\s+)?feet)\b|站着|站立|坐着|坐在|行走|走路|双脚?着地|脚着地|双脚?(?:踩|踏)在?(?:地|地面)|踩在地面/i;
+// 0.7.4: in ordinary poses the realistic styles were being told to emphasize
+// "detailed feet/toes/soles". The model obeyed by lifting a foot to present it
+// to the camera. 0.7.7 extends this ordinary-pose guard to fine-texture and
+// drops the requirement for an explicit standing/sitting verb: a plain full-body
+// request with stockings is still an ordinary pose. Explicit foot focus, soles
+// toward the viewer, raised/crossed legs and acrobatic poses remain exempt.
 const GROUNDED_FRAME_RE = /\b(?:full[- ]?body|whole body|entire body|head[- ]to[- ]toe|from head to toe|feet?|foot|barefoot|toes?|soles?|footwear|hosiery|thigh[-_ ]?highs?|pantyhose|stockings?|tights?|socks?|shoes?|boots?)\b|脚|足|裸足|鞋|袜/i;
-const GROUNDED_EXCEPTION_RE = /\b(?:foot\s*focus|toe\s*focus|feet\s*focus|foot close[- ]?up|feet close[- ]?up|close-up on feet|foot worship|licking (?:her |his |the )?(?:foot|feet|toes)|soles?\s+(?:facing|toward|to|at|visible|shown|presented)|showing (?:the )?soles|presenting (?:her |his )?(?:foot|feet)|(?:raised|lifted|up) (?:leg|legs|foot|feet)|(?:raise|lift)(?:ed|s|ing)? (?:her |his |one |a |both )?(?:leg|legs|foot|feet)|legs? (?:up|raised|lifted|in the air|forward|toward (?:the )?(?:viewer|camera|screen)|bent|folded|tucked|crossed|spread|stretched|extended|straightened|out)|knees? (?:up|drawn|bent|crossed|folded|tucked)|kneel\w*|squat\w*|crouch\w*|handstand|backbend|cartwheel|somersault|bridge pose|acrobatic|yoga pose|jump\w*|leap\w*|flying|suspended|tiptoe|tiptoes|on one leg|standing on (?:one|her|his|a single) (?:leg|foot)|crossed legs|bare feet? (?:forward|up)|feet? (?:forward|up|raised|lifted|in the air|toward (?:the )?(?:viewer|camera|screen))|toes? (?:toward|at|near) (?:the )?(?:viewer|camera|screen|foreground)|toes? in (?:the )?foreground|kick\w*|ballet)\b/i;
+const GROUNDED_EXCEPTION_RE = /\b(?:foot\s*focus|toe\s*focus|feet\s*focus|foot close[- ]?up|feet close[- ]?up|close-up on feet|foot worship|licking (?:her |his |the )?(?:foot|feet|toes)|soles?\s+(?:facing|toward|to|at|visible|shown|presented)|showing (?:the )?soles|presenting (?:her |his )?(?:foot|feet)|(?:raised|lifted|up) (?:leg|legs|foot|feet)|(?:raise|lift)(?:ed|s|ing)? (?:her |his |one |a |both )?(?:leg|legs|foot|feet)|legs? (?:up|raised|lifted|in the air|forward|toward (?:the )?(?:viewer|camera|screen)|bent|folded|tucked|crossed|spread|stretched|extended|straightened|out)|knees? (?:up|drawn|bent|crossed|folded|tucked)|kneel\w*|squat\w*|crouch\w*|handstand|backbend|cartwheel|somersault|bridge pose|acrobatic|yoga(?:\s+pose)?|running|jogging|dancing|swimming|climbing|falling|lying|prone|supine|reclining|reclined|cross-legged|floating|jump\w*|leap\w*|flying|suspended|tiptoe|tiptoes|on one leg|standing on (?:one|her|his|a single) (?:leg|foot)|crossed legs|bare feet? (?:forward|up)|feet? (?:forward|up|raised|lifted|in the air|toward (?:the )?(?:viewer|camera|screen))|toes? (?:toward|at|near) (?:the )?(?:viewer|camera|screen|foreground)|toes? in (?:the )?foreground|kick\w*|ballet)\b/i;
 const GROUNDED_EXCEPTION_ZH_RE = /低角度|低机位|仰拍|俯拍|鱼眼|广角|特写|脚底朝|脚掌朝|脚底对|脚尖朝(?:着)?镜头|抬脚|举脚|翘脚|跺脚|展示(?:脚|足)|脚底(?:特写|可见)|单脚站|踮脚|跳跃|蹲|跪/;
 const GROUNDED_CAMERA_RE = /\b(?:low[- ]angle|high[- ]angle|dutch(?: angle)?|tilt(?:ed)?(?: angle)?|fisheye|wide[- ]angle|worm'?s[- ]eye|bird'?s[- ]eye|overhead|top[- ]down|bottom[- ]up|from below|from above|from behind|foreshorten\w*|extreme perspective|extreme angle|close[- ]?up)\b/i;
 const GROUNDED_NEG = "(feet lifted toward the camera:1.3), (feet raised toward the viewer:1.3), (soles facing the camera:1.3), (soles presented to the viewer:1.25), (foot close-up:1.2), (foot in the foreground:1.25), (leg raised toward the camera:1.2), (floating feet:1.2)";
 function isRealisticGroundedPose(prompt, styleId = "") {
   const id = String(styleId || ""), text = String(prompt || "");
-  if (!REALISTIC_STYLE_IDS.has(id) || !text) return false;
+  if (!ORDINARY_FOOT_GUARD_STYLE_IDS.has(id) || !text) return false;
   if (/\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(text)) return false;
-  if (!GROUNDED_ACTION_RE.test(text) || !GROUNDED_FRAME_RE.test(text)) return false;
+  if (!GROUNDED_FRAME_RE.test(text)) return false;
   if (GROUNDED_EXCEPTION_RE.test(text) || GROUNDED_EXCEPTION_ZH_RE.test(text) || GROUNDED_CAMERA_RE.test(text)) return false;
   return true;
 }
@@ -1413,10 +1419,29 @@ function buildWorkflow(config, payload, initImageName = "", characterImageName =
     const coveredHosiery = footCoveringLegwearPieces(prompt);
     const barefootRequested = /\b(?:barefooted|barefoot|bare[ -](?:feet|foot|toes?))\b|裸足|赤脚|光脚|赤足|光着脚/i.test(prompt);
     if (suppressFootShowcase) {
-      // Keep light toe/deformity guards only; no positive detailed feet, soles,
-      // hosiery-toes showcase for an ordinary grounded realistic pose. The tail
-      // guard below anchors feet down and adds negative foot-presentation terms.
-      negative += ", missing toes, extra toes, fused toes, deformed feet, bad feet";
+      // Keep light anatomy guards only; no positive detailed feet, soles or
+      // toe-count showcase for an ordinary pose. For hosiery, state the covering
+      // semantics once and push bare/exposed toes into the negative. The stance
+      // guard at the tail keeps ordinary feet down.
+      const extraNeg = [];
+      const addNeg = (tag) => {
+        if (!negative.toLowerCase().includes(tag.toLowerCase()) && !extraNeg.some((item) => item.toLowerCase() === tag.toLowerCase())) extraNeg.push(tag);
+      };
+      if (coveredHosiery.length) {
+        if (!/\bhosiery covering both feet and toes\b/i.test(prompt)) {
+          prompt += ", hosiery covering both feet and toes, stocking-covered feet, hosiery fabric fully enclosing the feet, covered toes";
+        }
+        ["barefoot", "bare feet", "bare toes", "exposed toes", "toeless legwear", "open-toe hosiery"].forEach(addNeg);
+      } else {
+        if (barefootRequested) prompt += ", natural bare feet, clean foot anatomy";
+      }
+      // Keep targeted, moderate weighted negatives for toe count/fusion so the
+      // model still rejects malformed feet without receiving any positive
+      // toe-count/showcase anchor. Style/base
+      // negatives already contain unweighted "extra toes"; exact weighted
+      // forms are appended once.
+      ["(extra toes:1.25)", "(more than five toes:1.2)", "(missing toes:1.15)", "(fused toes:1.25)", "(polydactyly:1.2)", "(deformed feet:1.15)", "(bad feet:1.1)"].forEach(addNeg);
+      if (extraNeg.length) negative += `, ${extraNeg.join(", ")}`;
     } else if (multiRequested) {
       // A group can contain both a barefoot woman and a hosiery-wearing woman.
       // Any whole-frame "both feet are covered" or "no bare feet" anchor would

@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.7.6；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.7.6", "package version");
-  assert(tut.includes("v0.7.6") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.7.7；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.7.7", "package version");
+  assert(tut.includes("v0.7.7") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.7.6") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.7.7") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -176,6 +176,30 @@ add("v0.7.6 多角色同框：帮助与教程写入根因、公开资料、真�
     "ConditioningSetArea",
     "REPORT-v0.7.6.md",
   ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.6 advice: ${s}`);
+});
+
+add("v0.7.7 脚趾/袜包脚复发与 AI 要求覆盖：帮助和教程写入根因、实测数字与边界", () => {
+  for (const s of [
+    "脚趾/袜包脚复发与 AI 关键词要求覆盖（v0.7.7）",
+    "v0.7.4 的普通姿势守卫只覆盖现实模拟/半现实/插件现实",
+    "76 标签硬截断自 v0.3.71",
+    "83 标签/3513 字符/notes 42 字",
+    "多趾在本机单 seed 基线未稳定复现",
+    "qa-foot-regression.cjs 7 项",
+    "qa-ai-requirements.cjs 8 项",
+    "docs/AI_KEYWORDS.md",
+    "REPORT-v0.7.7.md",
+  ]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.7 advice: ${s}`);
+  for (const s of [
+    "20.23 v0.7.7",
+    "v0.7.6 没有修改脚部逻辑本体",
+    "76 标签硬截断自 v0.3.71",
+    "83 标签 / 3513 字符 / notes 42 字",
+    "多趾仍可能随 seed/分辨率出现",
+    "qa-foot-regression.cjs",
+    "qa-ai-requirements.cjs",
+    "docs/AI_KEYWORDS.md",
+  ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.7 advice: ${s}`);
 });
 
 let pass=0;

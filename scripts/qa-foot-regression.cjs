@@ -1,0 +1,99 @@
+#!/usr/bin/env node
+/** 0.7.7: ordinary realistic/fine-texture feet must not get the old toe-showcase stack; hosiery must cover toes. */
+const fs = require("node:fs");
+const path = require("node:path");
+const assert = require("node:assert/strict");
+const root = path.resolve(__dirname, "..");
+const read = (file) => fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
+const main = read("app/main.cjs");
+const UltrarealTuning = require(path.join(root, "app/renderer/ultrareal-tuning.js"));
+const start = main.indexOf("const FOOT_COVERING_LEGWEAR_RE");
+const end = main.indexOf("function buildWorkflow(", start);
+assert(start > 0 && end > start, "foot helper block not found");
+const api = new Function("UltrarealTuning", `${main.slice(start, end)}
+return {
+  normalizeFootwearLegwearConflict,
+  isRealisticGroundedPose,
+  applyGroundedStanceGuidance,
+  applyDigitAnatomyGuidance,
+  applyRealismFootGuidance,
+  FOOT_TOE_ANATOMY_POS
+};`)(UltrarealTuning);
+
+let pass = 0;
+const test = (name, fn) => {
+  try { fn(); pass += 1; console.log("PASS ", name); }
+  catch (error) { console.log("FAIL ", name, "::", error?.stack || error); process.exitCode = 1; }
+};
+const ordinary = "1girl, solo, adult woman, full body, facing viewer, arms at sides, white thighhighs, barefoot, soft daylight";
+const styles = ["real-simulation", "semi-real-simulation", "ultrareal", "fine-texture"];
+
+test("无明确站姿词的普通全身也进入守卫：真实三风格与精细质感都覆盖", () => {
+  for (const style of styles) {
+    assert.equal(api.isRealisticGroundedPose(ordinary, style), true, style + " ordinary full body was not recognized");
+    const out = api.applyGroundedStanceGuidance(ordinary, "blurry", style);
+    assert(out.prompt.includes("natural grounded foot placement"));
+    assert(out.negative.includes("(soles facing the camera:1.3)"));
+  }
+});
+
+test("显式脚部特写/脚底朝镜头/抬腿/低机位/多人仍豁免，不被 stance 守卫误改", () => {
+  const cases = [
+    "1girl, solo, adult woman, full body, standing, feet close-up",
+    "1girl, solo, adult woman, full body, soles facing viewer",
+    "1girl, solo, adult woman, full body, standing, one leg raised",
+    "1girl, solo, adult woman, full body, standing, low-angle shot",
+    "1girl, solo, adult woman, full body, lying on a bed, barefoot",
+    "1girl, solo, adult woman, full body, running, barefoot",
+    "1girl, solo, adult woman, full body, floating, barefoot",
+    "1girl, solo, adult woman, full body, dancing, barefoot",
+    "2girls, full body, standing, feet on the floor",
+  ];
+  for (const prompt of cases) assert.equal(api.isRealisticGroundedPose(prompt, "fine-texture"), false, prompt);
+  assert.equal(api.isRealisticGroundedPose(ordinary, "anime-cel"), false);
+});
+
+test("裸足+包脚袜类归一：去掉裸足，改成不穿鞋+袜包脚，并把裸露脚趾放入负面", () => {
+  const out = api.normalizeFootwearLegwearConflict("1girl, white thighhighs, barefoot, looking at viewer", "blurry, no shoes");
+  assert(!/barefoot/i.test(out.prompt), "barefoot contradiction remained");
+  assert(out.prompt.includes("no shoes") && out.prompt.includes("hosiery covering both feet and toes"));
+  assert(out.prompt.includes("stocking-covered feet"));
+  assert(out.negative.includes("barefoot") && out.negative.includes("exposed toes") && out.negative.includes("toeless legwear"));
+  assert(!/(^|, )no shoes(,|$)/i.test(out.negative), "stale no shoes still fights covered feet");
+});
+
+test("普通场景跳过高权重多趾正向堆叠，只保留轻量结构/覆盖约束", () => {
+  const out = api.applyDigitAnatomyGuidance("1girl, white thighhighs, hosiery covering both feet and toes", "blurry", { skipFeet: true, styleId: "fine-texture" });
+  assert.equal(out.prompt, "1girl, white thighhighs, hosiery covering both feet and toes");
+  assert(!out.prompt.includes(api.FOOT_TOE_ANATOMY_POS));
+  assert.equal(out.negative, "blurry");
+});
+
+test("显式脚部请求仍保留原有脚趾结构保护，不误删旧能力", () => {
+  const out = api.applyDigitAnatomyGuidance("1girl, solo, foot focus, toes", "blurry", { styleId: "fine-texture" });
+  assert(out.prompt.includes(api.FOOT_TOE_ANATOMY_POS));
+  assert(out.negative.includes("(extra toes:1.35)"));
+});
+
+test("精细质感仍不走摄影专属长句，避免改变二次元脸/画风；只新增ordinary脚部守卫", () => {
+  const out = api.applyRealismFootGuidance("one adult woman, white thighhighs, barefoot, full body", "blurry", "fine-texture", true);
+  assert.equal(out.prompt, "one adult woman, white thighhighs, barefoot, full body");
+  assert.equal(out.negative, "blurry");
+});
+
+test("接线：精细质感加入守卫集合；普通分支不出现 detailed toes/two feet/ten toes/FOOT_TOE_ANATOMY_POS", () => {
+  assert(main.includes('const ORDINARY_FOOT_GUARD_STYLE_IDS = new Set([...REALISTIC_STYLE_IDS, "fine-texture"]);'));
+  assert(main.includes("const suppressFootShowcase = isRealisticGroundedPose(prompt, styleId);"));
+  assert(main.includes("skipFeet: ultrarealIncidentalFeet || suppressFootShowcase"));
+  const branchStart = main.indexOf("    if (suppressFootShowcase) {");
+  const branchEnd = main.indexOf("    } else if (multiRequested) {", branchStart);
+  assert(branchStart > 0 && branchEnd > branchStart, "ordinary suppression branch missing");
+  const branch = main.slice(branchStart, branchEnd);
+  assert(branch.includes("hosiery covering both feet and toes"));
+  assert(branch.includes("natural bare feet, clean foot anatomy"));
+  assert(branch.includes("(extra toes:1.25)") && branch.includes("(fused toes:1.25)"));
+  assert(!branch.includes("detailed toes") && !branch.includes("FOOT_TOE_ANATOMY_POS") && !branch.includes("two feet, ten toes"));
+});
+
+console.log(`\n${pass}/7 passed`);
+process.exit(pass === 7 ? 0 : 1);
