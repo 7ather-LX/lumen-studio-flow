@@ -2,6 +2,13 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
+## 0.7.8 主要更新 · 修正 group / couple of objects 被误判为多人
+
+- **v0.7.7 后发现的复发旁路**：主进程与渲染端有多处 `multiSubject / MULTIPLE_RE` 检查把任意 `group / couple / duo / trio` 都当成多人。单人提示只要出现 `a group of old books`、`a couple of lamps` 等普通场景词，就会被误判为多人，从而跳过单人“裸足+白袜 → 不穿鞋+袜包脚”归一，也跳过精细质感/真实模拟的普通脚部守卫，重新落入旧数趾堆叠。这可以解释为什么某些普通单人请求在 v0.7.7 之后仍像旧问题复发。
+- **修正为语义判断**：`2girls`、`multiple girls`、`two/three/... women`、`crowd` 仍判多人；`group/couple/duo/trio` 只有在独立标签、后接 people/girls/women/men/characters/friends/students/adults，或构成 group/couple photo/shot/portrait 时才算多人。`group of old books`、`a couple of table lamps` 不再误判。
+- **接线范围**：主进程的 `normalizeFootwearLegwearConflict`、`isRealisticGroundedPose`、`applyRealismFootGuidance`，渲染端的 barefoot 注入、`normalizeFootwearInPrompt`，以及 UltraReal 的 `MULTIPLE_RE` 全部同步收窄。真正多人（2girls、multiple girls、group of women、独立 group 标签）仍保留 v0.7.3 的“一裸足一穿袜”保护与 v0.7.6 多角色计划，不改变 AI 助手、画风、LoRA 或采样参数。
+- **验证**：`qa-foot-regression.cjs` 扩到 9 项（新增 group of books / couple of lamps 不误判、渲染端与 UltraReal 同规则）；`qa-ultrareal-multi` 5/5、`qa-legwear` 12/12、`qa-realism-polish` 7/7、`qa-realism-anatomy` 16/16 继续通过。v0.7.7 的脚部与 AI 助手修复全部保留；发布与安装见 `REPORT-v0.7.8.md`。
+
 ## 0.7.7 主要更新 · 脚趾/袜包脚复发修复与 AI 关键词要求覆盖
 
 - **脚部不是 v0.7.4 补丁被回退**：v0.7.4 的普通姿势守卫只覆盖 `real-simulation / semi-real-simulation / ultrareal`，并且要求提示词含明确站/坐/走动作词；精细质感始终被排除。没有姿势词的“全身、白丝、裸足”在真实模拟等风格也会落回旧的 `two feet, ten toes / five distinct toes / (detailed toes:1.3)` 与 `FOOT_TOE_ANATOMY_POS` 正向堆叠，这就是旧问题再次出现的代码原因。v0.7.6 没有改动脚部逻辑本体。

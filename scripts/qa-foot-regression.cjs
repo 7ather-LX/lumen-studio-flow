@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
 const main = read("app/main.cjs");
+const app = read("app/renderer/app.js");
 const UltrarealTuning = require(path.join(root, "app/renderer/ultrareal-tuning.js"));
 const start = main.indexOf("const FOOT_COVERING_LEGWEAR_RE");
 const end = main.indexOf("function buildWorkflow(", start);
@@ -17,6 +18,7 @@ return {
   applyGroundedStanceGuidance,
   applyDigitAnatomyGuidance,
   applyRealismFootGuidance,
+  hasMultiPersonSubject,
   FOOT_TOE_ANATOMY_POS
 };`)(UltrarealTuning);
 
@@ -62,6 +64,33 @@ test("裸足+包脚袜类归一：去掉裸足，改成不穿鞋+袜包脚，并
   assert(!/(^|, )no shoes(,|$)/i.test(out.negative), "stale no shoes still fights covered feet");
 });
 
+test("单人场景里的 group/couple of objects 不再误判多人，不会绕过袜包脚归一或普通脚部守卫", () => {
+  const books = "1girl, solo, adult woman, white thighhighs, barefoot, full body, group of old books on the shelves, soft daylight";
+  assert.equal(api.hasMultiPersonSubject(books), false, "group of books was treated as a cast");
+  const normalized = api.normalizeFootwearLegwearConflict(books, "blurry", "fine-texture");
+  assert(!/barefoot/i.test(normalized.prompt), "single-body hosiery normalization was bypassed");
+  assert(normalized.prompt.includes("no shoes") && normalized.prompt.includes("hosiery covering both feet and toes"));
+  assert.equal(api.isRealisticGroundedPose(books, "fine-texture"), true, "ordinary foot guard was bypassed");
+  const lamps = "1girl, solo, white thighhighs, barefoot, full body, a couple of table lamps";
+  assert.equal(api.hasMultiPersonSubject(lamps), false);
+  assert.equal(api.hasMultiPersonSubject("2girls, group, white thighhighs, barefoot"), true);
+  assert.equal(api.hasMultiPersonSubject("a group of women, white thighhighs, barefoot"), true);
+  assert.equal(api.hasMultiPersonSubject("group photo, barefoot"), true);
+});
+
+test("渲染端同样修正过度多人检测；UltraReal 也不再把 group of books 当多人净化", () => {
+  const helperStart = app.indexOf("  function hasMultiPersonSubject(text) {");
+  const helperEnd = app.indexOf("  function translateChinesePrompt(", helperStart);
+  assert(helperStart > 0 && helperEnd > helperStart, "renderer multi-person helper missing");
+  const helper = new Function(`${app.slice(helperStart, helperEnd)}\nreturn hasMultiPersonSubject;`)();
+  assert.equal(helper("1girl, solo, group of old books, white thighhighs, barefoot"), false);
+  assert.equal(helper("2girls, group, white thighhighs, barefoot"), true);
+  assert.equal(helper("a couple of adults, barefoot"), true);
+  const unchanged = UltrarealTuning.applyMultiSubjectGuidance("1girl, solo, adult woman, cream sweater, group of old books on a shelf", "blurry");
+  assert.equal(unchanged.prompt, "1girl, solo, adult woman, cream sweater, group of old books on a shelf");
+  assert.equal(unchanged.negative, "blurry");
+});
+
 test("普通场景跳过高权重多趾正向堆叠，只保留轻量结构/覆盖约束", () => {
   const out = api.applyDigitAnatomyGuidance("1girl, white thighhighs, hosiery covering both feet and toes", "blurry", { skipFeet: true, styleId: "fine-texture" });
   assert.equal(out.prompt, "1girl, white thighhighs, hosiery covering both feet and toes");
@@ -95,5 +124,5 @@ test("接线：精细质感加入守卫集合；普通分支不出现 detailed t
   assert(!branch.includes("detailed toes") && !branch.includes("FOOT_TOE_ANATOMY_POS") && !branch.includes("two feet, ten toes"));
 });
 
-console.log(`\n${pass}/7 passed`);
-process.exit(pass === 7 ? 0 : 1);
+console.log(`\n${pass}/9 passed`);
+process.exit(pass === 9 ? 0 : 1);

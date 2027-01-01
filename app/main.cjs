@@ -921,11 +921,23 @@ function footCoveringLegwearPieces(text) {
   return pieces.filter((part) => FOOT_COVERING_LEGWEAR_RE.test(part));
 }
 
+// "group/couple/duo/trio" are only multi-person cues when they refer to people.
+// A single-person prompt can legitimately contain "group of old books" or
+// "a couple of lamps"; treating those as a cast used to bypass the single-body
+// hosiery normalization and the ordinary foot guard.
+function hasMultiPersonSubject(text) {
+  const value = String(text || "");
+  return /\b(?:[2-9]\d*\s*(?:girls?|boys?|women|men|people|characters?)|1[0-9]\d*\s*(?:girls?|boys?|women|men|people|characters?)|multiple\s+(?:girls|boys|women|men|people)|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:adult\s+)?(?:women|girls|men|boys|people|characters?)|crowd)\b/i.test(value)
+    || /(?:^|,\s*)(?:group|couple|duo|trio)(?=\s*(?:,|$))/i.test(value)
+    || /\b(?:group|couple|duo|trio)\s+(?:of\s+)?(?:people|girls|women|men|boys|characters?|friends|students|adults)\b/i.test(value)
+    || /\b(?:group|couple|duo|trio)\s+(?:photo|shot|portrait)\b/i.test(value);
+}
+
 function normalizeFootwearLegwearConflict(prompt, negative, styleId = "") {
   const text = String(prompt || "");
   // In a multi-person UltraReal scene one character can be barefoot while
   // another wears hosiery. Do not turn every bare foot into a stockinged foot.
-  const multiSubject = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(text);
+  const multiSubject = hasMultiPersonSubject(text);
   if (multiSubject) return { prompt, negative };
   const covered = footCoveringLegwearPieces(text);
   if (!covered.length) return { prompt, negative };
@@ -1037,7 +1049,7 @@ function applyRealismFootGuidance(prompt, negative, style, singleSubject = false
   const skipFootShowcase = options.skipFootShowcase === true;
   const hosiery = footCoveringLegwearPieces(p);
   const explicitFeet = /\b(?:feet|foot|toes?|soles?|barefoot|footwear)\b|脚趾|脚掌|脚底|足部|裸足/i.test(p);
-  const multiSubject = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(p);
+  const multiSubject = hasMultiPersonSubject(p);
   // The renderer replaces 1girl/solo with a subject/alone phrase. For UltraReal
   // the subject may be neutral ("one female character") when age/build tags are
   // present, so a loli/child/baby request is not turned into "one woman".
@@ -1235,7 +1247,7 @@ const GROUNDED_NEG = "(feet lifted toward the camera:1.3), (feet raised toward t
 function isRealisticGroundedPose(prompt, styleId = "") {
   const id = String(styleId || ""), text = String(prompt || "");
   if (!ORDINARY_FOOT_GUARD_STYLE_IDS.has(id) || !text) return false;
-  if (/\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(text)) return false;
+  if (hasMultiPersonSubject(text)) return false;
   if (!GROUNDED_FRAME_RE.test(text)) return false;
   if (GROUNDED_EXCEPTION_RE.test(text) || GROUNDED_EXCEPTION_ZH_RE.test(text) || GROUNDED_CAMERA_RE.test(text)) return false;
   return true;

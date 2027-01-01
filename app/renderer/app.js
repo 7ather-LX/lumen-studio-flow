@@ -490,13 +490,21 @@
     { pattern: /9[:：]16|9x16|vertical composition/i, tags: ["vertical composition"] },
   ];
 
+  function hasMultiPersonSubject(text) {
+    const value = String(text || "");
+    return /\b(?:[2-9]\d*\s*(?:girls?|boys?|women|men|people|characters?)|1[0-9]\d*\s*(?:girls?|boys?|women|men|people|characters?)|multiple\s+(?:girls|boys|women|men|people)|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:adult\s+)?(?:women|girls|men|boys|people|characters?)|crowd)\b/i.test(value)
+      || /(?:^|,\s*)(?:group|couple|duo|trio)(?=\s*(?:,|$))/i.test(value)
+      || /\b(?:group|couple|duo|trio)\s+(?:of\s+)?(?:people|girls|women|men|boys|characters?|friends|students|adults)\b/i.test(value)
+      || /\b(?:group|couple|duo|trio)\s+(?:photo|shot|portrait)\b/i.test(value);
+  }
+
   function translateChinesePrompt(text, options = {}) {
     const value = String(text || "");
     const tags = [];
     const originalOnly = isOriginalCharacterRequest(value);
     // The English "barefoot" alias below must not inject a whole-frame
     // "no shoes, barefoot" tag into a group where only one person is barefoot.
-    const multiSubject = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(value);
+    const multiSubject = hasMultiPersonSubject(value);
     for (const entry of ZH_SCENE_TAGS) {
       if (multiSubject && entry.tags.includes("barefoot")) continue;
       if (entry.pattern.test(value)) tags.push(...entry.tags);
@@ -727,7 +735,7 @@
     // A multi-person scene may legitimately have one barefoot woman and one
     // hosiery-wearing woman. The legacy single-body contradiction rewrite would
     // put stockings over the barefoot woman's toes and blur both characters.
-    const multiSubject = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|(?:two|three) (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i.test(String(text || ""));
+    const multiSubject = hasMultiPersonSubject(String(text || ""));
     if (multiSubject) return text;
     const pieces = String(text || "").replace(/_/g, " ").split(",").map((part) => part.trim()).filter(Boolean);
     if (!pieces.length || pieces.some((part) => LEGWEAR_NOT_WORN_OR_OPEN_RE.test(part))) return text;

@@ -346,3 +346,14 @@ v0.7.4 新增 `isRealisticGroundedPose(text, styleId)`，只判定写实三风�
 - Anima Prompt Guide：手脚崩坏时使用 `bad hands / extra fingers / missing fingers / bad feet / extra limbs` 等负面；不要把冲突镜头/景别堆在一起。<https://github.com/mg-org-1/comfyui/blob/4c12ef69f0b7affe21ca2860b4716735b8c5e4e0/mg_custom_nodes/Moeblack_ComfyUI-AnimaTool_20261008/wiki/Prompt-Guide.md>
 - Anima 社区脚部 LoRA 说明：裸足、袜类/脚趾是模型弱项，社区专门训练了 Anime Foot Repair / toe-separated legwear 类 LoRA。<https://pixai.art/model/2048152897893634369>、<https://www.seaart.ai/models/detail/3216d46fe9755ed89eb6825e2882f62a>
 - Anima 文本编码结构：Qwen3-0.6B + T5 tokenizer + LLMAdapter（用于理解为何它可以吃较长内容，但仍有上下文与后处理预算）。<https://github.com/sorryhyun/anima_lora/blob/dcea7d0a1dd612fe8ba00285c2d21fe08fcfd0b4/docs/structure/anima.md>
+
+## 14. v0.7.8：group / couple of objects 不再误判多人
+
+- **补丁后仍会复发的旁路**：v0.7.7 发布后复核发现，多个 `multiSubject / MULTIPLE_RE` 检查把任意 `group / couple / duo / trio` 都当成多人。单人提示只要写 `a group of old books`、`a couple of lamps`，就会：
+  - 跳过单人的裸足+袜类归一（保留矛盾语义）；
+  - 跳过精细质感/真实模拟的普通脚部守卫，重新进入旧数趾堆叠；
+  - 让 UltraReal 误进入多人净化。
+- **修正**：新增更精确的多人判断。仍识别 `2girls`、`multiple girls`、`two/three/... women/girls/men/boys/people/characters`、`crowd`；`group/couple/duo/trio` 只有是独立标签、后接 people/girls/women/men/characters/friends/students/adults，或用于 group/couple photo/shot/portrait 时才算多人。
+- **接线**：主进程 `normalizeFootwearLegwearConflict`、`isRealisticGroundedPose`、`applyRealismFootGuidance`；渲染端 barefoot 注入与 `normalizeFootwearInPrompt`；UltraReal `MULTIPLE_RE`。真正多人仍保留 v0.7.3 保护。
+- **QA**：`qa-foot-regression.cjs` 增至 9 项；`qa-ultrareal-multi` 5/5、`qa-legwear` 12/12、`qa-realism-polish` 7/7、`qa-realism-anatomy` 16/16 继续通过。
+- **边界**：真正的多人全局写 `barefoot + stockings` 仍是歧义；请用逐人句或明确“两个人都穿白袜、不穿鞋”。本修正只消除“单人/物件 group/couple”被误判为多人导致的绕过。

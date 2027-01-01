@@ -29,7 +29,10 @@
 
   const GARMENT_RE = /(?:^|\b)(?:shirt|blouse|dress|skirt|trousers?|pants|jeans|shorts|swimsuit|bikini|swimwear|leotard|bodysuit|uniform|jacket|coat|sweater|cardigan|hoodie|vest|waistcoat|robe|kimono|yukata|armor|gown|lingerie|underwear|bra|panties|stockings?|thigh[-_ ]?highs?|pantyhose|tights|leggings|socks|gloves|apron|cloak|cape|scarf|jumpsuit|overalls|long sleeves?|short sleeves?|sleeveless)(?:\b|$)/i;
   const HUMAN_RE = /\b(?:woman|women|man|men|girl|girls|boy|boys|person|people|female|male|adult|subject|character|portrait|selfie|cosplay|baby|babies|infant|infants|toddler|toddlers|child|children|kid|kids)\b|\([^()]+\)/i;
-  const MULTIPLE_RE = /\b(?:[2-9](?:girls?|boys?|women|men|people)|1[0-9](?:girls?|boys?|women|men|people)|multiple (?:girls|boys|women|men|people)|two (?:adult )?(?:women|girls|men|boys|people)|three (?:adult )?(?:women|girls|men|boys|people)|crowd|group|couple|duo|trio)\b/i;
+  // "group/couple/duo/trio" only indicate a cast when they refer to people.
+  // Otherwise "a group of old books" in a single-person scene incorrectly
+  // triggers the multi-person UltraReal rewrite.
+  const MULTIPLE_RE = /\b(?:[2-9]\d*\s*(?:girls?|boys?|women|men|people|characters?)|1[0-9]\d*\s*(?:girls?|boys?|women|men|people|characters?)|multiple\s+(?:girls|boys|women|men|people)|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:adult\s+)?(?:women|girls|men|boys|people|characters?)|crowd)\b|(?:^|,\s*)(?:group|couple|duo|trio)(?=\s*(?:,|$))|\b(?:group|couple|duo|trio)\s+(?:of\s+)?(?:people|girls|women|men|boys|characters?|friends|students|adults)\b|\b(?:group|couple|duo|trio)\s+(?:photo|shot|portrait)\b/i;
   const FEMALE_MULTI_RE = /\b(?:[2-9](?:girls|women)|1[0-9](?:girls|women)|multiple (?:girls|women)|(?:two|three) (?:adult )?(?:women|girls))\b/i;
   const MALE_MULTI_RE = /\b(?:[2-9](?:boys|men)|1[0-9](?:boys|men)|multiple (?:boys|men)|(?:two|three) (?:adult )?(?:men|boys))\b/i;
   const BODY_TYPE_RE = /^(?:huge breasts|large breasts|medium breasts|small breasts|flat chest)$/i;

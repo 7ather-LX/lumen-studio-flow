@@ -17,7 +17,8 @@ function sliceBetween(source, from, to, label) {
 }
 const mainCode = sliceBetween(main, "const FOOT_COVERING_LEGWEAR_RE", "function applyFootCloseupGuard(", "main legwear");
 const mainApi = new Function(`${mainCode}\nreturn { normalizeFootwearLegwearConflict, footCoveringLegwearPieces, applyRealSimulationSafetyGuard, applyDigitAnatomyGuidance };`)();
-const rendererCode = sliceBetween(renderer, "const FOOT_COVERING_LEGWEAR_RE", "function guardRealSimulationPrompt(", "renderer legwear");
+const rendererCode = sliceBetween(renderer, "  function hasMultiPersonSubject(text) {", "  function translateChinesePrompt(", "renderer multi helper")
+  + "\n" + sliceBetween(renderer, "const FOOT_COVERING_LEGWEAR_RE", "function guardRealSimulationPrompt(", "renderer legwear");
 const rendererApi = new Function(`${rendererCode}\nreturn { normalizeFootwearInPrompt };`)();
 const splitCode = sliceBetween(renderer, "  function splitPastedPromptSections(text) {", "  function characterCandidates(idea) {", "paste wrapper split");
 const splitPaste = new Function(`${splitCode}\nreturn splitPastedPromptSections;`)();

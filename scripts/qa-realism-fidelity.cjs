@@ -37,6 +37,7 @@ const STYLE_MODELS = modelSandbox.M;
 const dom = { "#prompt": { value: "" }, "#negative": { value: "" } };
 const state = { style: "ultrareal", visionContext: null };
 const rendererBlocks = [
+  sliceBetween(app, "  function hasMultiPersonSubject(text) {", "  function translateChinesePrompt(text, options = {}) {", "multi-person subject helper"),
   sliceBetween(app, "  function splitPastedPromptSections(text) {", "  function characterCandidates(idea) {", "prompt split/generation negative"),
   sliceBetween(app, "  function styleSuffix(style) {", "  const FOOT_COVERING_LEGWEAR_RE", "styleSuffix"),
   sliceBetween(app, "  const FOOT_COVERING_LEGWEAR_RE", "  function guardRealSimulationPrompt(text, ageAware = false) {", "legwear + footwear"),
