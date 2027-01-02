@@ -925,7 +925,7 @@
       <div class="modal help-modal">
         <div class="modal-head">
           <div>
-            <span class="eyebrow">GUIDE · v0.7.12</span>
+            <span class="eyebrow">GUIDE · v0.7.13</span>
             <h2>Lumen Studio Flow 使用手册 · 速查版</h2>
           </div>
           <button class="icon-button" id="closeHelp" title="关闭">×</button>
@@ -1028,7 +1028,7 @@
             <p><b>输出区：</b>顶部显示张数/seed；自动高清化勾选后生成成功会按所选引擎与2x/3x/4x自动放大（失败跳过），开启低清图自动清理属于有风险的便利功能，先保留原图更安全。底部“打开文件位置”“复用种子”“以当前图重绘”“借鉴这张”均针对当前结果；下方“简化工作流”可展开看节点说明。</p>
             <p><b>作品页：</b>“刷新”重新扫描；“作品 / 隐藏作品 / ✎ 有笔记”筛选；每张左上/角有勾选与收藏星标。批量栏：“全选”“收藏选中”（本机保存）、“批量再加工”（只将第一张选中图载入创作页，以图重绘，其余不自动处理）、“批量高清化”（保留原图另存副本）、“隐藏选中/取消隐藏”（隐藏不是删除，可切隐藏页恢复）、“删除选中”（确认后不可恢复）。</p>
             <p><b>点开作品详情：</b>大图可−/+/适应、滚轮缩放、拖动；“⛶”放大详情窗；“复制”复制提示词；“★收藏”；“✨高清化”直接用当前高清设置出副本；“隐藏此作品”；“↓下载”另存当前图；“保存笔记”与星级存到本机磁盘备份；“复用参数”回填原提示词/负向/seed；“以当前图重绘”；“作为角色参考”；“打开文件位置”；“删除作品”。只查看大图不会自动改参数，需手点复用或重绘。</p>
-            <p><b>历史与笔记：</b>生成元数据随PNG同名JSON保存，详情可看尺寸、步数、CFG、种子、模型、高/低像素；笔记/评分按文件名落盘到应用数据目录，清缓存仍能从备份恢复。元数据随文件移动/改名可能对不上，备份时建议连PNG+JSON+work-notes一起。</p>
+            <p><b>历史与笔记：</b>生成元数据随PNG同名JSON保存，详情可看尺寸、步数、CFG、种子、画风、高/低像素；底模/LoRA 文件名仍保存在 JSON 中。旧作品、导入图或 API 图片缺少画风记录时显示“—”。笔记/评分按文件名落盘到应用数据目录，清缓存仍能从备份恢复。元数据随文件移动/改名可能对不上，备份时建议连PNG+JSON+work-notes一起。</p>
           </details>
 
           <details class="guide-details">
@@ -1068,7 +1068,8 @@
             </ul>
           </details>
 
-                    <p><b>摄影路线提示词清洗补全（v0.7.12）：</b>插件现实模拟在含大量二次元/2.5D/厚涂/电影风格词的提示下仍动漫化；查明是 UltraReal 与现实模拟的摄影清洗只清了一部分，最终提示词仍残留 <code>long sleeves dramatic chiaroscuro</code>、<code>cinematic composition</code>、<code>fine art portrait</code>、<code>film still</code>、<code>depth of field</code> 等；现实模拟还漏了 thick brushstrokes、impasto、painterly realism、3D figure render 等。另外 <code>@2025 score_8</code> 会留下孤儿 <code>@2025</code>，<code>detailed hair strands</code> 会留下孤立 <code>strands</code>。v0.7.12 在 UltraReal/现实模拟共用的 <code>cleanPrompt()</code> 内新增 <code>stripPhotoStyleInterference</code>：整标签与夹在内容中的风格短语都会删除，角色名、发色/瞳色、兽耳/尾、服装、动作与镜头构图保留。UltraReal 仍保留角色名、不加 0.30 权重；现实模拟仍走 coser 去名补细节；半现实沿用 legacy guard，精细质感不套用这项清洗。作品详情继续显示用户输入的 <code>originalPrompt</code> 原文，不显示清洗后的生成提示词。用户原提示词审计：清洗后无残留风格词，角色名保留，<code>@2025</code> 只作为 <code>@2025 score_8</code> 出现一次；安全成人完整服装变体实测输出 JSON 的 <code>originalPrompt</code> 仍含原始风格词，最终 <code>prompt</code> 已清理。qa-realism-fidelity 26/26。高像素下保留角色名的 UltraReal 仍有模型级风格化倾向，不承诺真人照片脸；v0.7.9 裸足6趾仍未解决。详见 RELEASE_NOTES_0.7.12.md、REPORT-v0.7.12.md。</p>
+          <p><b>作品详情画风字段（v0.7.13）：</b>作品详情原来的“模型”字段改为“画风”，显示中文画风名（如插件现实模拟、现实模拟、半现实模拟、精细质感、平面赛璐珞），不再显示 anima-base-… 文件名。读取生成时保存的 style；本地与外部 API 新图片都会写入 style，高清化产物保留来源或推断的画风。旧作品、导入图或没有 style 的图片显示“—”，不猜测。底模/LoRA 文件名仍保存在 JSON 元数据，便于排查；不会改动画风算法、提示词、模型或已有图片文件。qa-gallery-timeline 4/4。详见 RELEASE_NOTES_0.7.13.md、REPORT-v0.7.13.md。</p>
+          <p><b>摄影路线提示词清洗补全（v0.7.12）：</b>插件现实模拟在含大量二次元/2.5D/厚涂/电影风格词的提示下仍动漫化；查明是 UltraReal 与现实模拟的摄影清洗只清了一部分，最终提示词仍残留 <code>long sleeves dramatic chiaroscuro</code>、<code>cinematic composition</code>、<code>fine art portrait</code>、<code>film still</code>、<code>depth of field</code> 等；现实模拟还漏了 thick brushstrokes、impasto、painterly realism、3D figure render 等。另外 <code>@2025 score_8</code> 会留下孤儿 <code>@2025</code>，<code>detailed hair strands</code> 会留下孤立 <code>strands</code>。v0.7.12 在 UltraReal/现实模拟共用的 <code>cleanPrompt()</code> 内新增 <code>stripPhotoStyleInterference</code>：整标签与夹在内容中的风格短语都会删除，角色名、发色/瞳色、兽耳/尾、服装、动作与镜头构图保留。UltraReal 仍保留角色名、不加 0.30 权重；现实模拟仍走 coser 去名补细节；半现实沿用 legacy guard，精细质感不套用这项清洗。作品详情继续显示用户输入的 <code>originalPrompt</code> 原文，不显示清洗后的生成提示词。用户原提示词审计：清洗后无残留风格词，角色名保留，<code>@2025</code> 只作为 <code>@2025 score_8</code> 出现一次；安全成人完整服装变体实测输出 JSON 的 <code>originalPrompt</code> 仍含原始风格词，最终 <code>prompt</code> 已清理。qa-realism-fidelity 26/26。高像素下保留角色名的 UltraReal 仍有模型级风格化倾向，不承诺真人照片脸；v0.7.9 裸足6趾仍未解决。详见 RELEASE_NOTES_0.7.12.md、REPORT-v0.7.12.md。</p>
           <p><b>四档画风分路（v0.7.11）：</b>用户确认插件真实模拟应保留角色名直接转换，且四档流程不能一刀切。现在：<b>插件现实模拟 UltraReal</b> 回滚到 v0.7.9 直转，保留 <code>sakura chiyono o</code> 姓名，不自动降到 0.30、不套 coser 去名，继续使用自然语言主句、精简管线与默认鞋；<b>现实模拟</b> 保留 UltraReal 底模、无 LoRA 的 coser 照片路线，不保留姓名，由角色库补标志特征；<b>半现实模拟</b> 恢复原半写实直转，改用 <code>Anima-2.9B-preview-v1</code> + <code>_40</code> 三层 LoRA，保留角色名、不共用现代写实管线；<b>精细质感</b> 保持 anima-base 与原三层 LoRA 旧流程。同 seed 20271111 四档验证：UltraReal/real 无 LoRA，semi 实际加载 _40 三层，fine 加载原三层；UltraReal 提示含 Sakura 名且无 umamusume/权重，real 提示无 Sakura 名，semi 保留角色名，四张画面路线不同。qa-realism-fidelity 24/24。v0.7.9 显式裸足足趾 6 趾仍未解决。详见 RELEASE_NOTES_0.7.11.md、REPORT-v0.7.11.md。</p>
           <p><b>历史说明：以下 v0.7.10 旧方案中，UltraReal 留名降权与半现实模拟 coser 去名已在 v0.7.11 回滚，仅保留作发布记录。</b></p>
           <p><b>现实系两套角色转换与姓名权重（v0.7.10）：</b>用户反馈真人提示词正常，但输入动漫角色名后 UltraReal 又变成动漫脸/假发感。根因是旧清洗把 <code>sakura chiyono o (umamusume)</code> 括号里的 umamusume 删掉，canonical 被破坏成 <code>sakura chiyono o</code>，角色库不能精确匹配；残留姓名又是极强二次元先验。v0.7.10 按两套路线处理：<b>UltraReal 保留 canonical 角色名并自动降权到 0.30</b>，姓名仍在模型提示词中，用户显式权重不覆盖，未加权/0.85/0.70/0.55 仍是动漫脸，0.30/0.15 回到真实照片，最终 UltraReal Sakura 5/5、Makima 2/2 为真实人脸；<b>现实模拟 / 半现实模拟不保留角色姓名、按 coser 逻辑补细节</b>，prepareRealismCharacterPrompt 只在这些单主体画风删除 canonical/中文名/作品名与身份标签，并主动补 <code>horse tail / hair flaps / hair flower</code>（Sakura）与 <code>ringed eyes / braided ponytail / sidelocks</code>（Makima）等非服装标志，用户指定服装优先。只给角色名的 4 张 UltraReal 与 2 张 coser 验证均保留标志外观；动漫画风与多人不改。qa-realism-fidelity 扩到 23/23。v0.7.9 的显式裸足足趾 6 趾问题仍在，尚未解决。详见 RELEASE_NOTES_0.7.10.md、REPORT-v0.7.10.md。</p>
@@ -1087,7 +1088,7 @@
           <p><b>真实模拟系列修复（v0.6.1）：</b>①插件现实模拟（UltraReal）不再继承设置中的旧 25D LoRA，风格强度滑杆禁用为 0；粘贴的 PROMPT/NEGATIVE 先拆分，@2025 score_8 固定在正向末尾，不再被吞进负向。②现实模拟/半现实模拟不再按英文词数丢弃短 tag：蓝领、红结、心形瞳、紫甲、手持工具等身份/服装内容保留，只清理 2.5D/赛璐珞/油光等冲突画风词。③脸部+脚部近景不再被改成 full-body shot 或强塞精确两臂两腿；脚部保护不再凭空加高跟或覆盖已有构图，真实系单脚近景只约束一只可见脚，不再强塞 two feet, ten toes。④真实系实际加载的 LoRA 与元数据一致；精细质感/2.5D/插画保留原生成路径。残余脚趾/服饰细节/比例仍会随模型与 seed 波动，建议固定 seed 多抽择优。</p>
           <p><b>画风保真与画集时间混排（v0.6.0）：</b>①画风旧根因已修：普通出图不再追加赛璐珞默认词，没有自己 LoRA 的画风不再继承设置中的旧 25D LoRA；AI/故事遗留的旧画风词生成前净化。②“黑白日式漫画”“精细线稿”为真实灰度：负面禁彩色，黑墨线/网点/排线专属收尾，本地生成后再强制灰度，RGB通道差为0。③“水墨风”更名“水墨淡彩”：加权传统水墨/湿笔/枯笔/墨滴/宣纸/留白与少量矿物淡彩；场景为山岚水墨，人物为墨线衣纹+湿墨飞溅+淡彩，不是赛璐珞或纯线稿。④动漫基础/平面赛璐珞/两个赛璐珞LoRA保留大眼动漫脸与平涂规范；赛博霓虹人物保留正常肤色；清透赛璐珞移除“detailed toes”；柔和萌系/B站萌系/赛博等有专属负面；复古、粉彩、浮世绘、Q版、电影光影、日系插画对照演示图。2.5D厚涂/柔光/现实模拟等11个已知稳定画风保留旧流程。⑤纯文生图KSampler重绘固定100%，界面“重绘幅度”仅参考图生效；参考图可调15%–97%，强媒介切换用82%–97%（Q版97%）。⑥故事画集以最新画面时间与散图统一倒序混排，不再置顶；库顶部新增“只看故事画集”，只显示故事卡，全选仅选故事，拖出整册/逐张查看/删除保留。完整参数表见docs/STYLE_TUNING.md与图文教程20.12。</p>
           <p><b>手机互联与高清原图拖出（v0.5.0）：</b>①作品栏新增原图拖出栏：普通散图仍可直接拖（发送真实原始文件而不是缩略图）；勾选多张后拖“⣿拖出已选N张高清原图”，可混合选择的散图/故事整册一起拖到微信等聊天窗口。②每张故事卡新增“⣿拖出全册N张原图”：无需打开详情，一次拖出该故事全部有效原始文件（含当前采用、备选与标旧版）。③归档逐张查看器：大图本身可直接拖出当前原图；底部有“拖出本张原图 / 拖出整册原图(N张)”；批量管理选中多张后出现“拖出已选原图(N张)”。所有拖出交给Electron原生多文件drag，只接受当前作品输出目录内的原始图片，拒绝缩略图/JSON/目录外路径；拖到微信电脑版聊天框即可按多张原图发送（手机端微信是否自动保存原图由微信/系统设置决定）。④左侧新增第12项“手机互联”：开启后桌面在本机启动只读手机画廊服务（随机256位配对令牌，只读GET图片/列表，无生成/编辑/删除接口）；同一WiFi/热点用局域网直连；异地由电脑主动建立HTTPS临时隧道，优先Cloudflare Quick Tunnel，若受限/返回429自动回退Pinggy免费SSH隧道，无需路由器映射。关闭互联或重启即失效需重扫码。⑤Android手机伴侣APK（v0.1.0）适配安卓10+/target35、红米K80 Pro/澎湃OS；首次内置中文图文步骤、扫码/粘贴配对、作品与故事画册浏览、原图查看左右滑动切换、保存原图到Pictures/Lumen、设为壁纸（主屏/锁屏/两者）；竖屏与横屏均用动态视口/安全区/动态网格，manifest configChanges旋转不重建WebView。手机只接收浏览，不在手机生成。</p>
-          <p class="help-foot">本页是 v0.7.12 的界面速查；完整步骤、实拍截图、专项路线见“打开完整图文教程”。项目：GitHub <code>7ather-LX/lumen-studio-flow</code>；作者：Banan1ce_up。软件完全免费，全部生成本机完成。</p>
+          <p class="help-foot">本页是 v0.7.13 的界面速查；完整步骤、实拍截图、专项路线见“打开完整图文教程”。项目：GitHub <code>7ather-LX/lumen-studio-flow</code>；作者：Banan1ce_up。软件完全免费，全部生成本机完成。</p>
         </div>
       </div>
     </div>
@@ -1236,7 +1237,7 @@
               <div><span>CFG</span><b id="imageDetailCfg">—</b></div>
               <div><span>种子</span><b id="imageDetailSeed">—</b></div>
               <div><span>文件</span><b id="imageDetailName">—</b></div>
-              <div><span>模型</span><b id="imageDetailModel">—</b></div>
+              <div><span>画风</span><b id="imageDetailStyle">—</b></div>
             </div>
             <div class="detail-rating"><span>你的评价</span><span id="imageDetailStars">☆☆☆☆☆</span></div>
             <textarea id="imageDetailNotes" rows="3" placeholder="记录这张图的灵感、问题或下一步尝试..."></textarea>

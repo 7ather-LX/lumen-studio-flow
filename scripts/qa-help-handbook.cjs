@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.7.12；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.7.12", "package version");
-  assert(tut.includes("v0.7.12") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.7.13；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.7.13", "package version");
+  assert(tut.includes("v0.7.13") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.7.12") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.7.13") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -342,8 +342,6 @@ add("v0.7.12 摄影路线提示词清洗补全：UltraReal/现实模拟清除残
     "作品详情继续显示用户输入的 originalPrompt 原文",
     "qa-realism-fidelity 26/26",
     "裸足6趾仍未解决",
-    "GUIDE · v0.7.12",
-    "本页是 v0.7.12 的界面速查",
     "RELEASE_NOTES_0.7.12.md",
     "REPORT-v0.7.12.md",
   ]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.12 advice: ${s}`);
@@ -362,6 +360,38 @@ add("v0.7.12 摄影路线提示词清洗补全：UltraReal/现实模拟清除残
     "RELEASE_NOTES_0.7.12.md",
     "REPORT-v0.7.12.md",
   ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.12 advice: ${s}`);
+});
+
+add("v0.7.13 作品详情画风字段：模型改画风中文名，旧作品回退，原数据与画风流程不变", () => {
+  for (const s of [
+    "作品详情画风字段（v0.7.13）",
+    "作品详情原来的“模型”字段改为“画风”",
+    "插件现实模拟、现实模拟、半现实模拟、精细质感、平面赛璐珞",
+    "不再显示 anima-base-… 文件名",
+    "读取生成时保存的 style",
+    "本地与外部 API 新图片都会写入 style",
+    "高清化产物保留来源或推断的画风",
+    "旧作品、导入图或没有 style 的图片显示“—”，不猜测",
+    "底模/LoRA 文件名仍保存在 JSON 元数据",
+    "qa-gallery-timeline 4/4",
+    "GUIDE · v0.7.13",
+    "本页是 v0.7.13 的界面速查",
+    "RELEASE_NOTES_0.7.13.md",
+    "REPORT-v0.7.13.md",
+  ]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.13 advice: ${s}`);
+  for (const s of [
+    "20.29 v0.7.13",
+    "作品详情右侧的“模型”字段改为“画风”",
+    "styleDisplayName()",
+    "imageDetailStyle",
+    "imageDetailModel",
+    "底模与 LoRA 文件名仍保存在作品 JSON 元数据中",
+    "v0.7.13 给外部 API 生成的元数据也补写 style",
+    "旧作品、导入图或没有 style 记录的图片显示“—”",
+    "qa-gallery-timeline.cjs 扩到 4/4",
+    "RELEASE_NOTES_0.7.13.md",
+    "REPORT-v0.7.13.md",
+  ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.13 advice: ${s}`);
 });
 
 let pass=0;

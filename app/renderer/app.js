@@ -1811,6 +1811,15 @@
     finally { state.workNotesLoading = null; }
   }
 
+  function styleDisplayName(style) {
+    const key = String(style || "").trim();
+    if (!key) return "—";
+    const direct = STYLES[key] || STYLES[key.toLowerCase()];
+    if (direct?.label) return direct.label;
+    const byLabel = Object.values(STYLES).find((entry) => entry.label === key);
+    return byLabel?.label || key;
+  }
+
   function openImageDetail(image) {
     state.detailImage = image;
     state.detailImages = Array.isArray(state.images) ? state.images.slice() : [];
@@ -1837,7 +1846,7 @@
       : "—";
     $("#imageDetailCfg").textContent = image.cfg ?? "—";
     $("#imageDetailSeed").textContent = image.seed ?? "—";
-    $("#imageDetailModel").textContent = image.model || "—";
+    $("#imageDetailStyle").textContent = styleDisplayName(image.style);
     const savedNote = state.workNotes?.[workNoteName(image)];
     $("#imageDetailNotes").value = typeof savedNote?.note === "string"
       ? savedNote.note

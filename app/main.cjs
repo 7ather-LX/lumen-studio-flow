@@ -3381,6 +3381,7 @@ async function runApi(payload) {
         width: built.width,
         height: built.height,
         model: payload.unet || config.unet,
+        style: String(payload.style || ""),
         lora: payload.lora || (payload.storyStudio === true ? "" : config.lora) || "",
         performanceProfile: payload.performanceProfile || "manual",
         pixelProfile: payload.pixelProfile || "manual",

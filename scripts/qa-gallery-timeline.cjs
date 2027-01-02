@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 /** 0.6.0: story albums enter the normal newest-first archive timeline and can be isolated with a filter. */
-const fs = require("node:fs"), path = require("node:path"), assert = require("node:assert/strict");
+const fs = require("node:fs"), path = require("node:path"), vm = require("node:vm"), assert = require("node:assert/strict");
 const root = path.resolve(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8").replace(/\r\n/g, "\n");
 const main = read("app/main.cjs"), app = read("app/renderer/app.js"), html = read("app/renderer/index.html"), css = read("app/renderer/styles.css");
+function sliceBetween(source, from, to, label) {
+  const start = source.indexOf(from), end = source.indexOf(to, start + from.length);
+  if (start < 0 || end < 0) throw new Error(`missing block: ${label || from}`);
+  return source.slice(start, end);
+}
 let pass = 0;
 const test = (name, fn) => { try { fn(); pass += 1; console.log("PASS ", name); } catch (error) { console.log("FAIL ", name, "::", error?.stack || error); process.exitCode = 1; } };
 
@@ -51,5 +56,23 @@ test("只看故事画集：独立模式按钮、互斥高亮、隐藏散图专�
   assert(css.includes(".gallery-modes {\n  display: flex;\n  flex-wrap: wrap;"));
 });
 
-console.log(`\n${pass}/3 passed`);
-process.exit(pass === 3 ? 0 : 1);
+test("作品详情：模型字段换为画风中文名；旧作品缺画风回退“—”；本地与 API 元数据都存 style", () => {
+  assert(html.includes('<div><span>画风</span><b id="imageDetailStyle">—</b></div>'));
+  assert(!html.includes("imageDetailModel") && !app.includes("imageDetailModel"), "旧的模型详情字段应已移除");
+  assert(app.includes('$("#imageDetailStyle").textContent = styleDisplayName(image.style);'));
+  const styleSandbox = {};
+  vm.runInNewContext(sliceBetween(app, "  const STYLES = {", "\n  function clean", "STYLES").replace("const STYLES =", "STYLES =") + ";this.S=STYLES", styleSandbox);
+  const helper = sliceBetween(app, "  function styleDisplayName(style) {", "  function openImageDetail(image) {", "styleDisplayName");
+  const label = new Function("STYLES", `${helper}; return styleDisplayName;`)(styleSandbox.S);
+  assert.equal(label("ultrareal"), "插件现实模拟");
+  assert.equal(label("real-simulation"), "现实模拟");
+  assert.equal(label("semi-real-simulation"), "半现实模拟");
+  assert.equal(label("fine-texture"), "精细质感");
+  assert.equal(label("anime-cel"), "平面赛璐珞");
+  assert.equal(label(""), "—");
+  assert.equal(label("unknown-style"), "unknown-style");
+  assert((main.match(/style: String\(payload\.style \|\| ""\)/g) || []).length >= 2, "本地与 API 生成元数据都应保存 style");
+});
+
+console.log(`\n${pass}/4 passed`);
+process.exit(pass === 4 ? 0 : 1);
