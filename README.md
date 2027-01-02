@@ -2,7 +2,16 @@
 
 完全免费、本地优先的 AI 动漫绘画软件。基于 Electron + ComfyUI + Anima，**所有生成都在你自己的电脑上完成，图片和素材不上传任何服务器**。
 
-## 0.7.11 主要更新 · 四档画风分路：UltraReal 回滚直转，半现实恢复原半写实，现实保留 coser
+## 0.7.12 主要更新 · 摄影路线提示词清洗补全：修掉 UltraReal / 现实模拟残留风格干扰词
+
+- **用户反馈**：v0.7.11 的 UltraReal 含大量二次元、2.5D、厚涂和电影风格词时会重新动漫化，而干净提示词的参考图效果较好；用户怀疑生成流程没有把这些词清掉，同时要求作品详情仍显示自己填的原始提示词。v0.7.11 保留角色名、撤销 0.30 降权的路线不变。
+- **定位到的漏项**：角色名逻辑本身没有错，但摄影路线清理只删了部分高权词。用用户原提示词审计时，最终提示词仍残留 `long sleeves dramatic chiaroscuro`、`cinematic composition`、`rich atmospheric depth`、`fine art portrait`、`film still`、`detailed background`、`anamorphic`、`dynamic composition`、`depth of field`、`shallow depth of field`；`clean`、`soft`、`delicate` 等孤立风格词也会留下。现实模拟的旧 guard 漏得更多，保留 `thick brushstrokes`、`impasto painting`、`layered paint texture`、`painterly realism`、`3D figure render`、`pseudo-3D shading`、`soft global illumination` 等。另有两个残片 bug：`@2025 score_8` 经清洗后留下孤儿 `@2025`，`detailed hair strands` 留下孤立 `strands`。
+- **修复**：在 `app/renderer/ultrareal-tuning.js` 的 `cleanPrompt()` 内新增摄影路线风格干扰清理（`stripPhotoStyleInterference`）。它同时处理整标签和夹在内容里的风格短语（例如 `long sleeves dramatic chiaroscuro` → `long sleeves`），删除绘画/2D/2.5D/3D/动画/精细画风/电影风格包装与质量词，并清理孤儿 `@2025`、`strands` 和空标签。UltraReal 直转与现实模拟 coser 共用这项摄影清洗，但各自保留角色名/去名与底模流程；半现实模拟继续走自己的 legacy guard，精细质感完全不套用这套摄影清洗。
+- **原始提示词不变**：生成用最终提示词才会被清洗；界面作品详情继续显示 `originalPrompt`（用户输入框原文）。用安全成人完整服装变体实测：输出 JSON 的 `originalPrompt` 仍含 `thick brushstrokes`、`painterly realism`、`2.5D` 与 Sakura 名，最终 `prompt` 已无这些风格词与角色名（现实模拟 coser），UltraReal 最终 `prompt` 保留 Sakura 名且无风格词。
+- **验证**：用户完整风格块的 prompt 审计：原始 1809 字符 → UltraReal 清洗后 965 字符 → 最终 compose 1283 字符；最终无任何原风格干扰词，`sakura chiyono o`、红棕发、蓝眼、兽耳/尾、耳罩、服装、长袖、真实肤质和腮红描述保留；`@2025` 只出现一次（作为 `@2025 score_8`）。`qa-realism-fidelity.cjs` 扩到 26/26，新增完整风格块清理、原始提示保留、UltraReal 触发器唯一、现实模拟 coser 同清、半现实/精细质感不误伤测试。高像素 1152×1536（关闭 Hires、seed 20271202）安全对照的图像元数据与最终提示词已核对；证据见 `results/realism-v0712/20270102/`。全量 32 套 QA 中 30 套通过，仅 `qa-appearance`（4/5）与 `qa-flow`（21/24）两个历史旧失败，无新增失败。安装版 v0.7.12 用同参数重跑四组，四张图与开发版哈希逐张一致。
+- **边界**：清理解决的是代码层提示词污染；UltraReal 仍必须保留角色名，高像素下模型对角色的风格化倾向不会被完全消除，不承诺真人照片脸。需要照片级 coser 可直接用现实模拟路线。v0.7.9 的显式裸足足趾 6 趾问题仍未解决。
+
+## 0.7.11 主要更新（其摄影路线提示词残留由 v0.7.12 继续修复）· 四档画风分路：UltraReal 回滚直转，半现实恢复原半写实，现实保留 coser
 
 - **UltraReal 回滚到 v0.7.9 的直接转换路线**：用户实测 v0.7.10 虽然更接近真人，但角色辨识度下降，确认该档应保留角色名直接转换，不能套用 coser 去名/降权。v0.7.11 移除 `ULTRAREAL_NAME_WEIGHT`、0.30 权重与 coser 去名调用，恢复 v0.7.9 的 `guardUltrarealPrompt()`：只清独立 `umamusume` 等二次元词，保留 `sakura chiyono o` 姓名标签、兽耳/发色/服装与原有角色塑造；仍保留 v0.7.9 的自然语言主句、单主体精简管线与默认鞋。
 - **四档各走自己的流程，不再一刀切**：

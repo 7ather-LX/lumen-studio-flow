@@ -23,9 +23,9 @@ const help = html.slice(helpA, helpB);
 const helpText = strip(help);
 const helpFlat = helpText.replace(/\s+/g, "");
 
-add("版本与结构：v0.7.11；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
-  assert(pkg.version === "0.7.11", "package version");
-  assert(tut.includes("v0.7.11") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
+add("版本与结构：v0.7.12；教程≥20章、20张本地图片、21 sections、目录完整且可离线", () => {
+  assert(pkg.version === "0.7.12", "package version");
+  assert(tut.includes("v0.7.12") && tut.includes("本地 AI 绘画图文手册"), "tutorial title/version");
   assert((tut.match(/<section id=/g) || []).length >= 20, "too few tutorial sections");
   assert((tut.match(/<h2[ >]/g) || []).length >= 20 && (tut.match(/<h3[ >]/g) || []).length >= 35, "heading depth too low");
   assert(tutText.length > 15000, `tutorial text too short ${tutText.length}`);
@@ -69,7 +69,7 @@ add("内容覆盖：第一次出图、十入口、八画幅双档、28画风、�
 
 add("新版知识准确：自动像素/Hires10步/真实系自然保纹理/GitHub多线路均在两套文档中", () => {
   for (const s of ["12GB", "低像素", "额外10步", "pixelTier", "RealESRGAN_x2plus", "RealESRGAN_x4plus", "自然照片级", "1.15×", "GPU加速", "GitHub", "SHA-256", "LUMEN_GH_PROXY", "断点续传", "7.8 GB", "work-notes.json"]) assert(tutText.includes(s) || tutFlat.includes(s.replace(/\s+/g, "")), `tutorial lacks current fact ${s}`);
-  assert(help.includes("v0.7.11") && helpText.length > 5000, "in-app help too short/outdated");
+  assert(help.includes("v0.7.12") && helpText.length > 5000, "in-app help too short/outdated");
   assert((help.match(/<details class="guide-details"/g) || []).length === 10, "quick manual should have 10 detail chapters");
   const jumps = [...help.matchAll(/data-guide-anchor="([^"]+)"/g)].map((m) => m[1]);
   assert(jumps.length === 6, "quick jump count");
@@ -300,8 +300,6 @@ add("v0.7.11 四档画风分路：UltraReal 回滚保留角色名，现实保留
     "fine 加载原三层",
     "qa-realism-fidelity 24/24",
     "历史说明：以下 v0.7.10 旧方案中，UltraReal 留名降权与半现实模拟 coser 去名已在 v0.7.11 回滚",
-    "GUIDE · v0.7.11",
-    "本页是 v0.7.11 的界面速查",
     "裸足足趾 6 趾仍未解决",
     "RELEASE_NOTES_0.7.11.md",
     "REPORT-v0.7.11.md",
@@ -324,6 +322,46 @@ add("v0.7.11 四档画风分路：UltraReal 回滚保留角色名，现实保留
     "RELEASE_NOTES_0.7.11.md",
     "REPORT-v0.7.11.md",
   ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.11 advice: ${s}`);
+});
+
+add("v0.7.12 摄影路线提示词清洗补全：UltraReal/现实模拟清除残留风格词，原始提示词仍显示原文", () => {
+  for (const s of [
+    "摄影路线提示词清洗补全（v0.7.12）",
+    "long sleeves dramatic chiaroscuro",
+    "cinematic composition",
+    "fine art portrait",
+    "film still",
+    "depth of field",
+    "现实模拟还漏了 thick brushstrokes、impasto、painterly realism、3D figure render 等",
+    "孤儿 @2025",
+    "detailed hair strands 会留下孤立 strands",
+    "stripPhotoStyleInterference",
+    "UltraReal 仍保留角色名、不加 0.30 权重",
+    "现实模拟仍走 coser 去名补细节",
+    "半现实沿用 legacy guard，精细质感不套用这项清洗",
+    "作品详情继续显示用户输入的 originalPrompt 原文",
+    "qa-realism-fidelity 26/26",
+    "裸足6趾仍未解决",
+    "GUIDE · v0.7.12",
+    "本页是 v0.7.12 的界面速查",
+    "RELEASE_NOTES_0.7.12.md",
+    "REPORT-v0.7.12.md",
+  ]) assert(helpFlat.includes(s.replace(/\s+/g, "")), `help missing v0.7.12 advice: ${s}`);
+  for (const s of [
+    "20.28 v0.7.12",
+    "stripPhotoStyleInterference()",
+    "long sleeves dramatic chiaroscuro",
+    "孤儿 @2025",
+    "cleanPrompt()",
+    "半现实仍走原 legacy guard，精细质感不调用该模块",
+    "作品详情使用 originalPrompt 保存用户输入框原文不变",
+    "安全成人完整服装变体实测输出 JSON",
+    "qa-realism-fidelity.cjs 26/26",
+    "不承诺真人照片脸",
+    "results/realism-v0712/20270102",
+    "RELEASE_NOTES_0.7.12.md",
+    "REPORT-v0.7.12.md",
+  ]) assert(tutFlat.includes(s.replace(/\s+/g, "")), `tutorial missing v0.7.12 advice: ${s}`);
 });
 
 let pass=0;

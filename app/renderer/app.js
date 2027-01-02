@@ -191,7 +191,7 @@
       label: "现实模拟",
       artists: [],
       tags: "RAW photograph of a real human woman, real human woman, real human, photorealistic, documentary photo, 35mm film, candid photo, natural skin texture, visible pores, realistic eyelashes, real eyes, individual hair strands, realistic fabric texture, woven cloth, real interior, natural daylight, neutral white balance, natural color, sharp focus, unretouched photo",
-      hint: "现实模拟：coser 照片路线，UltraReal 写实底模、无 LoRA；不保留角色姓名，由角色库补角色标志细节，用户指定服装优先",
+      hint: "现实模拟：coser 照片路线，UltraReal 写实底模、无 LoRA；不保留角色姓名，由角色库补角色标志细节，用户指定服装优先；生成前自动清理 2D/2.5D/厚涂等风格干扰词",
       negative: "anime, anime style, anime face, anime eyes, anime drawing, 2d, 2d anime, illustration, drawing, painting, digital painting, sketch, cel shading, cel-shaded, cartoon, comic, manga, 3D anime, 3D render, CGI, semi-realistic anime, stylized, figurine, doll, plastic skin, porcelain skin, waxy, overly smooth skin, oversized eyes, artificial, flat lighting, warm golden hour, sepia, oil painting, blurry, low quality, bad anatomy, extra fingers, deformed hands, headband, hairband, earmuffs, headphones, headset, costume ears, fake ears, plastic ears, plush ears, cosplay prop",
       // 0.7.9: the UltraReal finetune owns skin/material realism. This old
       // Anima-base stack duplicated a full-body figure on seed 20270923 with
@@ -204,7 +204,7 @@
       label: "插件现实模拟",
       artists: [],
       tags: "@dslr_photo @professional_photo @sfw @candid_photo @available_light",
-      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；保留角色名直接转换，不套 coser 去名/降权，不继承全局 LoRA；用 loli/petite/baby/tall 等词明确年龄体型",
+      hint: "插件现实模拟：UltraReal 专用微调底模 + 摄影触发词；保留角色名直接转换，不套 coser 去名/降权，不继承全局 LoRA；生成前自动清理 2D/2.5D/厚涂/电影风格干扰词；用 loli/petite/baby/tall 等词明确年龄体型",
       negative: "anime, anime style, anime face, anime eyes, 2d, illustration, drawing, painting, cartoony, cgi, low quality, blurry, bad anatomy, extra fingers, watermark, text, plastic skin, waxy skin, porcelain skin, overly smooth skin, synthetic skin, doll-like face, (anime hair:1.4), (cel-shaded hair:1.4), (smooth ribbon-like hair:1.3), (flat hair sheets:1.3), (solid hair chunks:1.3), (helmet hair:1.35), (solid hair mass:1.4), (hard plastic shine:1.25), (overly glossy hair:1.3), (overexposed:1.35), (blown-out highlights:1.35), (clipped white highlights:1.3), (washed-out skin:1.25), (inconsistent shadows:1.3), (floating shadow:1.25), (flat lighting:1.25), (ugly face:1.25), (deformed face:1.3), (grotesque facial distortion:1.25), (cross-eyed:1.25), (uncanny valley face:1.2), (bad teeth:1.2), asymmetrical eyes, distorted facial features",
       loraStack: [],
       loraStrength: 0,
@@ -759,7 +759,7 @@
     const tuning = globalThis.LumenUltrarealTuning;
     const neutralSubject = ageAware && Boolean(tuning?.usesNeutralSubject?.(source));
     const subjectWord = neutralSubject ? "one female character" : "one woman";
-    return source
+    const guarded = source
       .replace(/<lora:[^>]+>/gi, "")
       .replace(/\bmatikane\s*fukukitaru(?:\s*\(umamusume\))?/gi, "the cosplayer")
       .replace(/\bmatikanefukukitaru(?:\s*\(umamusume\))?/gi, "the cosplayer")
@@ -777,13 +777,16 @@
       // described by the realism style and the actual scene; keep the
       // content-specific details such as "detailed scar" but drop these
       // generic quality tags.
-      .replace(/\bdetailed (?:eyes?|hair|hands?|fingers?|skin|face|toes?|feet|foot|eyelashes)\b/gi, "")
+      .replace(/\bdetailed (?:eyes?|hair(?: strands?)?|hands?|fingers?|skin|face|toes?|feet|foot|eyelashes)\b/gi, "")
       .replace(/\b(?:professional illustration|illustration|anime style|anime face|anime coloring|anime|2d anime|2d|cel[- ]shading|flat colors|superflat|cartoon|comic|manga|serafuku|thick paint|oil painting|watercolor|sketch|clean soft lineart|lineart|2\.5d|semi-realistic|pseudo-3d shading|soft airbrushed shading|glossy specular skin|glossy skin|clean soft|cinematic lighting|cinematic rendering|subtle gradients|soft gradients|animation key visual|3d render|cgi)\b/gi, "")
       .replace(/,\s*,/g, ", ")
       .replace(/\(\s*\)/g, "")
       .replace(/^\s*,|,\s*$/g, "")
       .replace(/\s{2,}/g, " ")
       .trim();
+    // v0.7.12: coser realism also removes paint/2D/2.5D/3D style wrappers
+    // before generation; UltraReal does the same in cleanUltrarealPrompt().
+    return tuning?.cleanPrompt ? tuning.cleanPrompt(guarded) : guarded;
   }
 
   // v0.7.11: UltraReal is rolled back to its v0.7.9 prompt cleanup. That
@@ -805,7 +808,7 @@
       .replace(/\bsolo\b/gi, "")
       .replace(/\bPROMPT\s*[:：]\s*/gi, "")
       .replace(/\b(?:masterpiece|best quality|high quality|highres|absurdres|ultra detailed|very aesthetic|score_\d+|safe)\b/gi, "")
-      .replace(/\bdetailed (?:eyes?|hair|hands?|fingers?|skin|face|toes?|feet|foot|eyelashes)\b/gi, "")
+      .replace(/\bdetailed (?:eyes?|hair(?: strands?)?|hands?|fingers?|skin|face|toes?|feet|foot|eyelashes)\b/gi, "")
       .replace(/\b(?:professional illustration|illustration|anime style|anime face|anime coloring|anime|2d anime|2d|cel[- ]shading|flat colors|superflat|cartoon|comic|manga|serafuku|thick paint|oil painting|watercolor|sketch|clean soft lineart|lineart|2\.5d|semi-realistic|pseudo-3d shading|soft airbrushed shading|glossy specular skin|glossy skin|clean soft|cinematic lighting|cinematic rendering|subtle gradients|soft gradients|animation key visual|3d render|cgi)\b/gi, "")
       .replace(/,\s*,/g, ", ")
       .replace(/\(\s*\)/g, "")

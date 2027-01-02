@@ -40,7 +40,7 @@
 
 新画风统一使用 `sampler=er_sde`、`scheduler=simple`。提示词净化按“媒介组”（旧赛璐珞默认、2.5D厚油、照片、手绘、水墨、黑白、Q版、版画、90年代、粉彩、电影、赛博）移除其他组的技术词，再追加本画风收尾；内容标签（主体、动作、服装、场景）保留。重复角色锚点不会在这里被折叠。
 
-### 2.2 保留 legacy 分支的 11 个画风（v0.7.11 四档画风分路）
+### 2.2 保留 legacy 分支的 11 个画风（v0.7.12 摄影提示词清洗补全，四档分路不变）
 
 | ID / 显示名 | 底模 | 画风 LoRA（强度） | 步数 / CFG | 推荐参考重绘 | 说明 |
 | --- | --- | --- | --- | --- | --- |
@@ -48,15 +48,15 @@
 | `2.5d-thick-soft` 2.5D 柔光 | `anima-base-v1.0` | 同上；v0.7.3 起界面可调，0 即不加载 | 30 / 4.5 | 78% | 已知在用的稳定系列；不改底模与默认参数 |
 | `painterly` 2.5D 半写实 | `anima-base-v1.0` | `25d_anima_v4`（0.55） | 30 / 4.5 | 50% | 保留旧流程 |
 | `fine-texture` 精细质感 | `anima-base-v1.0` | 三层质感 LoRA：`anima_context_detailer_base10` 0.75、`anima-base-1-light-concepts-v31` 0.70、`@skintextureV1` 0.75 | 30 / 4.5 | 45% | 保留旧流程 |
-| `real-simulation` 现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；移除旧三层质感栈，禁止继承全局/手动 LoRA | 30 / 6.0 | 85% | v0.7.11 保留 coser 照片路线：不保留角色名，由角色库补标志特征；沿用 v0.7.9 自然单主体场景句、精简管线与默认平底鞋 |
+| `real-simulation` 现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；移除旧三层质感栈，禁止继承全局/手动 LoRA | 30 / 6.0 | 85% | v0.7.11 保留 coser 照片路线；v0.7.12 起生成前经 `cleanPrompt()` 清掉 2D/2.5D/厚涂/电影风格与质量词，仍不保留角色名，由角色库补标志特征；沿用 v0.7.9 自然单主体场景句、精简管线与默认平底鞋 |
 | `semi-real-simulation` 半现实模拟 | `Anima-2.9B-preview-v1` | 三层质感 LoRA（`_40` 文件）0.75 / 0.70 / 0.75；保留以区分较柔和的材质收尾 | 30 / 6.0 | 50% | v0.7.11 恢复原半写实直转：保留角色名与角色外观，不套 coser 去名；恢复 v0.7.8 旧 prompt guard 与旧流程，不共用现代写实精简管线 |
-| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；永不继承全局/手动 25D LoRA | 30 / 6.0 | 50% | v0.7.11 回滚到 v0.7.9 直转：保留角色名，不降低姓名权重、不套 coser 去名；继续使用自然语言主句、精简管线与默认平底鞋；`@2025 score_8` 固定在正向最末 |
+| `ultrareal` 插件现实模拟 | `Anima_UltraReal_finetune_v3` | **无 LoRA**；永不继承全局/手动 25D LoRA | 30 / 6.0 | 50% | v0.7.11 回滚到 v0.7.9 直转：保留角色名，不降低姓名权重、不套 coser 去名；v0.7.12 起 `cleanPrompt()` 清除残留绘画/2D/2.5D/3D/电影风格词与孤儿标签；自然语言主句、精简管线与默认平底鞋保留；`@2025 score_8` 固定在正向最末且只出现一次 |
 | `gal-3d` Galgame 3D | `MeinaMix-V10` Checkpoint | `make25d_type2_v100`（0.55，Checkpoint `LoraLoader`） | 30 / 5.0 | 50% | 保留旧流程 |
 | `bilibili-25d` B站精选2.5D | 当前 | `bilibili_2_5d_semi_anima_v1`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `25d-lora` 2.5D LoRA | `anima-base-v1.0` | `25d_anima_v4`（0.75） | 30 / 4.5 | 50% | 保留旧流程 |
 | `target-25d` 目标2.5D | `anima-base-v1.0` | `25d_anima_v5`（0.45） | 30 / 4.5 | 55% | 保留旧流程 |
 
-这 11 个画风仍保留 `legacy` 标志。2.5D 厚涂/柔光、Galgame、B站2.5D 等保留原参数；v0.7.11 按四档分开：UltraReal 回滚到 v0.7.9 保留角色名的直接转换，现实模拟保留 UltraReal 底模的 coser 照片路线，半现实模拟恢复「`Anima-2.9B-preview-v1` + `_40` 三层 LoRA」并保留角色名的原半写实直转，精细质感仍在 `anima-base` 上保留原三层 LoRA 与旧流程。UltraReal 与现实模拟继续使用 v0.7.9 的自然语言场景核心与单主体精简管线；半现实模拟不共用这套现代管线。
+这 11 个画风仍保留 `legacy` 标志。2.5D 厚涂/柔光、Galgame、B站2.5D 等保留原参数；v0.7.11 按四档分开，v0.7.12 补全 UltraReal 与现实模拟的摄影提示词清洗：UltraReal 回滚到 v0.7.9 保留角色名直转，现实模拟保留 UltraReal 底模的 coser 路线，半现实恢复「`Anima-2.9B-preview-v1` + `_40` 三层 LoRA」并保留角色名，精细质感保持 `anima-base` + 原三层 LoRA。UltraReal 与现实模拟继续使用 v0.7.9 自然语言场景核心与单主体精简管线；半现实不共用现代管线，精细质感与半现实不套用 v0.7.12 摄影风格清洗。
 
 ## 3. 名称与效果验收
 
@@ -398,3 +398,13 @@ v0.7.4 新增 `isRealisticGroundedPose(text, styleId)`，只判定写实三风�
 - **端到端 smoke**：成年、完整日常服装、非性化提示词，低像素、30 步、CFG6、同 seed 20271111，四档各 1 张均成功。manifest 实际模型/LoRA：UltraReal `Anima_UltraReal_finetune_v3` 无 LoRA；现实模拟同底模无 LoRA；半现实 `Anima-2.9B-preview-v1` 加 `_40` 三层；精细质感 `anima-base-v1.0` 加原三层。最终提示词：UltraReal 含 `sakura chiyono o`、无 `umamusume`、无 `:0.3)`；现实模拟无 Sakura 名、含 `RAW photograph of a real human woman`；半现实保留 Sakura 名与 `detailed eyes`；精细质感保留姓名与 `umamusume`。四张画面分别呈现较风格化直转、coser 照片、半写实直转、原精细质感路线。
 - **QA**：`qa-realism-fidelity.cjs` 24/24，新增 UltraReal 不进入 coser 去名/加权函数、UltraReal 回滚清洗与 compose、半现实旧 guard、四档模型/LoRA 与精简管线接线测试；`qa-style-batch.cjs` 8/8。证据：`results/realism-v0711/20270101/exp1-ultra-rollback-v079`（2 张）与 `exp2-four-style-contracts`（4 张，含 manifest）。
 - **边界**：UltraReal 回到 v0.7.9 的“略动漫但角色正确”路线，不承诺真实照片脸；现实模拟 coser 只对角色库可识别的 canonical 补细节；v0.7.9 的显式裸足足趾 6 趾问题仍未解决，本版只处理画风分路与角色名。
+
+## 18. v0.7.12：摄影路线提示词清洗补全（UltraReal / 现实模拟）
+
+- **用户问题**：UltraReal 提示词带大量二次元、2.5D、厚涂与电影风格词时仍会动漫化，而干净提示词参考图较好；用户要求流程内部自动清除干扰词，但作品详情保留自己填写的原始提示词。
+- **定位**：v0.7.11 的姓名直转逻辑无误，漏的是风格词清洗。用用户原提示词审计时，最终正向仍残留 `long sleeves dramatic chiaroscuro`、`cinematic composition`、`rich atmospheric depth`、`fine art portrait`、`film still`、`detailed background`、`anamorphic`、`dynamic composition`、`depth of field`、`shallow depth of field`，以及孤立 `clean`、`soft`、`delicate`；现实模拟旧 guard 还漏 `thick brushstrokes`、`impasto painting`、`layered paint texture`、`painterly realism`、`3D figure render`、`pseudo-3D shading`、`soft global illumination`、`ambient occlusion`、`subsurface scattering`、`cinematic bokeh` 等。`@2025 score_8` 经清理留下孤儿 `@2025`，`detailed hair strands` 留下 `strands`。
+- **实现**：`app/renderer/ultrareal-tuning.js` 的 `cleanPrompt()` 新增 `stripPhotoStyleInterference`。它先移除完整 `@2025 score_N`、孤儿 `@2025` 与质量词，再用按长度排序的美术/2D/2.5D/3D/动画/电影风格词组表清理正负向标签，最后过滤 `soft`、`delicate`、`crisp`、`clean`、`strands` 等精确孤词。夹在内容中的风格短语按短语删除，如 `long sleeves dramatic chiaroscuro` → `long sleeves`；角色名、发色/瞳色、兽耳/尾、耳罩、服装、动作、构图与 `realistic skin texture` 保留。
+- **四档边界**：UltraReal 的 `cleanUltrarealPrompt()` 调用该清洗，保留角色名、不加 0.30 权重、不套 coser 去名；现实模拟的 `guardRealSimulationPrompt()` 调用同一摄影清洗，但仍按 coser 去名并补标志特征；半现实的 `guardLegacySemiPrompt()` / `simplifyLegacySemiPrompt()` 不改，继续旧半写实流程且不套摄影清洗；精细质感不调用该模块。因此四档不是重新合并，而是摄影路线清除风格垃圾、半写实保留 legacy、精细质感保持二次元。
+- **原始提示词展示**：生成清洗只作用于最终 `prompt`；UI 仍将输入框原文存入 `originalPrompt`，作品详情显示它。安全成人完整服装变体实测：输出 JSON `originalPrompt` 仍含 `thick brushstrokes`、`painterly realism`、`2.5D` 与 Sakura 名，UltraReal 最终 `prompt` 含 Sakura 名且无这些风格词；现实模拟最终 `prompt` 无角色名、无风格词，保留兽耳/尾巴等特征。
+- **用户原提示词审计**：原始 1809 字符 → UltraReal 清洗后 965 字符 → 最终 compose 1283 字符；最终无原风格干扰词，角色名与内容保留，`@2025` 只以 `@2025 score_8` 出现一次。`qa-realism-fidelity.cjs` 26/26，新增完整干扰词块、原始提示保留、触发器唯一、现实模拟 coser 同清、半现实/精细质感不误伤测试。
+- **对照与边界**：高像素 1152×1536、关闭 Hires、seed 20271202 做干净提示词 / 加风格词 / 安全用户风格块三组对照；额外加入 RAW/摄影句的 boost 测试效果不稳定，未写入产品。提示词清洗消除了代码层风格干扰，但 UltraReal 保留角色名后仍有模型级动漫脸倾向；高像素和 seed 也影响真实感，不承诺真人照片脸。需要照片级 coser 可选现实模拟。v0.7.9 裸足足趾 6 趾问题仍未解决。证据：`results/realism-v0712/20270102/`、`REPORT-v0.7.12.md`。

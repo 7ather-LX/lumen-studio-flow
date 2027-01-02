@@ -1,12 +1,12 @@
 /*
- * UltraReal-only prompt hygiene.
+ * Photographic realism prompt hygiene for UltraReal and real-simulation.
  *
  * UltraReal is a standalone Anima finetune trained on:
  *   [camera prefix tags] + [natural-language scene] + [era/score suffix]
- * It must keep its own generation path. This module only removes conflicting
- * material borrowed from other presets, turns direct clothing/nudity conflicts
- * into the requested clothing, and adds the missing natural-language
- * face/material/proportion description. It is not a shared style pipeline.
+ * Its direct-conversion path and the real-simulation coser path both remove
+ * art-medium/2D/2.5D/3D style wrappers before generation. Semi-real and
+ * fine-texture do not use this module. It also resolves clothing conflicts and
+ * adds the missing natural-language face/material/proportion description.
  */
 (function attachUltrarealTuning(root, factory) {
   const api = factory();
@@ -92,8 +92,60 @@
     return joinClean(pieces(text).filter((piece) => !FOREIGN_STYLE_TOKENS.has(normalized(piece))));
   }
 
+  // v0.7.12: the two photographic realism routes (UltraReal direct conversion
+  // and real-simulation coser) must not pass painting/2D/2.5D/3D/cinematic
+  // style wrappers into the positive prompt. These are not character or scene
+  // content; they fight the photographic finetune and make named characters
+  // slide back toward illustration. Semi-real keeps its legacy cleaner and
+  // fine-texture is deliberately untouched.
+  const PHOTO_STYLE_PHRASES = [
+    "animation key visual", "physically based rendering look", "physically based rendering",
+    "soft global illumination", "soft airbrushed shading", "pseudo-3d shading", "3d figure render",
+    "glossy specular skin", "subsurface scattering", "ambient occlusion", "volumetric light",
+    "studio lighting", "cinematic bokeh", "cinematic composition", "cinematic rendering",
+    "cinematic lighting", "cinematic", "rich atmospheric depth", "atmospheric depth",
+    "fine art portrait", "fine art", "film still", "detailed background",
+    "shallow depth of field", "depth of field", "dynamic composition", "anamorphic",
+    "symmetrical composition", "smooth surfaces", "dramatic chiaroscuro", "chiaroscuro",
+    "painterly realism", "layered paint texture", "thick brushstrokes", "thick brushstroke",
+    "brush strokes", "brushstrokes", "impasto painting", "impasto", "painterly",
+    "clean rendering", "clean soft lineart", "clean soft", "bold clean", "sharp outlines",
+    "soft gradients", "subtle gradients", "glossy skin", "glossy", "semi-realistic",
+    "cel shading", "cel-shaded", "flat colors", "flat shading", "superflat",
+    "oil painting", "digital painting", "watercolor", "pencil sketch", "sketch",
+    "cartoon", "comic", "manga", "serafuku", "thick paint",
+    "2.5d", "2d anime", "3d render", "3d", "2d", "cgi", "anime style", "anime face",
+    "anime coloring", "anime eyes", "anime hair", "anime", "professional illustration",
+    "illustration", "lineart", "line art",
+    "detailed hair strands", "detailed eyes", "detailed hair", "detailed hands",
+    "detailed fingers", "detailed skin", "detailed face", "detailed eyelashes",
+    "detailed feet", "detailed foot", "detailed toes", "rim light",
+  ];
+  const PHOTO_STYLE_EXACT_TAGS = new Set(["soft", "delicate", "crisp", "clean", "strands"]);
+  const PHOTO_STYLE_PATTERNS = [...new Set(PHOTO_STYLE_PHRASES)]
+    .sort((a, b) => b.length - a.length)
+    .map((phrase) => new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"));
+
+  function stripPhotoStyleInterference(text) {
+    let out = String(text || "");
+    // The UltraReal suffix is appended once by the trigger normalizer. Remove
+    // both the complete suffix and its orphaned "@2025" fragment here so the
+    // quality-tag cleanup cannot leave a stray trigger behind.
+    out = out.replace(/(^|,\s*)@2025(?:\s+score_\d+)?(?=\s*(?:,|$))/gi, "$1");
+    out = out.replace(/\b(?:masterpiece|best quality|high quality|highres|absurdres|ultra detailed|very aesthetic|score_\d+|safe)\b/gi, " ");
+    for (const pattern of PHOTO_STYLE_PATTERNS) out = out.replace(pattern, " ");
+    const kept = pieces(out).filter((piece) => !PHOTO_STYLE_EXACT_TAGS.has(baseKey(piece)));
+    return joinClean(kept)
+      .replace(/\(\s*:\s*-?\d+(?:\.\d+)?\s*\)/g, "")
+      .replace(/\(\s*\)/g, "")
+      .replace(/,\s*,/g, ", ")
+      .replace(/^\s*,|,\s*$/g, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
+
   function cleanPrompt(text) {
-    return stripForeignStyleTokens(text);
+    return stripPhotoStyleInterference(stripForeignStyleTokens(text));
   }
 
   // Keep the subject word neutral when the user specifies age/build. "1girl"

@@ -75,6 +75,30 @@ return prepareCoserCharacterPrompt;`,
 const USER_INPUT = "masterpiece, best quality, score_7, safe, PROMPT: 1girl, solo, tingyun (honkai: star rail), honkai: star rail, foxian, fox girl, brown hair, medium-length hair, bangs, hair between eyes, brown fox ears, white-tipped fox ears, brown bushy fox tail, green eyes, heart-shaped pupils, blush, tongue out, licking foot, toes near mouth, purple fingernails, light blue collar, red ribbon, bare shoulders, holding black hair styling tool, one hand raised, close-up, face focus, vertical composition, slightly from below, looking at viewer, indoor, blurred bright window background, soft bokeh, soft natural light, backlight, warm ambient glow, 2.5D anime, semi-realistic anime, soft airbrushed shading, glossy skin, detailed eyes, detailed hair, detailed hands, clean soft lineart, cinematic lighting, subtle gradients NEGATIVE: worst quality, low quality, blurry, jpeg artifacts, text, watermark, bad anatomy, wrong character, wrong hair color, wrong eye color, blonde hair, blue eyes, black hair, long hair, ponytail, from below, extreme low angle, 2.5D, 3D anime figure render, smooth surfaces, physically based rendering look";
 const CONTENT = ["tingyun (honkai: star rail)", "foxian", "fox girl", "brown hair", "medium-length hair", "heart-shaped pupils", "tongue out", "licking foot", "toes near mouth", "purple fingernails", "light blue collar", "red ribbon", "holding black hair styling tool", "one hand raised", "close-up", "face focus", "vertical composition", "slightly from below", "looking at viewer"];
 const STYLE_WRAPPERS = ["masterpiece", "score_7", "soft airbrushed shading", "glossy skin", "clean soft lineart", "cinematic lighting", "subtle gradients", "2.5d anime", "semi-realistic anime"];
+const HEAVY_STYLE_INPUT = [
+  "@dslr_photo @professional_photo @sfw @candid_photo @available_light, young East Asian woman, fair skin, delicate soft facial features, small nose, soft lips, natural makeup, naturally beautiful, one woman, masterpiece, best quality, score_7, safe, ultra detailed, very aesthetic, highres, absurdres,",
+  "1girl, solo, sakura chiyono o (umamusume), umamusume, horse girl,",
+  "reddish-brown hair, short hair, bob cut, hair tips flipping outward in four directions, blue eyes, pink light in eyes, cherry blossom petals reflected in eyes,",
+  "horse ears, horse tail, white ear covers, sakura hair ornament on right ear, multicolored hair, hair bun, outdoors, day, tree, cream cable-knit sweater, long navy skirt, standing, arms relaxed at sides, looking at viewer, vertical composition, from front, long bangs, long sleeves dramatic chiaroscuro, realistic skin texture, subtle facial blush, detailed hair strands, thick brushstrokes, impasto painting, layered paint texture, painterly realism, cinematic composition, rich atmospheric depth, fine art portrait, cinematic rendering, semi-realistic, soft, clean rendering, delicate, soft gradients, glossy skin, detailed skin, 2.5D, film still, detailed background, anamorphic, bold clean, crisp, sharp outlines, animation key visual, dynamic composition, depth of field, detailed eyes, 3D figure render, pseudo-3D shading, soft global illumination, ambient occlusion, subsurface scattering, glossy specular skin, volumetric light, rim light, studio lighting, cinematic bokeh, smooth surfaces, physically based rendering look, clean, @2025 score_8, shallow depth of field",
+].join("\n");
+const HEAVY_STYLE_TERMS = [
+  "masterpiece", "best quality", "score_7", "safe", "ultra detailed", "very aesthetic", "highres", "absurdres",
+  "thick brushstrokes", "impasto painting", "layered paint texture", "painterly realism", "painterly",
+  "cinematic", "rich atmospheric depth", "fine art portrait", "film still", "semi-realistic", "clean rendering",
+  "soft gradients", "glossy skin", "detailed skin", "2.5d", "detailed background", "anamorphic", "bold clean",
+  "sharp outlines", "animation key visual", "dynamic composition", "depth of field", "detailed eyes",
+  "3d figure render", "pseudo-3d shading", "soft global illumination", "ambient occlusion",
+  "subsurface scattering", "glossy specular skin", "volumetric light", "rim light", "studio lighting",
+  "cinematic bokeh", "smooth surfaces", "physically based rendering look", "shallow depth of field",
+  "chiaroscuro", "atmospheric depth", "3d", "2d", "anime",
+];
+const HEAVY_STYLE_EXACT_TOKENS = ["soft", "delicate", "crisp", "clean", "strands", "@2025"];
+function assertPhotoPromptClean(text, label) {
+  const lower = String(text || "").toLowerCase();
+  const tokens = lower.split(",").map((piece) => piece.trim());
+  for (const term of HEAVY_STYLE_TERMS) assert.ok(!lower.includes(term.toLowerCase()), `${label} 残留画风干扰词：${term}`);
+  for (const term of HEAVY_STYLE_EXACT_TOKENS) assert.ok(!tokens.includes(term), `${label} 残留画风孤词：${term}`);
+}
 
 let pass = 0;
 const test = (name, fn) => {
@@ -426,5 +450,51 @@ test("UltraReal 回滚到 v0.7.9：保留角色名、无 0.30 权重、无 coser
   assert.ok(prompt.includes("horse ears"), "UltraReal character traits were lost");
 });
 
-console.log(`\n${pass}/24 passed`);
-process.exit(pass === 24 ? 0 : 1);
+test("v0.7.12 UltraReal 流程内风格清洗：完整干扰词块删除、角色名与内容/原始提示保留", () => {
+  const raw = HEAVY_STYLE_INPUT;
+  assert.ok(raw.includes("2.5D") && raw.includes("painterly realism") && raw.includes("long sleeves dramatic chiaroscuro"));
+  state.style = "ultrareal";
+  dom["#prompt"].value = raw;
+  dom["#negative"].value = "";
+  const prompt = renderer.composeFreePrompt(STYLES.ultrareal);
+  assertPhotoPromptClean(prompt, "UltraReal final");
+  assert.ok(prompt.includes("sakura chiyono o"), "UltraReal 直接转换的角色名被误删：" + prompt.slice(0, 500));
+  for (const keep of ["reddish-brown hair", "blue eyes", "horse ears", "horse tail", "white ear covers", "long sleeves", "realistic skin texture", "subtle facial blush"]) {
+    assert.ok(prompt.includes(keep), "UltraReal 角色/画面内容被误删：" + keep);
+  }
+  assert.ok(!prompt.includes(":0.3)"), "UltraReal 不应重新引入姓名降权：" + prompt.slice(0, 500));
+  const tokens = prompt.split(",").map((piece) => piece.trim());
+  assert.equal(tokens.filter((piece) => piece === "@2025 score_8").length, 1, "UltraReal 触发词应恰好一次");
+  assert.equal((prompt.match(/@2025/g) || []).length, 1, "UltraReal 残留孤儿 @2025：" + prompt.slice(-160));
+  assert.ok(!/,(\s*,)+/.test(prompt), "UltraReal 提示词残留空标签");
+  assert.equal(dom["#prompt"].value, raw, "生成前改写了用户原始输入框内容");
+
+  const moduleCleaned = UltrarealTuning.cleanPrompt(raw);
+  assertPhotoPromptClean(moduleCleaned, "UltraReal main cleanPrompt");
+  assert.ok(moduleCleaned.includes("sakura chiyono o (umamusume)") && moduleCleaned.includes("reddish-brown hair"));
+  assert.ok(app.includes('originalPrompt: String($("#prompt").value || "").trim() || prompt,'));
+  assert.ok(main.includes('originalPrompt: String(payload.originalPrompt || payload.prompt || "")'));
+});
+
+test("v0.7.12 分路：现实模拟同样清掉摄影干扰并走 coser；半现实/精细质感不套摄影清洁", () => {
+  const realGuarded = renderer.guardRealSimulationPrompt(HEAVY_STYLE_INPUT, true);
+  assertPhotoPromptClean(realGuarded, "现实模拟 guard");
+  assert.ok(realGuarded.includes("sakura chiyono o (umamusume)"), "现实模拟须先保留 canonical 供角色库匹配：" + realGuarded.slice(0, 400));
+  const coser = identityStrip(realGuarded, "real-simulation");
+  assert.ok(!/sakura chiyono|umamusume/i.test(coser), "现实模拟 coser 残留角色名：" + coser.slice(0, 400));
+  for (const key of ["horse ears", "horse tail", "blue eyes", "brown hair", "hair flaps", "hair flower"]) {
+    assert.ok(coser.includes(key), "现实模拟 coser 特征缺失：" + key);
+  }
+
+  const semi = renderer.guardLegacySemiPrompt(HEAVY_STYLE_INPUT);
+  assert.ok(semi.includes("sakura chiyono o") && semi.includes("detailed eyes"), "半现实 legacy 角色名/细节处理被改变");
+  assert.ok(semi.includes("thick brushstrokes") && semi.includes("3D figure render") && semi.includes("painterly realism"), "半现实不应套用摄影风格清洗");
+
+  state.style = "fine-texture";
+  dom["#prompt"].value = HEAVY_STYLE_INPUT;
+  const fine = renderer.composeFreePrompt(STYLES["fine-texture"]);
+  assert.ok(fine.includes("sakura chiyono o (umamusume)") && fine.includes("2.5D") && fine.includes("thick brushstrokes"), "精细质感画风被摄影清洗误伤");
+});
+
+console.log(`\n${pass}/26 passed`);
+process.exit(pass === 26 ? 0 : 1);
